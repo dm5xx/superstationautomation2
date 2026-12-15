@@ -78,8 +78,12 @@ Plan: `plan-ssa2.md`. Phase 0 done (../station-sim, tag v0.1.0).
   electron/main.js, electron-builder config, build/icon.png; tools/release.js; docker/{Dockerfile, compose.yml,
   update.sh}, .dockerignore, .gitattributes; docs/INSTALL.md, README. npm test 78 green, npm run test:ui 26 green.
   Verified: `npm run app` serves on 3000; `npm run dist` builds the installer; Docker image runs (health, TZ, SIGTERM).
-- Open: docker compose build from the Git URL (master) + update.sh; first release (needs user OK: public);
-  manual: install the installer, update n -> n+1 through a test release.
+- Verified 2026-12-15: `./update.sh master` builds from the Git URL and runs healthy (Docker Desktop; not reachable
+  from Windows without host networking, expected).
+- Release v0.1.1 PUBLISHED 2026-12-15 (user OK) via `npm run release -- patch`: exe, blockmap, latest.yml;
+  releases/latest = v0.1.1. (First try failed before commit: shell split "Release vX"; fixed in tools/release.js.)
+- Open (manual, user): install SSA2-Setup-0.1.1.exe, then release v0.1.2 and check the in-app update n -> n+1;
+  `./update.sh` on a Linux Docker host. Then phase 6 is DONE; next phase 7 (knowledge).
 - Own choices (tell the user, revert on request): Electron ignores PORT/SSA_HOST of the desktop env; port busy ->
   free local port + warning; the Electron updater uses the same switch as the update notice and checks daily;
   per-user one-click installer (no admin); uninstall keeps the data; Docker fixes LAN + port by env (SSA_PORT in
