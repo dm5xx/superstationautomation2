@@ -137,3 +137,105 @@ h1 img{height:48px;width:269px;display:block}
 td .x{padding:4px 10px;font-size:13px}
 td select{width:auto}
 #userForm input,#userForm select{width:auto;flex:1 1 160px;max-width:240px}
+/* ---- phase 2: header badges ---- */
+.devs{display:flex;gap:6px;flex-wrap:wrap}
+.b.dev{display:inline-flex;align-items:center;gap:6px;font-weight:500}
+.b.dev .ptt{width:9px;height:9px}
+.ptt.tx{background:var(--red);box-shadow:0 0 8px var(--red)}
+.ptt.hold{background:var(--orange);box-shadow:0 0 6px var(--orange)}
+.ptt.unknown{background:transparent;border:1px dashed var(--gold)}
+#queue{color:var(--orange);border-color:var(--orange);animation:pend 1s ease-in-out infinite}
+button.mini{padding:3px 10px;font-size:12px;font-weight:500}
+h3{margin:18px 0 8px;font-size:14px;font-weight:600;color:var(--gold)}
+textarea{width:100%;min-height:60px;background:var(--field);border:1px solid var(--line);color:var(--text);padding:7px 8px;border-radius:5px;font:13px ui-monospace,Consolas,monospace}
+textarea:focus{outline:0;border-color:var(--orange)}
+/* dashboard buttons: caesar .mbtn with stored colors (CSS variables set from JS) */
+.grp .menu{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
+.bw{position:relative;display:flex}
+.mbtn.ssa{flex:1;position:relative;overflow:hidden;background:var(--bbg,var(--field));color:var(--bfg,var(--text));border-color:var(--accent,var(--line));min-height:62px;padding:8px 10px}
+.mbtn.ssa::before{content:"";position:absolute;left:0;right:0;top:0;height:3px;background:var(--accent)}
+.mbtn.ssa:hover:not(:disabled){box-shadow:0 6px 16px rgba(0,0,0,.45),0 0 12px var(--accent)}
+.mbtn.ssa:disabled{cursor:not-allowed;filter:grayscale(.6) brightness(.7)}
+.mbtn.ssa .tt{display:block;font-size:14px}
+.mbtn.mini{display:inline-flex;align-items:center;justify-content:center;min-height:32px;min-width:110px;padding:4px 10px;cursor:default}
+.mbtn.mini:hover{transform:none}
+.tst{position:absolute;right:4px;bottom:4px;background:#000a;border:1px solid var(--line);color:var(--gray);border-radius:4px;font-size:10px;padding:1px 5px;cursor:pointer;opacity:.75}
+.tst:hover:not(:disabled){color:var(--gold);border-color:var(--gold);opacity:1}
+.bw.busy .mbtn.ssa{animation:busy 1s ease-in-out infinite}
+.bw.wait .mbtn.ssa{border-color:var(--orange);box-shadow:0 0 12px rgba(255,179,71,.6)}
+@keyframes busy{50%{box-shadow:0 0 16px var(--accent)}}
+/* runs and step cards */
+.run{border:1px solid var(--line);border-left:4px solid var(--gray);border-radius:6px;margin-bottom:8px;background:#15171a}
+.run.active{border-left-color:var(--blue)}
+.run.wait{border-left-color:var(--orange)}
+.run.done{border-left-color:var(--lime)}
+.run.failed{border-left-color:var(--red)}
+.run summary{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:8px 12px;cursor:pointer}
+.run summary .stop{margin-left:auto;padding:3px 12px}
+.rs{font-size:13px;font-weight:600}
+.rs.active{color:var(--blue)}.rs.wait{color:var(--orange)}.rs.done{color:var(--lime)}.rs.failed{color:var(--bad)}.rs.stopped{color:var(--gray)}
+.warns{margin:0 12px 6px;padding-left:18px;color:var(--orange);font-size:13px}
+.steps{list-style:none;margin:0;padding:0 12px 10px;display:flex;flex-direction:column;gap:4px}
+.sc{display:flex;flex-wrap:wrap;gap:8px;align-items:baseline;padding:6px 10px;border:1px solid var(--line);border-radius:6px;background:var(--panel);font-size:13px}
+.sc .no{font-weight:700;min-width:32px;color:var(--gray);font-variant-numeric:tabular-nums}
+.sc .sum{flex:1}
+.sc .inf{font-size:12px;opacity:.7}
+.sc .why{flex-basis:100%;color:var(--bad);font-size:12px;padding-left:40px}
+.sc.nested{margin-left:28px}
+.sc.active{border-color:var(--blue);animation:pulse 1s ease-in-out infinite}
+.sc.wait{border-color:var(--orange);background:rgba(255,179,71,.1);animation:pend 1s ease-in-out infinite}
+.sc.done{border-color:#2e7d32;background:rgba(50,205,50,.1)}
+.sc.done .no{color:var(--lime)}
+.sc.failed{border-color:var(--red);background:rgba(255,59,59,.12)}
+.sc.failed .no{color:var(--bad)}
+.sc.skipped{opacity:.55;border-style:dashed}
+.sc.skipped .why{color:var(--gray)}
+.steps .sep{font-size:12px;color:var(--gold);margin:6px 0 0}
+@keyframes pulse{50%{box-shadow:0 0 12px rgba(77,166,255,.6)}}
+/* settings */
+.grow{border:1px solid var(--line);border-radius:6px;padding:4px 10px 10px;margin-bottom:8px}
+.grow .row{margin-top:6px}
+.gname{max-width:260px}
+.grow .chips{margin-top:8px;align-items:center}
+.chip{display:inline-flex;align-items:center;gap:4px;cursor:default}
+.chip .x{padding:0 6px;font-size:11px;border:0;background:none;color:inherit}
+.gadd{width:auto;font-size:12px;padding:3px 6px}
+.gsel.wide{width:auto}
+tr.err td{color:var(--bad)}
+tr.warn td{color:var(--orange)}
+/* dialogs and the button editor */
+dialog.wide{width:min(1000px,96vw);max-height:92vh;overflow:auto}
+dialog .form{max-width:none}
+.ecols{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+@media (max-width:760px){.ecols{grid-template-columns:1fr}}
+.colors{display:flex;flex-direction:column;gap:6px}
+.crow{display:flex;gap:5px;align-items:center;flex-wrap:wrap}
+.crow .cl{width:84px;font-size:13px;opacity:.75}
+.sw{width:22px;height:22px;border-radius:50%;border:2px solid var(--line);background:var(--sw);cursor:pointer;padding:0}
+.sw:hover{border-color:var(--orange)}
+.cpick{width:36px;height:26px;padding:0 2px;cursor:pointer}
+.elist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.elist .empty{padding:4px 0}
+.ecard{border:1px solid var(--line);border-radius:6px;background:#15171a}
+.ecard.open{border-color:#4a4f59}
+.ecard.bad{border-color:var(--red);box-shadow:0 0 8px rgba(255,59,59,.35)}
+.ehead{display:flex;gap:6px;align-items:center;padding:6px 8px;font-size:13px}
+.ehead .no{font-weight:700;min-width:28px;color:var(--gold)}
+.ehead .sum{flex:1}
+button.x.t{padding:2px 8px;font-size:12px}
+.ebody{padding:4px 12px 12px;border-top:1px solid var(--line)}
+.ebody .form{grid-template-columns:150px 1fr;margin-top:8px}
+.tiles{padding:6px 0;grid-column:1/-1}
+.tiles .key{min-height:48px;font-size:13px}
+.key.sel{outline:2px solid var(--orange);outline-offset:1px}
+.row.tight{margin-top:0;gap:6px;flex-wrap:nowrap}
+.row.tight input{max-width:200px}
+.conds{display:flex;flex-direction:column;gap:6px;align-items:flex-start}
+.cond select,.cond input{width:auto;max-width:200px}
+.sub{padding-top:8px}
+.sub .ecard.check{background:var(--panel)}
+.issues{margin:12px 0 0;padding-left:18px;font-size:13px}
+.issues:empty{display:none}
+.testres{margin-top:12px}
+.testres .steps{padding:8px 0 0}
+dialog .savebar{margin:16px -20px -20px;border-radius:0 0 10px 10px}

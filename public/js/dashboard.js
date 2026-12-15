@@ -1,0 +1,177 @@
+'use strict';
+// Dashboard: groups with buttons (fire / test) and the run panel with live step cards.
+
+const RUN_STATE = {
+  running: 'running', done: 'done', failed: 'failed', cancelled: 'stopped', replaced: 'replaced', shutdown: 'server stopped',
+};
+const TX_TEXT = { tx: 'is transmitting', hold: 'is in TX hold', unknown: 'is in an unknown TX state' };
+
+/** Renders one run as step cards (active pulses, done green, failed red + reason, waiting orange). */
+const RunView = {
+  stateText(run, live) {
+    if (!run.final) {
+      if (run.waiting) return `waits: ${live.deviceName(run.waiting.deviceId)} ${TX_TEXT[run.waiting.txState] || run.waiting.txState}`;
+      if (run.phase === 'rollback') return 'rolling back';
+      if (run.phase === 'error-chain') return 'error chain running';
+      return run.dryRun ? 'testing' : 'running';
+    }
+    return RUN_STATE[run.state] || run.state;
+  },
+
+  stateClass(run) {
+    if (!run.final) return run.waiting ? 'wait' : 'active';
+    return run.state === 'done' ? 'done' : run.state === 'failed' ? 'failed' : 'stopped';
+  },
+
+  card(run, card, nested = false) {
+    const s = run.steps[card.path];
+    let state = s ? s.state : 'pending';
+    if (state === 'active' && run.waiting) state = 'wait';
+    const info = [];
+    if (s && Number.isFinite(s.ms) && state !== 'active') info.push(`${s.ms} ms`);
+    if (s && s.detail) info.push(s.detail);
+    const node = el('li', { className: `sc ${state}${nested ? ' nested' : ''}` },
+      el('span', { className: 'no', textContent: card.path }),
+      el('span', { className: 'sum', textContent: card.summary }),
+      info.length ? el('span', { className: 'inf', textContent: info.join(' · ') }) : null,
+      s && s.reason ? el('div', { className: 'why', textContent: s.reason }) : null);
+    node.dataset.path = card.path;
+    node.dataset.state = state;
+    return node;
+  },
+
+  steps(run) {
+    const items = [];
+    const add = (cards) => {
+      for (const c of cards) {
+        items.push(RunView.card(run, c));
+        for (const sub of c.checks || []) items.push(RunView.card(run, sub, true));
+      }
+    };
+    add(run.plan.steps);
+    const errorShown = run.phase === 'error-chain' || Object.keys(run.steps).some((p) => p.startsWith('E'));
+    if (errorShown && run.plan.errorSteps.length) {
+      items.push(el('li', { className: 'sep', textContent: 'Error chain' }));
+      add(run.plan.errorSteps);
+    }
+    return el('ol', { className: 'steps' }, ...items);
+  },
+};
+
+class Dashboard {
+  constructor(shell, live) {
+    this.shell = shell;
+    this.live = live;
+    this.open = new Map(); // run id -> details open (user choice)
+    this.clearedAt = Number(localStorage.getItem('ssa.runsCleared')) || 0;
+    live.on('config', () => this.render());
+    live.on('runs', () => { this.render(); });
+    live.on('run', () => { this.renderRuns(); this.#marks(); });
+    $('runsClear').addEventListener('click', () => {
+      this.clearedAt = Date.now();
+      localStorage.setItem('ssa.runsCleared', String(this.clearedAt));
+      this.renderRuns();
+    });
+  }
+
+  render() {
+    const cfg = this.live.config;
+    const box = $('groups');
+    if (!cfg) {
+      box.replaceChildren();
+      return;
+    }
+    const byId = new Map(cfg.buttons.map((b) => [b.id, b]));
+    const grouped = new Set(cfg.groups.flatMap((g) => g.buttonIds));
+    const groups = cfg.groups.map((g) => ({ id: g.id, name: g.name, collapsed: g.collapsed, buttons: g.buttonIds.map((id) => byId.get(id)).filter(Boolean) }));
+    const rest = cfg.buttons.filter((b) => !grouped.has(b.id));
+    if (rest.length) groups.push({ id: '_other', name: groups.length ? 'Other' : 'Buttons', collapsed: false, buttons: rest });
+    $('dashEmpty').hidden = cfg.buttons.length > 0;
+    box.replaceChildren(...groups.map((g) => this.#group(g)));
+    this.#marks();
+    this.renderRuns();
+  }
+
+  #group(g) {
+    const key = `ssa.fold.${g.id}`;
+    const stored = localStorage.getItem(key);
+    const folded = stored === null ? g.collapsed : stored === '1';
+    const head = el('div', { className: 'bhead' }, el('span', { className: 'chev' }), el('span', { className: 't', textContent: g.name }),
+      el('span', { className: 'v', textContent: `${g.buttons.length} button${g.buttons.length === 1 ? '' : 's'}` }));
+    const card = el('div', { className: `card bank grp${folded ? ' fold' : ''}` }, head,
+      el('div', { className: 'menu keys' }, ...g.buttons.map((b) => this.#button(b))));
+    card.dataset.group = g.id;
+    head.addEventListener('click', () => {
+      const f = card.classList.toggle('fold');
+      localStorage.setItem(key, f ? '1' : '0');
+    });
+    return card;
+  }
+
+  #button(b) {
+    const canFire = this.shell.can('chain.fire');
+    const main = el('button', { className: 'mbtn ssa', title: b.alt || b.title, disabled: !canFire },
+      el('span', { className: 'tt', textContent: b.title }), b.alt ? el('small', { textContent: b.alt }) : null);
+    Color.apply(main, b.style);
+    main.addEventListener('click', () => this.fire(b, false));
+    const test = el('button', { className: 'tst', textContent: 'test', title: 'Test: dry run, switches nothing', disabled: !canFire });
+    test.addEventListener('click', () => this.fire(b, true));
+    const wrap = el('div', { className: 'bw' }, main, test);
+    wrap.dataset.button = b.id;
+    return wrap;
+  }
+
+  async fire(b, dry) {
+    try {
+      const run = await Api.post(`/api/buttons/${encodeURIComponent(b.id)}/${dry ? 'test' : 'fire'}`);
+      this.live.runs.set(run.id, { ...run, ...(this.live.runs.get(run.id) || {}) });
+      this.open.set(run.id, true);
+      this.renderRuns();
+      this.#marks();
+    } catch (e) {
+      Toast.show(e.message, 'err', 6000);
+    }
+  }
+
+  /** Running / waiting state on the dashboard buttons. */
+  #marks() {
+    document.querySelectorAll('#groups .bw').forEach((w) => {
+      const run = this.live.activeRunOf(w.dataset.button);
+      w.classList.toggle('busy', Boolean(run && !run.waiting));
+      w.classList.toggle('wait', Boolean(run && run.waiting));
+    });
+  }
+
+  renderRuns() {
+    const all = [...this.live.runs.values()];
+    const active = all.filter((r) => !r.final).sort((a, b) => b.startedAt - a.startedAt);
+    const done = all.filter((r) => r.final && r.endedAt > this.clearedAt).sort((a, b) => b.endedAt - a.endedAt).slice(0, 6);
+    const list = [...active, ...done];
+    $('runs').hidden = list.length === 0;
+    const newestDone = done[0] && done[0].id;
+    $('runList').replaceChildren(...list.map((r) => this.#run(r, !r.final || r.id === newestDone)));
+  }
+
+  #run(run, openDefault) {
+    const open = this.open.has(run.id) ? this.open.get(run.id) : openDefault;
+    const stop = !run.final && this.shell.can('chain.fire') ? el('button', { className: 'x d stop', textContent: 'Stop' }) : null;
+    if (stop) {
+      stop.addEventListener('click', async (e) => {
+        e.preventDefault();
+        try { await Api.post(`/api/runs/${encodeURIComponent(run.id)}/cancel`); } catch (err) { Toast.show(err.message, 'err'); }
+      });
+    }
+    const sum = el('summary', {},
+      el('b', { textContent: run.title }),
+      run.dryRun ? el('span', { className: 'b sim', textContent: 'TEST' }) : null,
+      el('span', { className: `rs ${RunView.stateClass(run)}`, textContent: RunView.stateText(run, this.live) }),
+      el('span', { className: 'l', textContent: `${fmtTime(run.startedAt)}${run.user ? ` · ${run.user}` : ''}${run.reason ? ` · ${run.reason}` : ''}` }),
+      stop);
+    const d = el('details', { className: `run ${RunView.stateClass(run)}`, open }, sum,
+      run.warnings.length ? el('ul', { className: 'warns' }, ...run.warnings.map((w) => el('li', { textContent: w }))) : null,
+      RunView.steps(run));
+    d.dataset.run = run.id;
+    d.addEventListener('toggle', () => this.open.set(run.id, d.open));
+    return d;
+  }
+}

@@ -1,0 +1,255 @@
+'use strict';
+const { EventEmitter } = require('node:events');
+const { ChainRunner, ChainAbort } = require('./ChainRunner');
+const { ChainPlanner } = require('./ChainPlanner');
+const { bankCommand } = require('./CommandBuilder');
+
+const KEEP_FINISHED = 30;
+const FINAL = new Set(['done', 'failed', 'cancelled', 'replaced', 'shutdown']);
+
+class NotFoundError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = 'NotFoundError';
+  }
+}
+
+/**
+ * Starts and tracks chain runs (live and test) and enforces the run-level rules (decisions 2026-12-15, see
+ * .claude/context/progress.md):
+ * - Conflict: a live chain that switches a device of a running live chain aborts that chain fully; the old chain
+ *   is rolled back and a warning goes out; then the new chain starts. Chains without a shared device run in
+ *   parallel.
+ * - Every abort (failure, user cancel, takeover) rolls back: each bank the chain switched gets the value it had
+ *   before the chain first switched it (reverse order, through TxGuard). After a failure the button's error
+ *   chain runs (no rollback of it, no error chain of the error chain).
+ * - TX queue: a step waiting for an idle device marks the run as queued (orange) with a warning.
+ * Test runs (dry) switch nothing, never conflict and never roll back.
+ *
+ * Events: 'run' (public run object after each change), 'warning' (text).
+ */
+class ExecutionEngine extends EventEmitter {
+  /**
+   * @param {{config:{get:()=>object}, executor:object, timer:import('../ports').ITimer,
+   *          clock:import('../ports').IClock, guard:import('./TxGuard').TxGuard,
+   *          log:import('../ports').IRunLog, planner?:ChainPlanner, onLogError?:(e:Error)=>void}} deps
+   */
+  constructor({ config, executor, timer, clock, guard, log, planner = new ChainPlanner(), onLogError = () => {} }) {
+    super();
+    this.config = config;
+    this.guard = guard;
+    this.clock = clock;
+    this.log = log;
+    this.planner = planner;
+    this.onLogError = onLogError;
+    this.runner = new ChainRunner({ executor, timer, clock });
+    this.active = new Map(); // id -> internal run
+    this.finished = [];
+    this.seq = 0;
+    this.closing = new AbortController(); // ends waiting rollbacks when the server stops
+  }
+
+  /** Fires a saved button. @returns public run object (the run continues in the background) */
+  fire(buttonId, { user, dryRun = false, source = 'ui' } = {}) {
+    const cfg = this.config.get();
+    const button = cfg.buttons.find((b) => b.id === buttonId || b.title === buttonId);
+    if (!button) throw new NotFoundError(`button "${buttonId}" does not exist`);
+    return this.#start(button, cfg, { user, dryRun, source });
+  }
+
+  /** Test run of an unsaved (already validated) button from the editor. */
+  testDraft(button, { user } = {}) {
+    return this.#start(button, this.config.get(), { user, dryRun: true, source: 'editor' });
+  }
+
+  cancel(runId, { user } = {}) {
+    const run = this.active.get(runId);
+    if (!run) throw new NotFoundError(`run "${runId}" is not active`);
+    this.#abort(run, new ChainAbort('cancelled', null, `stopped by ${user || 'user'}`));
+    return this.#public(run);
+  }
+
+  /** Active runs first, then the recently finished ones (newest first). */
+  runs() {
+    return [...[...this.active.values()].reverse(), ...this.finished].map((r) => this.#public(r));
+  }
+
+  get queued() {
+    return [...this.active.values()].filter((r) => r.waiting).length;
+  }
+
+  async close() {
+    const all = [...this.active.values()];
+    this.closing.abort(new ChainAbort('shutdown', null, 'server stops'));
+    for (const r of all) this.#abort(r, new ChainAbort('shutdown', null, 'server stops'), { noRollback: true });
+    await Promise.all(all.map((r) => r.done));
+  }
+
+  #start(button, cfg, { user, dryRun, source }) {
+    const plan = this.planner.plan(button, cfg);
+    const run = {
+      id: `r${this.clock.now().toString(36)}${(++this.seq).toString(36)}`,
+      button, plan, dryRun, user: user || null, source,
+      state: 'running', phase: 'main', reason: '', failedPath: null,
+      steps: {}, waiting: null, warnings: [], startedAt: this.clock.now(), endedAt: null,
+      ctrl: new AbortController(), noRollback: false, done: null,
+    };
+    this.active.set(run.id, run);
+    const victims = dryRun ? [] : [...this.active.values()].filter((r) => r !== run && !r.dryRun
+      && r.plan.devices.some((d) => plan.devices.includes(d)));
+    for (const v of victims) {
+      const text = `"${v.button.title}" was replaced by "${button.title}" (shared device) and is rolled back`;
+      this.#warn(v, text);
+      this.#abort(v, new ChainAbort('replaced', null, `replaced by "${button.title}"`));
+    }
+    this.#log(run, 'start', { source, devices: plan.devices });
+    run.done = Promise.all(victims.map((v) => v.done)).then(() => this.#execute(run))
+      .catch((e) => this.#log(run, 'internal-error', { reason: e.message }));
+    this.#changed(run);
+    return this.#public(run);
+  }
+
+  async #execute(run) {
+    const ctx = this.#ctx(run, '', run.ctrl.signal);
+    try {
+      const result = await this.runner.run(run.button.steps, ctx);
+      this.#finish(run, run.dryRun && !result.ok ? 'failed' : 'done', run.dryRun && !result.ok ? `${result.failed} step(s) failed in the test` : '');
+      return;
+    } catch (e) {
+      const abort = e instanceof ChainAbort ? e : new ChainAbort('failed', null, e.message);
+      run.state = abort.kind;
+      run.reason = abort.message;
+      run.failedPath = abort.path;
+      run.waiting = null;
+      this.#log(run, 'abort', { kind: abort.kind, step: abort.path, reason: abort.reason });
+      if (abort.kind === 'failed') this.emit('warning', `"${run.button.title}" aborted: ${abort.message}`);
+      this.#changed(run);
+      if (!run.noRollback) await this.#rollback(run, ctx.touched);
+      if (abort.kind === 'failed' && run.button.errorSteps.length && !run.ctrl.signal.aborted) {
+        await this.#errorChain(run);
+      }
+    }
+    this.#finish(run, run.state, run.reason);
+  }
+
+  #ctx(run, prefix, signal) {
+    return {
+      dryRun: run.dryRun,
+      signal,
+      prefix,
+      touched: run.dryRun ? null : new Map(),
+      onStep: (e) => {
+        run.steps[e.path] = { state: e.state, reason: e.reason || '', ms: e.ms, detail: e.detail || '' };
+        if (e.state !== 'active' && run.waiting) run.waiting = null;
+        if (e.state === 'done' || e.state === 'failed' || e.state === 'skipped') {
+          this.#log(run, 'step', { step: e.path, result: e.state, ms: e.ms, reason: e.reason, detail: e.detail });
+        }
+        this.#changed(run);
+      },
+      onQueued: (deviceId, txState) => {
+        const first = !run.waiting || run.waiting.deviceId !== deviceId;
+        run.waiting = { deviceId, txState };
+        if (first) {
+          const name = this.#deviceName(deviceId);
+          this.#warn(run, `"${run.button.title}" waits: ${name} is ${txState === 'unknown' ? 'in an unknown TX state' : txState === 'tx' ? 'transmitting' : 'in TX hold'}`);
+          this.#log(run, 'queued', { device: deviceId, tx: txState });
+        }
+        this.#changed(run);
+      },
+    };
+  }
+
+  /** Restores every touched bank (reverse order). Not abortable except by shutdown; failures become warnings. */
+  async #rollback(run, touched) {
+    if (!touched || touched.size === 0) return;
+    run.phase = 'rollback';
+    this.#changed(run);
+    const signal = this.closing.signal;
+    for (const t of [...touched.values()].reverse()) {
+      const name = this.#deviceName(t.deviceId);
+      if (t.value === null) {
+        this.#warn(run, `rollback: value of bank ${t.bank} of ${name} was not known, left as it is`);
+        continue;
+      }
+      try {
+        await this.guard.switch(t.deviceId, bankCommand(t.bank, t.value), {
+          signal,
+          onQueued: (tx) => { run.waiting = { deviceId: t.deviceId, txState: tx }; this.#changed(run); },
+        });
+        run.waiting = null;
+        this.#log(run, 'rollback', { device: t.deviceId, bank: t.bank, value: t.value });
+      } catch (e) {
+        run.waiting = null;
+        this.#warn(run, `rollback of bank ${t.bank} of ${name} failed: ${e.message}`);
+      }
+    }
+  }
+
+  async #errorChain(run) {
+    run.phase = 'error-chain';
+    this.#log(run, 'error-chain');
+    this.#changed(run);
+    const ctx = this.#ctx(run, 'E', run.ctrl.signal);
+    ctx.touched = null; // the error chain is the user's safe state: never rolled back
+    try {
+      await this.runner.run(run.button.errorSteps, ctx);
+      this.#log(run, 'error-chain-done');
+    } catch (e) {
+      this.#warn(run, `error chain stopped: ${e.message}`);
+    }
+  }
+
+  #abort(run, reason, { noRollback = false } = {}) {
+    if (noRollback) run.noRollback = true;
+    if (!run.ctrl.signal.aborted) run.ctrl.abort(reason);
+  }
+
+  #finish(run, state, reason) {
+    run.state = state;
+    run.reason = reason;
+    run.phase = 'end';
+    run.waiting = null;
+    run.endedAt = this.clock.now();
+    this.active.delete(run.id);
+    this.finished.unshift(run);
+    this.finished.length = Math.min(this.finished.length, KEEP_FINISHED);
+    this.#log(run, 'end', { result: state, reason, ms: run.endedAt - run.startedAt });
+    this.#changed(run);
+  }
+
+  #warn(run, text) {
+    run.warnings.push(text);
+    this.#log(run, 'warning', { reason: text });
+    this.emit('warning', text);
+  }
+
+  #deviceName(id) {
+    const d = this.config.get().devices.find((x) => x.id === id);
+    return d ? d.name : id;
+  }
+
+  #log(run, event, extra = {}) {
+    const entry = {
+      t: new Date(this.clock.now()).toISOString(), run: run.id, button: run.button.id, title: run.button.title,
+      user: run.user, dry: run.dryRun, event, ...extra,
+    };
+    for (const k of Object.keys(entry)) if (entry[k] === undefined || entry[k] === '') delete entry[k];
+    this.log.append(entry).catch(this.onLogError);
+  }
+
+  #changed(run) {
+    this.emit('run', this.#public(run));
+  }
+
+  #public(r) {
+    return {
+      id: r.id, buttonId: r.button.id, title: r.button.title, dryRun: r.dryRun, user: r.user, source: r.source,
+      state: r.state, phase: r.phase, final: FINAL.has(r.state) && r.phase === 'end', reason: r.reason,
+      failedPath: r.failedPath, waiting: r.waiting, warnings: [...r.warnings], startedAt: r.startedAt,
+      endedAt: r.endedAt, plan: { steps: r.plan.steps, errorSteps: r.plan.errorSteps, devices: r.plan.devices },
+      steps: { ...r.steps },
+    };
+  }
+}
+
+module.exports = { ExecutionEngine, NotFoundError };

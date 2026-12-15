@@ -80,4 +80,74 @@ function fakeClock(start = 1_700_000_000_000) {
   return { t: start, now() { return this.t; }, advance(ms) { this.t += ms; } };
 }
 
-module.exports = { validConfig, tempDir, fakeHasher, fakeClock };
+const flush = async (n = 5) => {
+  for (let i = 0; i < n; i++) await new Promise((r) => setImmediate(r));
+};
+
+/** ITimer on a fakeClock: sleeps resolve only when advance() moves the clock past them (in time order). */
+function fakeTimer(clock) {
+  const pending = [];
+  return {
+    pending,
+    sleep(ms, signal) {
+      return new Promise((resolve, reject) => {
+        if (signal && signal.aborted) return reject(signal.reason);
+        const t = { at: clock.now() + ms, resolve };
+        pending.push(t);
+        if (signal) {
+          signal.addEventListener('abort', () => {
+            const i = pending.indexOf(t);
+            if (i >= 0) pending.splice(i, 1);
+            reject(signal.reason);
+          }, { once: true });
+        }
+        return undefined;
+      });
+    },
+    async advance(ms) {
+      const end = clock.now() + ms;
+      for (;;) {
+        await flush();
+        pending.sort((a, b) => a.at - b.at);
+        if (!pending.length || pending[0].at > end) break;
+        const t = pending.shift();
+        clock.t = Math.max(clock.t, t.at);
+        t.resolve();
+      }
+      clock.t = end;
+      await flush();
+    },
+  };
+}
+
+/**
+ * IDeviceConnection double: applies commands to its own bank values (or not, with `apply = false`), records
+ * them in `sent`, and lets a test push PTT and link changes.
+ */
+function fakeConnection(device, { banks = device.banks || 2 } = {}) {
+  const { EventEmitter } = require('node:events');
+  const { applied } = require('../src/core/exec/CommandBuilder');
+  const c = new EventEmitter();
+  Object.assign(c, {
+    device, online: true, linked: true, status: { values: new Array(banks).fill(0), locked: false },
+    sent: [], apply: true, failWith: null,
+    start() {}, async close() {},
+    async switch(cmd) {
+      c.sent.push(cmd.ws);
+      if (c.failWith) throw new Error(c.failWith);
+      if (c.apply) {
+        const { bank, mask, value } = cmd.expect;
+        c.status = { ...c.status, values: c.status.values.map((v, b) => (b === bank ? (v & ~mask) | value : v)) };
+        c.emit('status', c.status);
+      }
+      if (!applied(c.status, cmd.expect)) throw new Error(`${device.name} did not apply ${cmd.ws}`);
+      return c.status;
+    },
+    async labels() { return null; },
+    setLink(on) { c.linked = on; c.online = on; c.emit('link', on); c.emit('online', on); },
+    ptt(bank, on) { c.emit('ptt', { bank, on }); },
+  });
+  return c;
+}
+
+module.exports = { validConfig, tempDir, fakeHasher, fakeClock, fakeTimer, fakeConnection, flush };

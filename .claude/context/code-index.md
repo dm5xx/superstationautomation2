@@ -9,14 +9,20 @@ Types and public methods per header, line counts, constants and UI functions. Op
 
 ### src/adapters/
 
+- **Dc3Connection.js (222)**
+  classes: `Dc3Connection`
+- **FetchHttpClient.js (30)**
+  classes: `FetchHttpClient`
 - **JsonFileStore.js (91)**
   classes: `JsonFileStore`
+- **JsonlRunLog.js (79)**
+  classes: `JsonlRunLog`
 - **ScryptHasher.js (37)**
   classes: `ScryptHasher`
 
 ### src/app/
 
-- **App.js (40)**
+- **App.js (77)**
 
 ### src/core/
 
@@ -24,7 +30,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
   classes: `ConflictError, ConfigService`
 - **Health.js (17)**
   classes: `Health`
-- **ports.js (26)**
+- **ports.js (76)**
 
 ### src/core/auth/
 
@@ -33,6 +39,24 @@ Types and public methods per header, line counts, constants and UI functions. Op
   classes: `SessionManager, LoginThrottle`
 - **UserService.js (156)**
   classes: `AuthError, UserService`
+
+### src/core/exec/
+
+- **ChainPlanner.js (48)**
+  classes: `ChainPlanner`
+- **ChainRunner.js (144)**
+  classes: `ChainAbort, ChainRunner`
+- **CommandBuilder.js (45)**
+- **ConditionEvaluator.js (98)**
+  classes: `ConditionEvaluator`
+- **DeviceRegistry.js (103)**
+  classes: `DeviceRegistry`
+- **ExecutionEngine.js (255)**
+  classes: `NotFoundError, ExecutionEngine`
+- **StepExecutor.js (92)**
+  classes: `StepExecutor`
+- **TxGuard.js (152)**
+  classes: `TxGuard`
 
 ### src/core/model/
 
@@ -46,26 +70,35 @@ Types and public methods per header, line counts, constants and UI functions. Op
 - **SnapshotValidator.js (37)**
   classes: `SnapshotValidator`
 
+### src/core/shared/
+
+- **StepText.js (116)**
+
 ### src/server/
 
 - **ApiRoutes.js (88)**
-- **HttpServer.js (171)**
+- **ExecRoutes.js (52)**
+- **HttpServer.js (180)**
   classes: `HttpServer`
+- **LiveHub.js (100)**
+  classes: `LiveHub`
 - **Router.js (56)**
   classes: `HttpError, Router`
 
 ### test/
 
 - **api.test.js (122)**
-- **fixtures.js (83)**
+- **dc3-sim.test.js (123)**
+- **exec.test.js (333)**
+- **fixtures.js (153)**
 - **health.test.js (11)**
 - **model.test.js (120)**
 - **store-auth.test.js (146)**
 
 ### web-tests/
 
-- **serve.js (9)**
-- **ui.spec.js (78)**
+- **serve.js (30)**
+- **ui.spec.js (243)**
 
 ### tools/
 
@@ -73,7 +106,22 @@ Types and public methods per header, line counts, constants and UI functions. Op
 
 ### public/
 
-- **app.js (263)**
-  classes: `ApiError, LoginView, PasswordDialog, UsersCard, Shell`
-- **index.html (95)**
-- style.css (139)
+- **index.html (138)**
+- style.css (241)
+
+### public/js/
+
+- **app.js (258)**
+  classes: `LoginView, PasswordDialog, UsersCard, Shell`
+- **core.js (115)**
+  classes: `ApiError`
+- **dashboard.js (177)**
+  classes: `Dashboard`
+- **editor.js (532)**
+  classes: `ButtonEditor`
+- **live.js (148)**
+  classes: `Live`
+- **log.js (43)**
+  classes: `LogView`
+- **settings.js (245)**
+  classes: `DevicesCard, GroupsCard, ButtonsCard`

@@ -1,0 +1,115 @@
+'use strict';
+// SSA² browser UI, shared helpers: DOM, REST client, toasts, colors, ids. Classic deferred scripts share one
+// global scope; this file loads first (after /shared/StepText.js).
+
+const $ = (id) => document.getElementById(id);
+
+/** Element factory: props go onto the element (className, textContent, onclick, ...); kids are appended. */
+const el = (tag, props = {}, ...kids) => {
+  const e = Object.assign(document.createElement(tag), props);
+  e.append(...kids.filter((k) => k !== null && k !== undefined && k !== false));
+  return e;
+};
+const opt = (value, text, selected = false, disabled = false) => el('option', { value, textContent: text, selected, disabled });
+const clone = (o) => JSON.parse(JSON.stringify(o));
+
+/** JSON calls against /api; throws ApiError with the server's message and issue list. */
+class ApiError extends Error {
+  constructor(status, data) {
+    const issues = data && Array.isArray(data.issues) ? data.issues : [];
+    const list = issues.length ? ` (${issues.map((i) => `${i.path}: ${i.message}`).join('; ')})` : '';
+    super(`${(data && data.error) || `HTTP ${status}`}${list}`);
+    this.status = status;
+    this.issues = issues;
+    this.short = (data && data.error) || `HTTP ${status}`;
+  }
+}
+
+const Api = {
+  onUnauthorized: () => {},
+  onReachable: () => {},
+  async call(method, path, body) {
+    let res;
+    try {
+      res = await fetch(path, {
+        method,
+        headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+    } catch (e) {
+      Api.onReachable(false);
+      throw new Error('Server not reachable');
+    }
+    Api.onReachable(true);
+    const text = await res.text();
+    let data = null;
+    try { data = text ? JSON.parse(text) : null; } catch { data = { error: text }; }
+    if (res.status === 401 && path !== '/api/auth/login') Api.onUnauthorized();
+    if (!res.ok) throw new ApiError(res.status, data);
+    return data;
+  },
+  get: (p) => Api.call('GET', p),
+  post: (p, b) => Api.call('POST', p, b === undefined ? {} : b),
+  put: (p, b) => Api.call('PUT', p, b),
+  del: (p) => Api.call('DELETE', p),
+};
+
+const Toast = {
+  show(text, kind = 'ok', ms = 4000) {
+    const t = el('div', { className: `toast ${kind}`, textContent: text });
+    $('toasts').append(t);
+    setTimeout(() => t.remove(), ms);
+  },
+};
+
+/** WCAG 2 contrast; buttons keep the stored colors but swap an unreadable text color for black or white. */
+const Color = {
+  PALETTE: ['#32cd32', '#ffb347', '#d4af37', '#4da6ff', '#1f51ff', '#ff3b3b', '#dc143c', '#b266ff', '#00c8c8', '#808080'],
+  BG: ['#24272d', '#1a1c20', '#000000', '#2b3a2b', '#3a2b2b', '#2b2f3a', '#ffffff'],
+  luminance(hex) {
+    const n = parseInt(hex.slice(1), 16);
+    const ch = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => {
+      const c = v / 255;
+      return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2];
+  },
+  ratio(a, b) {
+    const [x, y] = [Color.luminance(a), Color.luminance(b)].sort((p, q) => q - p);
+    return (x + 0.05) / (y + 0.05);
+  },
+  /** Text color actually used on `bg`: `fg` when readable (>= 4.5), else black or white, whichever reads better. */
+  readable(fg, bg) {
+    if (Color.ratio(fg, bg) >= 4.5) return fg;
+    return Color.ratio('#000000', bg) >= Color.ratio('#ffffff', bg) ? '#000000' : '#ffffff';
+  },
+  /** Sets the CSS variables of a dashboard button (CSP: no style attribute, CSSOM is allowed). */
+  apply(node, style) {
+    node.style.setProperty('--accent', style.accent);
+    node.style.setProperty('--bbg', style.bg);
+    node.style.setProperty('--bfg', Color.readable(style.fg, style.bg));
+  },
+};
+
+/** Ids (^[A-Za-z0-9_-]{1,40}$) derived from a name, unique within `taken`. */
+function idFrom(name, taken, fallback = 'item') {
+  const base = String(name).normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase()
+    .replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 34) || fallback;
+  const set = new Set(taken);
+  if (!set.has(base)) return base;
+  for (let i = 2; ; i++) if (!set.has(`${base}-${i}`)) return `${base}-${i}`;
+}
+
+/** Pin label from caesar /api/settings labels (array of lines or text); '' when unknown. */
+function pinLabelText(labels, bank, pin) {
+  const l = labels && Array.isArray(labels.labels) && labels.labels[bank] ? labels.labels[bank][pin] : null;
+  if (Array.isArray(l)) return l.filter(Boolean).join(' ');
+  return typeof l === 'string' ? l : '';
+}
+
+/** Small number input with label for forms built in code. */
+function field(label, input) {
+  return [el('label', { textContent: label }), input];
+}
+
+const fmtTime = (t) => new Date(t).toLocaleTimeString();

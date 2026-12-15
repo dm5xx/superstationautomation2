@@ -1,0 +1,100 @@
+'use strict';
+const { WebSocketServer } = require('ws');
+
+const PATH = '/live';
+const RECHECK_MS = 30000;
+
+/**
+ * WebSocket /live: pushes device state, TX state, runs, warnings and config revisions to logged-in browsers.
+ * Login: the session cookie of the upgrade request (same as the REST API); the Origin must match the Host
+ * (no cross-site WebSocket). Sessions are re-checked every 30 s; a logged-out session is disconnected.
+ * Messages (JSON): hello {devices, tx, runs, queued, revision}, device {device}, tx {id, state},
+ * run {run, queued}, warning {text}, config {revision}.
+ */
+class LiveHub {
+  /**
+   * @param {{httpServer:import('./HttpServer').HttpServer, devices:object, guard:object, engine:object,
+   *          config:object, log?:(m:string)=>void}} deps
+   */
+  constructor({ httpServer, devices, guard, engine, config, log = () => {} }) {
+    this.http = httpServer;
+    this.devices = devices;
+    this.guard = guard;
+    this.engine = engine;
+    this.config = config;
+    this.log = log;
+    this.clients = new Map(); // ws -> sid
+    this.wss = new WebSocketServer({ noServer: true });
+    httpServer.server.on('upgrade', (req, socket, head) => this.#upgrade(req, socket, head));
+    devices.on('device', (device) => this.broadcast({ type: 'device', device }));
+    guard.on('change', (id, state) => this.broadcast({ type: 'tx', id, state }));
+    engine.on('run', (run) => this.broadcast({ type: 'run', run, queued: engine.queued }));
+    engine.on('warning', (text) => this.broadcast({ type: 'warning', text }));
+    this.unsubscribeConfig = config.onChange((_cfg, revision) => this.broadcast({ type: 'config', revision }));
+    this.recheck = setInterval(() => this.#recheck(), RECHECK_MS);
+  }
+
+  #upgrade(req, socket, head) {
+    const url = new URL(req.url, 'http://localhost');
+    if (url.pathname !== PATH) {
+      socket.destroy();
+      return;
+    }
+    socket.on('error', () => {});
+    const origin = req.headers.origin;
+    const { sid, user } = this.http.userOf(req);
+    if (origin && !this.#sameHost(origin, req.headers.host)) return this.#refuse(socket, 403, 'Forbidden');
+    if (!user) return this.#refuse(socket, 401, 'Unauthorized');
+    this.wss.handleUpgrade(req, socket, head, (ws) => this.#accept(ws, sid));
+    return undefined;
+  }
+
+  #sameHost(origin, host) {
+    try {
+      return new URL(origin).host === host;
+    } catch {
+      return false; // "null" or garbage
+    }
+  }
+
+  #refuse(socket, code, text) {
+    socket.write(`HTTP/1.1 ${code} ${text}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
+    socket.destroy();
+  }
+
+  #accept(ws, sid) {
+    this.clients.set(ws, sid);
+    ws.on('close', () => this.clients.delete(ws));
+    ws.on('error', () => {});
+    ws.on('message', () => {}); // the browser sends nothing but keepalive pings
+    this.#send(ws, {
+      type: 'hello', devices: this.devices.list(), tx: this.guard.states(), runs: this.engine.runs(),
+      queued: this.engine.queued, revision: this.config.revision,
+    });
+  }
+
+  #recheck() {
+    for (const [ws, sid] of this.clients) {
+      if (!this.http.sessions.touch(sid)) ws.close(4001, 'logged out');
+    }
+  }
+
+  broadcast(msg) {
+    const text = JSON.stringify(msg);
+    for (const ws of this.clients.keys()) if (ws.readyState === ws.OPEN) ws.send(text);
+  }
+
+  #send(ws, msg) {
+    if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(msg));
+  }
+
+  close() {
+    clearInterval(this.recheck);
+    this.unsubscribeConfig();
+    for (const ws of this.clients.keys()) ws.terminate();
+    this.clients.clear();
+    this.wss.close();
+  }
+}
+
+module.exports = { LiveHub };

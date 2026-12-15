@@ -6,7 +6,14 @@
 <link rel="icon" href="data:,">
 <title>SuperStationAutomation²</title>
 <link rel="stylesheet" href="style.css">
-<script src="app.js" defer></script>
+<script src="/shared/StepText.js" defer></script>
+<script src="js/core.js" defer></script>
+<script src="js/live.js" defer></script>
+<script src="js/dashboard.js" defer></script>
+<script src="js/settings.js" defer></script>
+<script src="js/editor.js" defer></script>
+<script src="js/log.js" defer></script>
+<script src="js/app.js" defer></script>
 </head>
 <body>
 <div id="login" hidden>
@@ -36,6 +43,8 @@
     <button data-tab="log">Log</button>
   </nav>
   <div class="badges">
+    <span id="devBadges" class="devs"></span>
+    <span id="queue" class="b tx" hidden></span>
     <span id="live" class="b disconnected">offline</span>
     <button id="who" class="who" title="Change password"></button>
     <button id="logout" class="x">Log out</button>
@@ -43,7 +52,12 @@
 </header>
 <main>
   <section id="tab-dashboard">
-    <div class="card"><h2>Dashboard</h2><p class="todo">Groups and buttons follow in phase 2.</p></div>
+    <div class="card" id="runs" hidden>
+      <h2>Runs <button class="x mini" id="runsClear" title="Hide the finished runs">Clear finished</button></h2>
+      <div id="runList"></div>
+    </div>
+    <div id="groups"></div>
+    <div class="card" id="dashEmpty" hidden><h2>Dashboard</h2><p class="l">No buttons yet. An admin creates devices and buttons under Settings.</p></div>
   </section>
   <section id="tab-devices">
     <div class="card"><h2>Devices</h2><p class="todo">Bank view per device follows in phase 3.</p></div>
@@ -56,6 +70,28 @@
   </section>
   <section id="tab-settings">
     <div class="card">
+      <h2>Buttons <button class="x p mini" id="btnAdd">New button</button></h2>
+      <p class="l" id="btnEmpty" hidden>No buttons yet.</p>
+      <table>
+        <thead><tr><th>Button</th><th>Id</th><th>Steps</th><th>Groups</th><th class="w1"></th><th class="w1"></th><th class="w1"></th></tr></thead>
+        <tbody id="btnRows"></tbody>
+      </table>
+    </div>
+    <div class="card">
+      <h2>Groups <button class="x mini" id="grpAdd">New group</button></h2>
+      <p class="l">Dashboard sections in this order. Buttons in no group are shown under "Other".</p>
+      <p class="l" id="grpEmpty" hidden>No groups yet.</p>
+      <div id="grpList"></div>
+    </div>
+    <div class="card">
+      <h2>Devices <button class="x mini" id="devAdd">New device</button></h2>
+      <p class="l" id="devEmpty" hidden>No devices yet. Add a DeviceClass3 / qro.cz controller (WebSocket or HTTP).</p>
+      <table>
+        <thead><tr><th>Name</th><th>Id</th><th>Address</th><th>Transport</th><th>Banks</th><th>TX source</th><th>State</th><th class="w1"></th><th class="w1"></th></tr></thead>
+        <tbody id="devRows"></tbody>
+      </table>
+    </div>
+    <div class="card" data-perm="users.manage">
       <h2>Users</h2>
       <p class="l">Admin: everything. Operator: fire buttons, switch banks, load and save snapshots.</p>
       <table>
@@ -70,10 +106,17 @@
       </form>
       <div class="msg" id="userMsg"></div>
     </div>
-    <div class="card"><h2>Buttons, devices, import, backup, update</h2><p class="todo">Follow in phases 2 to 5.</p></div>
+    <div class="card"><h2>Import, backup, update</h2><p class="todo">Follow in phases 3 to 5.</p></div>
   </section>
   <section id="tab-log">
-    <div class="card"><h2>Log</h2><p class="todo">Recent runs and errors follow in phase 2.</p></div>
+    <div class="card">
+      <h2>Log <select id="logDay" class="gsel wide"></select><button class="x mini" id="logRefresh">Refresh</button></h2>
+      <p class="l" id="logEmpty" hidden>No runs logged yet (kept for 10 days).</p>
+      <table>
+        <thead><tr><th>Time</th><th>Button</th><th>User</th><th>Event</th><th>Details</th></tr></thead>
+        <tbody id="logRows"></tbody>
+      </table>
+    </div>
   </section>
 </main>
 </div>

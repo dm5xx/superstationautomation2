@@ -4,7 +4,7 @@
 |---|---|---|
 | Start | `npm start` | http://127.0.0.1:3000; env SSA_DATA_DIR (./data), PORT, SSA_HOST |
 | Unit tests | `npm test` | node --test + code-index check |
-| UI tests | `npm run test:ui` | Playwright; web-tests/serve.js starts port 3100 with a fresh test-results/ui-data |
+| UI tests | `npm run test:ui` | Playwright; web-tests/serve.js starts station-sim (free ports, control API) and SSA² on 3100 with a fresh test-results/ui-data; sim addresses in test-results/ui-sim.json |
 | Code index | `python tools/gen_context.py` | `--check` runs inside `npm test` |
 
 ## Gotchas
@@ -15,3 +15,8 @@
 - UI specs run serially on one server and build on each other (first test does the admin setup).
 - CSP forbids inline <script>/<style> and style="" attributes in public/; set styles via CSS classes or el.style.
 - Tests: test/fixtures.js has validConfig() (every step/check type), tempDir(t), fakeHasher, fakeClock.
+- UI specs: finished runs from earlier specs stay in the run panel (hello message); locate the own run with
+  `liveRun()` / "Clear finished", never `details.run` first().
+- station-sim REMOTIUS: banks 0-3 have exclusive pin groups (bank 2 = pins 0-5); a bank value with two pins of a
+  group is refused (status unchanged -> step fails after 3 s). Bank 4 has no group.
+- PTT in UI specs: POST <control>/api/dc3/REMOTIUS {ptt:{index:0, pressed}}.

@@ -1,0 +1,148 @@
+'use strict';
+// Client state of the station: config (REST), devices, TX states and runs (WebSocket /live, see LiveHub).
+
+/**
+ * Store + /live client. Events (CustomEvent, detail): 'link' (state 'online'|'connecting'|'offline'),
+ * 'devices', 'runs', 'run' (run), 'warning' (text), 'config' (config), 'loggedout'.
+ */
+class Live extends EventTarget {
+  constructor() {
+    super();
+    this.devices = new Map(); // id -> {id, name, online, linked, status, ...}
+    this.tx = {}; // id -> idle|tx|hold|unknown
+    this.runs = new Map(); // id -> public run object
+    this.queued = 0;
+    this.config = null;
+    this.revision = null;
+    this.ws = null;
+    this.running = false;
+    this.retryMs = 1000;
+    this.timer = null;
+    this.ping = null;
+  }
+
+  emit(type, detail) {
+    this.dispatchEvent(new CustomEvent(type, { detail }));
+  }
+
+  on(type, fn) {
+    this.addEventListener(type, (e) => fn(e.detail));
+  }
+
+  start() {
+    this.running = true;
+    this.#connect();
+    this.loadConfig().catch(() => {});
+  }
+
+  stop() {
+    this.running = false;
+    clearTimeout(this.timer);
+    clearInterval(this.ping);
+    if (this.ws) this.ws.close();
+    this.ws = null;
+    this.devices.clear();
+    this.runs.clear();
+    this.config = null;
+    this.revision = null;
+  }
+
+  async loadConfig() {
+    const r = await Api.get('/api/config');
+    this.config = r.config;
+    this.revision = r.revision;
+    this.emit('config', this.config);
+    return r;
+  }
+
+  /** Writes a changed config (needs the revision it was read with). Updates the store on success. */
+  async saveConfig(config, revision = this.revision) {
+    const r = await Api.put('/api/config', { revision, config });
+    this.config = config;
+    this.revision = r.revision;
+    this.emit('config', this.config);
+    return r;
+  }
+
+  deviceName(id) {
+    const d = this.config && this.config.devices.find((x) => x.id === id);
+    return d ? d.name : id;
+  }
+
+  activeRunOf(buttonId) {
+    for (const r of this.runs.values()) if (!r.final && !r.dryRun && r.buttonId === buttonId) return r;
+    return null;
+  }
+
+  #connect() {
+    if (!this.running) return;
+    this.emit('link', 'connecting');
+    const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/live`);
+    this.ws = ws;
+    ws.onopen = () => {
+      this.retryMs = 1000;
+      this.emit('link', 'online');
+      clearInterval(this.ping);
+      this.ping = setInterval(() => { if (ws.readyState === 1) ws.send('ping'); }, 25000);
+    };
+    ws.onmessage = (e) => {
+      let m;
+      try { m = JSON.parse(e.data); } catch { return; }
+      this.#message(m);
+    };
+    ws.onclose = (e) => {
+      clearInterval(this.ping);
+      if (this.ws !== ws) return;
+      this.ws = null;
+      if (!this.running) return;
+      if (e.code === 4001 || e.code === 1008) {
+        this.emit('loggedout');
+        return;
+      }
+      this.emit('link', 'offline');
+      this.timer = setTimeout(() => this.#connect(), this.retryMs);
+      this.retryMs = Math.min(this.retryMs * 2, 10000);
+    };
+  }
+
+  #message(m) {
+    switch (m.type) {
+      case 'hello':
+        this.devices = new Map(m.devices.map((d) => [d.id, d]));
+        this.tx = m.tx || {};
+        this.runs = new Map(m.runs.map((r) => [r.id, r]));
+        this.queued = m.queued;
+        this.emit('devices');
+        this.emit('runs');
+        if (m.revision !== this.revision) this.loadConfig().catch(() => {});
+        break;
+      case 'device':
+        this.devices.set(m.device.id, m.device);
+        this.emit('devices');
+        break;
+      case 'tx':
+        this.tx[m.id] = m.state;
+        this.emit('devices');
+        break;
+      case 'run':
+        this.runs.set(m.run.id, m.run);
+        this.queued = m.queued;
+        this.#trim();
+        this.emit('run', m.run);
+        break;
+      case 'warning':
+        this.emit('warning', m.text);
+        break;
+      case 'config':
+        if (m.revision !== this.revision) this.loadConfig().catch(() => {});
+        break;
+      default:
+    }
+  }
+
+  /** Keeps the newest 30 finished runs, like the server. */
+  #trim() {
+    const finished = [...this.runs.values()].filter((r) => r.final).sort((a, b) => b.endedAt - a.endedAt);
+    for (const r of finished.slice(30)) this.runs.delete(r.id);
+  }
+}

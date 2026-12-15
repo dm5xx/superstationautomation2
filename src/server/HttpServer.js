@@ -18,17 +18,19 @@ const SECURITY_HEADERS = {
 };
 
 /**
- * HTTP front: the REST API under /api (routes from ApiRoutes) and the static UI from public/ (nothing else is
- * served). Resolves the session cookie to a user before a route runs and enforces its permission.
+ * HTTP front: the REST API under /api (routes from ApiRoutes) and the static UI from public/ plus the few core
+ * files shared with the browser (`sharedFiles`, URL -> file); nothing else is served. Resolves the session
+ * cookie to a user before a route runs and enforces its permission.
  */
 class HttpServer {
   /**
    * @param {{router: import('./Router').Router, publicDir: string, sessions: object, users: object,
-   *          log?: (msg:string) => void}} deps
+   *          sharedFiles?: Object<string,string>, log?: (msg:string) => void}} deps
    */
-  constructor({ router, publicDir, sessions, users, log = (m) => console.error(m) }) {
+  constructor({ router, publicDir, sessions, users, sharedFiles = {}, log = (m) => console.error(m) }) {
     this.router = router;
     this.publicDir = path.resolve(publicDir);
+    this.sharedFiles = sharedFiles;
     this.sessions = sessions;
     this.users = users;
     this.log = log;
@@ -52,10 +54,7 @@ class HttpServer {
     const found = this.router.match(req.method, url.pathname);
     if (!found.route) return this.#json(res, found.status, { error: found.status === 404 ? 'not found' : 'method not allowed' });
     const { route, params } = found;
-    const sid = this.#cookie(req, COOKIE);
-    const name = sid ? this.sessions.touch(sid) : null;
-    const record = name ? this.users.find(name) : null;
-    const user = record ? { name: record.name, role: record.role } : null;
+    const { sid, user } = this.userOf(req);
     if (!route.opts.public) {
       if (!user) return this.#json(res, 401, { error: 'login required' });
       if (route.opts.perm && !can(user.role, route.opts.perm)) return this.#json(res, 403, { error: 'not allowed for your role' });
@@ -80,8 +79,17 @@ class HttpServer {
     }
   }
 
+  /** Session of a request (also used by the /live WebSocket): {sid, user:{name, role}} or nulls. */
+  userOf(req) {
+    const sid = this.#cookie(req, COOKIE);
+    const name = sid ? this.sessions.touch(sid) : null;
+    const record = name ? this.users.find(name) : null;
+    return record ? { sid, user: { name: record.name, role: record.role } } : { sid: null, user: null };
+  }
+
   #statusOf(e) {
     if (e.name === 'ValidationError') return 400;
+    if (e.name === 'NotFoundError') return 404;
     if (e.name === 'ConflictError') return 409;
     return 500;
   }
@@ -138,8 +146,9 @@ class HttpServer {
       return this.#json(res, 400, { error: 'bad path' });
     }
     if (rel.endsWith('/')) rel += 'index.html';
-    const file = path.resolve(this.publicDir, `.${rel}`);
-    if (!file.startsWith(this.publicDir + path.sep)) return this.#json(res, 404, { error: 'not found' });
+    const shared = Object.prototype.hasOwnProperty.call(this.sharedFiles, rel) ? this.sharedFiles[rel] : null;
+    const file = shared || path.resolve(this.publicDir, `.${rel}`);
+    if (!shared && !file.startsWith(this.publicDir + path.sep)) return this.#json(res, 404, { error: 'not found' });
     fs.readFile(file, (err, data) => {
       if (err) {
         res.writeHead(404, { 'Content-Type': 'text/plain', ...SECURITY_HEADERS }).end('not found');

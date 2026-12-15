@@ -19,8 +19,58 @@
  *
  * @typedef {object} IRandom
  * @property {(bytes:number) => string} token                 unguessable URL-safe string
+ *
+ * @typedef {object} ITimer
+ * @property {(ms:number, signal?:AbortSignal) => Promise<void>} sleep  rejects with signal.reason on abort
+ *
+ * @typedef {object} DeviceStatus
+ * @property {number[]} values   bank values B0..Bn as the device reported them
+ * @property {boolean} locked    LockStatus (L/1, /Lock): the device ignores switching commands
+ *
+ * @typedef {object} Dc3Command  built by exec/CommandBuilder
+ * @property {string} ws         WebSocket text, e.g. "s/0/2/1"
+ * @property {string} http       HTTP path, e.g. "/set0/2/1"
+ * @property {{bank:number, mask:number, value:number}} expect  status that proves the command was applied
+ *
+ * @typedef {object} IDeviceConnection  one DC3 / qro.cz controller (EventEmitter)
+ * @property {() => void} start
+ * @property {() => Promise<void>} close
+ * @property {boolean} online    reachable (WebSocket open or HTTP status poll answered)
+ * @property {boolean} linked    WebSocket open: PTT pushes arrive (TX source "ptt" needs it)
+ * @property {DeviceStatus|null} status  last known status
+ * @property {(cmd:Dc3Command) => Promise<DeviceStatus>} switch  resolves only when a status shows cmd.expect
+ * @property {() => Promise<{titles:string[], labels:string[][][]}|null>} labels  caesar /api/settings, else null
+ * events: 'status' (DeviceStatus), 'online' (bool), 'link' (bool), 'ptt' ({bank, on})
+ *
+ * @typedef {object} IHttpClient
+ * @property {(req:{method:string, url:string, body?:string, headers?:object, timeoutMs:number,
+ *   signal?:AbortSignal}) => Promise<{status:number, text:string, ms:number}>} request
+ *   rejects with a readable Error when the target is not reachable or does not answer in time
+ *
+ * @typedef {object} IRunLog
+ * @property {(entry:object) => Promise<void>} append
+ * @property {() => Promise<string[]>} days                    YYYY-MM-DD, newest first
+ * @property {(day:string) => Promise<object[]>} read
  */
 
 const systemClock = Object.freeze({ now: () => Date.now() });
 
-module.exports = { systemClock };
+const systemTimer = Object.freeze({
+  sleep(ms, signal) {
+    return new Promise((resolve, reject) => {
+      if (signal && signal.aborted) return reject(signal.reason);
+      const t = setTimeout(() => {
+        if (signal) signal.removeEventListener('abort', onAbort);
+        resolve();
+      }, ms);
+      const onAbort = () => {
+        clearTimeout(t);
+        reject(signal.reason);
+      };
+      if (signal) signal.addEventListener('abort', onAbort, { once: true });
+      return undefined;
+    });
+  },
+});
+
+module.exports = { systemClock, systemTimer };

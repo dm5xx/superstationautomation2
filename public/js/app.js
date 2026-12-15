@@ -1,58 +1,8 @@
 'use strict';
-// SSA² browser UI (phase 1): login / first-run setup, caesar shell with tabs, user management, own password.
+// SSA² browser UI entry: login / first-run setup, shell with tabs and header badges, users, own password.
+// Loads last; helpers come from core.js, state from live.js.
 
-const $ = (id) => document.getElementById(id);
-const el = (tag, props = {}, ...kids) => {
-  const e = Object.assign(document.createElement(tag), props);
-  e.append(...kids);
-  return e;
-};
 const ROLE_LABEL = { admin: 'Admin', operator: 'Operator' };
-
-/** JSON calls against /api; throws ApiError with the server's message and issue list. */
-class ApiError extends Error {
-  constructor(status, data) {
-    const issues = data && data.issues ? ` (${data.issues.map((i) => `${i.path}: ${i.message}`).join('; ')})` : '';
-    super(`${(data && data.error) || `HTTP ${status}`}${issues}`);
-    this.status = status;
-  }
-}
-
-const Api = {
-  onUnauthorized: () => {},
-  onReachable: () => {},
-  async call(method, path, body) {
-    let res;
-    try {
-      res = await fetch(path, {
-        method,
-        headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
-        body: body === undefined ? undefined : JSON.stringify(body),
-      });
-    } catch (e) {
-      Api.onReachable(false);
-      throw new Error('Server not reachable');
-    }
-    Api.onReachable(true);
-    const text = await res.text();
-    const data = text ? JSON.parse(text) : null;
-    if (res.status === 401 && path !== '/api/auth/login') Api.onUnauthorized();
-    if (!res.ok) throw new ApiError(res.status, data);
-    return data;
-  },
-  get: (p) => Api.call('GET', p),
-  post: (p, b) => Api.call('POST', p, b === undefined ? {} : b),
-  put: (p, b) => Api.call('PUT', p, b),
-  del: (p) => Api.call('DELETE', p),
-};
-
-const Toast = {
-  show(text, kind = 'ok', ms = 4000) {
-    const t = el('div', { className: `toast ${kind}`, textContent: text });
-    $('toasts').append(t);
-    setTimeout(() => t.remove(), ms);
-  },
-};
 
 /** Login form; switches to the setup form while no user exists. */
 class LoginView {
@@ -184,18 +134,29 @@ class UsersCard {
   }
 }
 
-/** Header, tabs (remembered in the URL hash), role-dependent visibility. */
+/** Header (live link, device badges with TX dot, queue count), tabs (remembered in the URL hash), roles. */
 class Shell {
   constructor() {
     this.user = null;
+    this.live = new Live();
     this.pwDialog = new PasswordDialog();
     this.usersCard = new UsersCard(this, this.pwDialog);
+    this.dashboard = new Dashboard(this, this.live);
+    this.editor = new ButtonEditor(this.live);
+    this.devicesCard = new DevicesCard(this.live);
+    this.groupsCard = new GroupsCard(this.live);
+    this.buttonsCard = new ButtonsCard(this.live, this.editor);
+    this.logView = new LogView();
     this.login = new LoginView((user) => this.enter(user));
     Api.onUnauthorized = () => this.start();
-    Api.onReachable = (ok) => {
-      $('live').className = `b ${ok ? 'connected' : 'disconnected'}`;
-      $('live').textContent = ok ? 'online' : 'offline';
-    };
+    Api.onReachable = (ok) => { if (!ok) this.#link('offline'); };
+    this.live.on('link', (state) => this.#link(state));
+    this.live.on('devices', () => this.#badges());
+    this.live.on('config', () => this.#badges());
+    this.live.on('runs', () => this.#queue());
+    this.live.on('run', () => this.#queue());
+    this.live.on('warning', (text) => Toast.show(text, 'warn', 8000));
+    this.live.on('loggedout', () => this.start());
     $('tabs').addEventListener('click', (e) => {
       const b = e.target.closest('button[data-tab]');
       if (b) location.hash = b.dataset.tab;
@@ -206,7 +167,6 @@ class Shell {
       this.start();
     });
     $('who').addEventListener('click', () => this.pwDialog.open());
-    setInterval(() => { if (this.user) Api.get('/api/health').catch(() => {}); }, 15000);
   }
 
   can(perm) {
@@ -215,6 +175,7 @@ class Shell {
 
   async start() {
     this.user = null;
+    this.live.stop();
     let state;
     try {
       state = await Api.get('/api/auth/state');
@@ -236,6 +197,7 @@ class Shell {
     this.#apply(user);
     $('login').hidden = true;
     $('shell').hidden = false;
+    if (!this.live.running) this.live.start();
     this.#showTab();
   }
 
@@ -244,6 +206,32 @@ class Shell {
     $('who').replaceChildren(document.createTextNode(user.name), el('span', { className: 'role', textContent: ROLE_LABEL[user.role] || user.role }));
     document.querySelectorAll('[data-perm]').forEach((n) => { n.hidden = !this.can(n.dataset.perm); });
     if (!this.#tabAllowed(location.hash.slice(1))) this.#showTab();
+  }
+
+  #link(state) {
+    $('live').className = `b ${state === 'online' ? 'connected' : state === 'connecting' ? 'connecting' : 'disconnected'}`;
+    $('live').textContent = state;
+  }
+
+  #badges() {
+    const cfg = this.live.config;
+    const devs = cfg ? cfg.devices : [];
+    $('devBadges').replaceChildren(...devs.map((d) => {
+      const info = this.live.devices.get(d.id);
+      const online = Boolean(info && info.online);
+      const tx = this.live.tx[d.id] || 'idle';
+      const b = el('span', { className: `b dev ${online ? 'connected' : 'disconnected'}`, title: `${d.name}: ${online ? 'online' : 'offline'}, TX ${tx}` },
+        d.txSource === 'ptt' ? el('span', { className: `ptt ${tx}` }) : null, d.name);
+      b.dataset.device = d.id;
+      b.dataset.tx = tx;
+      return b;
+    }));
+  }
+
+  #queue() {
+    const n = this.live.queued;
+    $('queue').hidden = n === 0;
+    $('queue').textContent = `${n} waiting for TX`;
   }
 
   #tabAllowed(tab) {
@@ -256,7 +244,14 @@ class Shell {
     if (!this.#tabAllowed(tab)) tab = 'dashboard';
     document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
     document.querySelectorAll('main > section').forEach((s) => s.classList.toggle('on', s.id === `tab-${tab}`));
+    if (tab === 'dashboard') this.dashboard.render();
     if (tab === 'settings' && this.can('users.manage')) this.usersCard.load();
+    if (tab === 'settings') {
+      this.devicesCard.render();
+      this.groupsCard.render();
+      this.buttonsCard.render();
+    }
+    if (tab === 'log') this.logView.show();
   }
 }
 

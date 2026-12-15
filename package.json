@@ -14,6 +14,10 @@
     "test:ui": "playwright test"
   },
   "devDependencies": {
-    "@playwright/test": "^1.66.0"
+    "@playwright/test": "^1.66.0",
+    "station-sim": "github:dm5xx/station-sim#v0.1.0"
+  },
+  "dependencies": {
+    "ws": "^8.23.2"
   }
 }

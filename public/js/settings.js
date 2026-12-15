@@ -1,0 +1,245 @@
+'use strict';
+// Settings (admin): devices, groups and the button list. Every change is written at once (PUT /api/config with
+// the revision it was read with); the button editor lives in editor.js.
+
+/** Readable form of a validation path: steps[2].checks[0].url -> "step 3 › check 1 › url". */
+function humanPath(path) {
+  return path.replace(/^buttons\[\d+\]\.?|^button\.?/, '')
+    .replace(/errorSteps\[(\d+)\]/g, (_, i) => `error step ${Number(i) + 1}`)
+    .replace(/steps\[(\d+)\]/g, (_, i) => `step ${Number(i) + 1}`)
+    .replace(/checks\[(\d+)\]/g, (_, i) => `check ${Number(i) + 1}`)
+    .replace(/conditions\[(\d+)\]/g, (_, i) => `condition ${Number(i) + 1}`)
+    .replace(/\./g, ' › ') || 'button';
+}
+
+/**
+ * Applies `fn` to a copy of the config and saves it. Writes are serialized, so quick edits in a row each build on
+ * the previous result. 409 = changed elsewhere: reload, ask to repeat.
+ */
+let configWrites = Promise.resolve();
+function mutateConfig(live, fn) {
+  const job = configWrites.then(() => applyConfig(live, fn));
+  configWrites = job.catch(() => {});
+  return job;
+}
+
+async function applyConfig(live, fn) {
+  const next = clone(live.config);
+  fn(next);
+  try {
+    await live.saveConfig(next);
+  } catch (e) {
+    if (e.status === 409) {
+      await live.loadConfig();
+      throw new Error('The configuration was changed elsewhere and has been reloaded. Please repeat the change.');
+    }
+    throw e;
+  }
+}
+
+/** Modal form dialog; onOk throws to keep it open with the message shown. */
+function formDialog({ title, rows, okText = 'Save', onOk, wide = false }) {
+  const msg = el('div', { className: 'msg err' });
+  const cancel = el('button', { className: 'x', type: 'button', textContent: 'Cancel' });
+  const form = el('form', {}, el('h2', { textContent: title }), el('div', { className: 'form' }, ...rows), msg,
+    el('div', { className: 'row' }, el('button', { className: 'x p', textContent: okText }), cancel));
+  const dlg = el('dialog', { className: wide ? 'wide' : '' }, form);
+  document.body.append(dlg);
+  cancel.addEventListener('click', () => dlg.close());
+  dlg.addEventListener('close', () => dlg.remove());
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    msg.textContent = '';
+    try {
+      await onOk();
+      dlg.close();
+    } catch (err) {
+      msg.textContent = err.message;
+    }
+  });
+  dlg.showModal();
+  return dlg;
+}
+
+const usesDevice = (b, id) => JSON.stringify([b.steps, b.errorSteps]).includes(`"deviceId":${JSON.stringify(id)}`);
+
+class DevicesCard {
+  constructor(live) {
+    this.live = live;
+    $('devAdd').addEventListener('click', () => this.edit(null));
+    live.on('devices', () => this.render());
+    live.on('config', () => this.render());
+  }
+
+  render() {
+    const cfg = this.live.config;
+    if (!cfg) return;
+    $('devEmpty').hidden = cfg.devices.length > 0;
+    $('devRows').replaceChildren(...cfg.devices.map((d) => {
+      const info = this.live.devices.get(d.id);
+      const tx = this.live.tx[d.id] || 'idle';
+      const state = el('span', { className: `b ${info && info.online ? 'connected' : 'disconnected'}`, textContent: info && info.online ? 'online' : 'offline' });
+      const edit = el('button', { className: 'x', textContent: 'Edit' });
+      edit.addEventListener('click', () => this.edit(d));
+      const del = el('button', { className: 'x d', textContent: 'Delete' });
+      del.addEventListener('click', () => this.remove(d));
+      const row = el('tr', {}, el('td', { textContent: d.name }), el('td', { className: 'pv', textContent: d.id }),
+        el('td', { className: 'br', textContent: `${d.host}:${d.port}` }), el('td', { textContent: d.transport.toUpperCase() }),
+        el('td', { textContent: String(d.banks) }),
+        el('td', { textContent: d.txSource === 'ptt' ? `PTT, hold ${d.holdMs} ms` : 'none' }),
+        el('td', {}, state, d.txSource === 'ptt' ? el('span', { className: `ptt ${tx}`, title: `TX: ${tx}` }) : null),
+        el('td', { className: 'w1' }, edit), el('td', { className: 'w1' }, del));
+      row.dataset.device = d.id;
+      return row;
+    }));
+  }
+
+  edit(device) {
+    const cfg = this.live.config;
+    const d = device ? clone(device) : { id: '', name: '', kind: 'dc3', host: '', port: 80, transport: 'ws', banks: 1, txSource: 'none', holdMs: 0 };
+    const name = el('input', { id: 'dName', value: d.name, required: true, maxLength: 60 });
+    const id = el('input', { id: 'dId', value: d.id, readOnly: true, className: 'pv' });
+    if (!device) name.addEventListener('input', () => { id.value = idFrom(name.value, cfg.devices.map((x) => x.id), 'device'); });
+    const host = el('input', { id: 'dHost', value: d.host, required: true, placeholder: 'IP address or host name' });
+    const port = el('input', { id: 'dPort', type: 'number', min: 1, max: 65535, value: d.port, required: true });
+    const transport = el('select', { id: 'dTransport' }, opt('ws', 'WebSocket (status pushed)', d.transport === 'ws'), opt('http', 'HTTP (polled)', d.transport === 'http'));
+    const banks = el('input', { id: 'dBanks', type: 'number', min: 1, max: 64, value: d.banks, required: true });
+    const txSource = el('select', { id: 'dTx' }, opt('none', 'none (never blocks)', d.txSource === 'none'), opt('ptt', 'PTT of the device', d.txSource === 'ptt'));
+    const hold = el('input', { id: 'dHold', type: 'number', min: 0, max: 60000, value: d.holdMs, required: true });
+    formDialog({
+      title: device ? `Device ${device.name}` : 'New device',
+      rows: [...field('Name', name), ...field('Id', id), ...field('Host', host), ...field('Port', port),
+        ...field('Transport', transport), ...field('Banks', banks), ...field('TX source', txSource), ...field('TX hold (ms)', hold),
+        el('span'), el('p', { className: 'l', textContent: 'While the TX source shows TX (and during the hold time after it), switching on this device waits in the TX queue.' })],
+      onOk: async () => {
+        Object.assign(d, {
+          id: id.value, name: name.value.trim(), host: host.value.trim(), port: port.valueAsNumber, transport: transport.value,
+          banks: banks.valueAsNumber, txSource: txSource.value, holdMs: hold.valueAsNumber,
+        });
+        await mutateConfig(this.live, (c) => {
+          const i = c.devices.findIndex((x) => x.id === d.id);
+          if (i >= 0) c.devices[i] = d;
+          else c.devices.push(d);
+        });
+        Toast.show(`${d.name} saved.`);
+      },
+    });
+  }
+
+  async remove(d) {
+    const users = this.live.config.buttons.filter((b) => usesDevice(b, d.id)).map((b) => b.title);
+    if (users.length) {
+      Toast.show(`${d.name} is used by: ${users.join(', ')}. Change those buttons first.`, 'warn', 7000);
+      return;
+    }
+    if (!confirm(`Delete device ${d.name}?`)) return;
+    try {
+      await mutateConfig(this.live, (c) => { c.devices = c.devices.filter((x) => x.id !== d.id); });
+      Toast.show(`${d.name} deleted.`);
+    } catch (e) {
+      Toast.show(e.message, 'err', 7000);
+    }
+  }
+}
+
+class GroupsCard {
+  constructor(live) {
+    this.live = live;
+    $('grpAdd').addEventListener('click', () => this.#change((c) => {
+      const name = `Group ${c.groups.length + 1}`;
+      c.groups.push({ id: idFrom(name, c.groups.map((g) => g.id), 'group'), name, collapsed: false, buttonIds: [] });
+    }));
+    live.on('config', () => this.render());
+  }
+
+  async #change(fn) {
+    try {
+      await mutateConfig(this.live, fn);
+    } catch (e) {
+      Toast.show(e.message, 'err', 7000);
+      this.render();
+    }
+  }
+
+  render() {
+    const cfg = this.live.config;
+    if (!cfg) return;
+    const titles = new Map(cfg.buttons.map((b) => [b.id, b.title]));
+    $('grpEmpty').hidden = cfg.groups.length > 0;
+    $('grpList').replaceChildren(...cfg.groups.map((g, gi) => {
+      const at = (c) => c.groups.find((x) => x.id === g.id);
+      const name = el('input', { value: g.name, maxLength: 60, className: 'gname' });
+      name.addEventListener('change', () => this.#change((c) => { at(c).name = name.value.trim(); }));
+      const fold = el('input', { type: 'checkbox', checked: g.collapsed });
+      fold.addEventListener('change', () => this.#change((c) => { at(c).collapsed = fold.checked; }));
+      const tool = (text, title, fn, disabled = false) => {
+        const b = el('button', { className: 'x', type: 'button', textContent: text, title, disabled });
+        b.addEventListener('click', () => this.#change(fn));
+        return b;
+      };
+      const move = (c, d) => { const [x] = c.groups.splice(gi, 1); c.groups.splice(gi + d, 0, x); };
+      const chips = g.buttonIds.map((id, bi) => {
+        const swap = (c, d) => { const ids = at(c).buttonIds; [ids[bi], ids[bi + d]] = [ids[bi + d], ids[bi]]; };
+        return el('span', { className: 'chip on' },
+          tool('‹', 'Move left', (c) => swap(c, -1), bi === 0), el('span', { textContent: titles.get(id) || id }),
+          tool('›', 'Move right', (c) => swap(c, 1), bi === g.buttonIds.length - 1),
+          tool('✕', 'Remove from group', (c) => { at(c).buttonIds.splice(bi, 1); }));
+      });
+      const add = el('select', { className: 'gadd' }, opt('', 'Add button…'),
+        ...cfg.buttons.filter((b) => !g.buttonIds.includes(b.id)).map((b) => opt(b.id, b.title)));
+      add.addEventListener('change', () => { if (add.value) this.#change((c) => { at(c).buttonIds.push(add.value); }); });
+      const card = el('div', { className: 'grow' },
+        el('div', { className: 'row' }, name, el('label', { className: 'chk' }, fold, 'starts folded'),
+          tool('▲', 'Move up', (c) => move(c, -1), gi === 0), tool('▼', 'Move down', (c) => move(c, 1), gi === cfg.groups.length - 1),
+          tool('Delete', 'Delete group (the buttons stay)', (c) => { c.groups = c.groups.filter((x) => x.id !== g.id); })),
+        el('div', { className: 'chips' }, ...chips, add));
+      card.dataset.group = g.id;
+      return card;
+    }));
+  }
+}
+
+class ButtonsCard {
+  constructor(live, editor) {
+    this.live = live;
+    this.editor = editor;
+    $('btnAdd').addEventListener('click', () => editor.open(null));
+    live.on('config', () => this.render());
+  }
+
+  render() {
+    const cfg = this.live.config;
+    if (!cfg) return;
+    $('btnEmpty').hidden = cfg.buttons.length > 0;
+    $('btnRows').replaceChildren(...cfg.buttons.map((b) => {
+      const prev = el('span', { className: 'mbtn ssa mini', textContent: b.title });
+      Color.apply(prev, b.style);
+      const groups = cfg.groups.filter((g) => g.buttonIds.includes(b.id)).map((g) => g.name).join(', ');
+      const edit = el('button', { className: 'x', textContent: 'Edit' });
+      edit.addEventListener('click', () => this.editor.open(b));
+      const dup = el('button', { className: 'x', textContent: 'Copy' });
+      dup.addEventListener('click', () => this.editor.open({ ...clone(b), id: '', title: `${b.title} copy` }));
+      const del = el('button', { className: 'x d', textContent: 'Delete' });
+      del.addEventListener('click', () => this.remove(b));
+      const row = el('tr', {}, el('td', {}, prev), el('td', { className: 'pv', textContent: b.id }),
+        el('td', { textContent: `${b.steps.length}${b.errorSteps.length ? ` + ${b.errorSteps.length} error` : ''}` }),
+        el('td', { className: 'l', textContent: groups || '–' }),
+        el('td', { className: 'w1' }, edit), el('td', { className: 'w1' }, dup), el('td', { className: 'w1' }, del));
+      row.dataset.button = b.id;
+      return row;
+    }));
+  }
+
+  async remove(b) {
+    if (!confirm(`Delete button ${b.title}? It is also removed from its groups.`)) return;
+    try {
+      await mutateConfig(this.live, (c) => {
+        c.buttons = c.buttons.filter((x) => x.id !== b.id);
+        for (const g of c.groups) g.buttonIds = g.buttonIds.filter((id) => id !== b.id);
+      });
+      Toast.show(`${b.title} deleted.`);
+    } catch (e) {
+      Toast.show(e.message, 'err', 7000);
+    }
+  }
+}
