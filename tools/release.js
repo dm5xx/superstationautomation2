@@ -22,9 +22,10 @@ function nextVersion(current, bump) {
   return `${maj}.${min}.${pat + 1}`;
 }
 
+// npm/npx are .cmd files on Windows and need a shell; git and gh must not get one (it would split "Release vX").
 function run(cmd, args, { capture = false } = {}) {
   console.log(`> ${cmd} ${args.join(' ')}`);
-  const r = spawnSync(cmd, args, { cwd: ROOT, stdio: capture ? ['ignore', 'pipe', 'inherit'] : 'inherit', shell: process.platform === 'win32', encoding: 'utf8' });
+  const r = spawnSync(cmd, args, { cwd: ROOT, stdio: capture ? ['ignore', 'pipe', 'inherit'] : 'inherit', shell: process.platform === 'win32' && ['npm', 'npx'].includes(cmd), encoding: 'utf8' });
   if (r.status !== 0) throw new Error(`${cmd} ${args.join(' ')} failed (exit ${r.status})`);
   return capture ? r.stdout.trim() : '';
 }

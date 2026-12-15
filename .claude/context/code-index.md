@@ -144,7 +144,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
 ### tools/
 
 - gen_context.py (155)
-- **release.js (73)**
+- **release.js (74)**
 
 ### public/
 
