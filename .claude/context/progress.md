@@ -67,7 +67,7 @@ Plan: `plan-ssa2.md`. Phase 0 done (../station-sim, tag v0.1.0).
   tokens.json (lastUsedAt); token changes are not logged in the run log, restores are.
 
 ## Phase 6 - Delivery (Electron + updater, Docker + update.sh, npm run release, docs): NEXT (plan-ssa2.md phase 6)
-- Docker: set TZ for the token time windows (server local time); the update check needs a PUBLIC repo with releases.
+- Docker: set TZ for the token time windows (server local time); the repo is public since 2026-12-15; the update check needs a first release (releases/latest 404 until then).
 
 ## Decisions since the plan
 - 2026-12-15 (phase 3): NO legacy import of old SSA files (user: not backwards compatible) - drops plan item
