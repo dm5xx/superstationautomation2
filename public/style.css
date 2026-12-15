@@ -1,0 +1,5 @@
+:root { color-scheme: dark; }
+body { margin: 0; font-family: system-ui, sans-serif; background: #111; color: #eee; }
+header { padding: 1rem; background: #1c2733; }
+h1 { margin: 0; font-size: 1.25rem; }
+main { padding: 1rem; }

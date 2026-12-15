@@ -1,0 +1,30 @@
+{
+  "name": "superstationautomation2",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Web UI and server for amateur-radio station automation (qro.cz, DeviceClass3, FlexRadio, MQTT)",
+  "main": "src/index.js",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node src/index.js",
+    "test": "node --test \"test/*.test.js\" && python tools/gen_context.py --check",
+    "test:ui": "playwright test",
+    "build:exe": "pkg . --output dist/superstationautomation2.exe"
+  },
+  "bin": "src/index.js",
+  "pkg": {
+    "targets": [
+      "node22-win-x64"
+    ],
+    "outputPath": "dist",
+    "assets": [
+      "public/**/*"
+    ]
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.0",
+    "@yao-pkg/pkg": "^6.26.3"
+  }
+}
