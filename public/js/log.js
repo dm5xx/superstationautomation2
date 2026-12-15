@@ -6,7 +6,10 @@ const LOG_EVENT = {
   'error-chain': 'error chain', 'error-chain-done': 'error chain done', end: 'end', 'internal-error': 'internal error',
   bank: 'bank switched', override: 'TX override', 'snapshot-save': 'snapshot saved', 'snapshot-delete': 'snapshot deleted',
   'flex-rule': 'Flex rule fired', 'flex-rules': 'Flex rules switched', restore: 'backup restored',
+  'device-offline': 'device offline', 'device-online': 'device back online', 'device-transport': 'device transport',
 };
+const LOG_SOURCE = { execute: 'via /execute', offline: 'offline chain', online: 'online chain' };
+const LOG_VIA = { 'http-fallback': 'WebSocket down, commands via HTTP fallback', ws: 'WebSocket back' };
 
 class LogView {
   constructor() {
@@ -32,14 +35,15 @@ class LogView {
     const { entries } = await Api.get(`/api/log/${day}`);
     $('logRows').replaceChildren(...[...entries].reverse().map((e) => {
       const result = e.result || e.kind || '';
-      const text = [e.step ? `step ${e.step}` : '', result, e.ms !== undefined && e.event !== 'start' ? `${e.ms} ms` : '',
+      const ms = e.event === 'device-online' ? `was offline ${Math.round(e.ms / 1000)} s` : `${e.ms} ms`;
+      const text = [e.step ? `step ${e.step}` : '', result, e.ms !== undefined && e.event !== 'start' ? ms : '',
         e.device ? `device ${e.device}${e.command ? ` ${e.command}` : e.bank !== undefined ? ` bank ${e.bank} = ${e.value}` : ''}` : '',
-        e.override ? 'TX state overridden' : '', e.radio ? `radio ${e.radio}` : '', e.rule ? `rule ${e.rule}` : '',
+        e.override ? 'TX state overridden' : '', e.fallback ? 'via HTTP fallback' : '', LOG_VIA[e.via] || '', e.radio ? `radio ${e.radio}` : '', e.rule ? `rule ${e.rule}` : '',
         e.enabled !== undefined ? (e.enabled ? 'rules on' : 'rules off') : '', e.by ? `by ${e.by}` : '', e.tx ? `TX ${e.tx}` : '',
-        e.from ? `backup of ${new Date(e.from).toLocaleString()}` : '', e.source === 'execute' ? 'via /execute' : '',
+        e.from ? `backup of ${new Date(e.from).toLocaleString()}` : '', LOG_SOURCE[e.source] || '',
         e.reason || '', e.detail || ''].filter(Boolean).join(' · ');
-      const cls = e.event === 'abort' || result === 'failed' || e.event === 'internal-error' ? 'err'
-        : e.event === 'warning' || e.event === 'queued' || e.event === 'rollback' || e.event === 'override' ? 'warn' : '';
+      const cls = e.event === 'abort' || result === 'failed' || e.event === 'internal-error' || e.event === 'device-offline' ? 'err'
+        : ['warning', 'queued', 'rollback', 'override'].includes(e.event) || e.via === 'http-fallback' ? 'warn' : '';
       return el('tr', { className: cls }, el('td', { className: 'w1', textContent: new Date(e.t).toLocaleTimeString() }),
         el('td', { textContent: `${e.title || e.button || ''}${e.dry ? ' (test)' : ''}` }), el('td', { className: 'l', textContent: e.user || '' }),
         el('td', { textContent: LOG_EVENT[e.event] || e.event }), el('td', { className: 'br', textContent: text }));

@@ -157,6 +157,30 @@ Plan: `plan-ssa2.md`. Phase 0 done (../station-sim, tag v0.1.0).
   demo dialog buttons "Load demo setup" / "Start empty"; `npm run test:ui` runs projects main + demo, `npm run manual`
   the screenshot project (third server, sim page 16900).
 
+## Phase 9 - Heartbeat, HTTP fallback, offline handling, webhooks: DONE 2026-12-15 (committed + pushed)
+- User decisions 2026-12-15 (phase 9):
+  - onlineChain runs only when the device comes back after its offlineChain ran in that outage.
+  - A device already offline at server start counts as an outage from start (offlineChain after offlineAfterMs).
+  - Webhook body: generic JSON {event, time, text, device?, run?, user?} plus "text" and "content" (Slack/Discord/
+    Mattermost/HA/Node-RED accept it unchanged).
+  - Run event for webhooks: only "failed" (step/check error); not replaced, not user cancel.
+- Done: config v5 (device heartbeatMs/failLimit/offlineAfterMs/offlineButtonId/onlineButtonId, settings.notifications);
+  Dc3Connection heartbeat + HTTP fallback + offline verdict; DeviceRegistry reach/via/latencyMs; core DeviceWatch,
+  WebhookNotifier (run-log tap in App); server/NotifyRoutes; UI: badges with latency/fallback, device form
+  "Connection watch", Settings > Notifications (js/notify.js), log texts; manual chapter connection-watch.md + 3
+  screenshots (architecture.md "Phase 9").
+- Tests: npm test 109 green (dc3-link.test.js, watch.test.js, model migrations 4->5); npm run test:ui 30 green
+  (main 27 incl. outage + webhook spec, demo 3); npm run manual 3 green.
+- Own choices (tell the user, revert on request): offlineAfterMs default 30 s (0-3600 s, UI in seconds), heartbeat
+  1-60 s, failLimit 1-10; the offline chain timer counts from the offline verdict; after a heartbeat loss one failed
+  Get/ decides offline, after a WS close by the device failLimit Get/ misses; a WS command in flight when the link
+  drops fails (not resent over HTTP); the offline chain must not switch its own device (validator), the online chain
+  may; webhooks live in config.json (operators can read the URLs via GET /api/config, backups include them), admins
+  edit them; webhook retries 2 s + 10 s, last result in memory only (shown when the Settings tab opens, not live);
+  fallback switch and return are logged ('device-transport') and toasted; "back online" is an info toast for
+  everybody; the webhook test sends event "test"; deleting a button used by a device chain or Flex rule is refused
+  in the UI with the list of users.
+
 ## Decisions since the plan
 - 2026-12-15 (phase 3): NO legacy import of old SSA files (user: not backwards compatible) - drops plan item
   "Import der alten JSON-Dateien" / LegacyImporter.

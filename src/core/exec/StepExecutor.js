@@ -45,13 +45,13 @@ class StepExecutor {
     if (ctx.touched && !ctx.touched.has(key)) {
       ctx.touched.set(key, { deviceId: step.deviceId, bank: step.bank, value: this.devices.bankValue(step.deviceId, step.bank) });
     }
-    await this.guard.switch(step.deviceId, stepCommand(step), {
+    const r = await this.guard.switch(step.deviceId, stepCommand(step), {
       signal: ctx.signal,
       session: ctx.session || undefined,
       onQueued: (txState) => ctx.onQueued && ctx.onQueued(step.deviceId, txState),
       mayOverride: () => Boolean(ctx.mayOverride && ctx.mayOverride(step.deviceId)),
     });
-    return undefined;
+    return r && r.via === 'http-fallback' ? { text: 'via HTTP fallback (WebSocket down)' } : undefined;
   }
 
   /** Connected radio info, else a readable error. */

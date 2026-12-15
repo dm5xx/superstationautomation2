@@ -91,13 +91,13 @@ test('end to end: tuning the Flex into a rule switches the station with the inte
   const sim = s.flex(1);
   const remotius = {
     id: 'remotius', name: 'REMOTIUS', kind: 'dc3', host: '127.0.0.1', port: s.dc3('REMOTIUS').port, transport: 'ws',
-    banks: 5, txSource: 'ptt', holdMs: 100, simulated: false,
+    banks: 5, txSource: 'ptt', holdMs: 100, simulated: false, heartbeatMs: 5000, failLimit: 3, offlineAfterMs: 30000, offlineButtonId: null, onlineButtonId: null,
   };
   const app = await createApp({ dataDir: tempDir(t), log: () => {} });
   t.after(() => app.close());
   const style = { accent: '#32cd32', bg: '#24272d', fg: '#ffffff' };
   await app.config.save({
-    schemaVersion: 4, devices: [remotius], groups: [], settings: { updateCheck: false, simulator: { controlPort: 15900 } },
+    schemaVersion: 5, devices: [remotius], groups: [], settings: { updateCheck: false, simulator: { controlPort: 15900 }, notifications: { webhooks: [] } },
     flexRadios: [radioOf(s, { rules: [{ id: 'r40', name: '40 m', minHz: 7000000, maxHz: 7200000, buttonId: 'b40' }] })],
     buttons: [{
       id: 'b40', title: '40 m', alt: '', style, errorSteps: [],

@@ -104,7 +104,7 @@ test('admin adds a device; header badge goes online', async ({ page }) => {
   await page.click('dialog[open] button.p');
   await expect(page.locator('#devRows tr')).toHaveCount(1);
   await expect(page.locator('#devBadges .dev[data-device="remotius"]')).toHaveClass(/connected/);
-  await expect(page.locator('#devRows tr[data-device="remotius"] .b')).toHaveText('online');
+  await expect(page.locator('#devRows tr[data-device="remotius"] .b')).toHaveText(/^online · \d+ ms$/);
 });
 
 test('button editor: guided step, free text, colors with contrast, test run, save', async ({ page }) => {
@@ -258,7 +258,7 @@ test('bank view: operator switches a relay; refused with a hint while transmitti
   await page.click('#tabs button[data-tab="devices"]');
   const dev = page.locator('#bankList .devblock[data-device="remotius"]');
   await expect(dev.locator('.bank')).toHaveCount(5);
-  await expect(dev.locator('h2 .b').first()).toHaveText('online');
+  await expect(dev.locator('h2 .b').first()).toHaveText(/^online/);
   const key = dev.locator('.bank[data-bank="4"] .key[data-pin="0"]');
   const was = (await devValues(page))[4] & 1;
   await key.click();
@@ -534,6 +534,42 @@ test('API tokens: admin creates and sees a token, /execute fires the button; dis
   r = await request.get(`/execute?command=Tune%2020&token=${token}`);
   expect(r.status()).toBe(403);
   expect((await r.json()).error).toContain('may only be used');
+});
+
+test('connection watch + webhook: REMOTIUS goes offline (badge, toast, log, webhook) and comes back', async ({ page, request }) => {
+  await login(page, 'admin', 'geheim123');
+  await page.click('#tabs button[data-tab="settings"]');
+  // webhook to the simulator's web service
+  await page.click('#whAdd');
+  await page.fill('#whName', 'Shack chat');
+  await page.fill('#whUrl', `${sim().web}/hook`);
+  await page.click('dialog[open] button:has-text("Send test")');
+  await expect(page.locator('.toast').last()).toContainText('Test sent: HTTP 204');
+  await page.click('dialog[open] button.p');
+  await expect(page.locator('#whRows tr[data-webhook="Shack chat"]')).toContainText('Device offline, Device back online, Chain failed');
+  // faster watch for the test: heartbeat 1 s, 2 misses
+  await page.click('#devRows tr[data-device="remotius"] button:has-text("Edit")');
+  await expect(page.locator('#dBeat')).toHaveValue('5000');
+  await expect(page.locator('#dFails')).toHaveValue('3');
+  await expect(page.locator('#dOffChain')).toHaveValue('');
+  await page.fill('#dBeat', '1000');
+  await page.fill('#dFails', '2');
+  await page.click('dialog[open] button.p');
+  await expect(page.locator('#devRows tr[data-device="remotius"] .b')).toHaveText(/^online · \d+ ms$/);
+  await simDev(request, { online: false });
+  await expect(page.locator('#devRows tr[data-device="remotius"] .b')).toHaveText('offline', { timeout: 10000 });
+  await expect(page.locator('#devBadges .dev[data-device="remotius"]')).toHaveClass(/disconnected/);
+  await expect(page.locator('.toast', { hasText: 'REMOTIUS is offline' })).toBeVisible();
+  await simDev(request, { online: true });
+  await expect(page.locator('.toast', { hasText: 'REMOTIUS is back online' })).toBeVisible({ timeout: 10000 });
+  await expect(page.locator('#devRows tr[data-device="remotius"] .b')).toHaveText(/^online/);
+  const calls = (await (await request.get(`${sim().control}/api/state`)).json()).web.calls.filter((c) => c.path === '/hook');
+  const events = calls.map((c) => JSON.parse(c.body).event);
+  expect(events).toEqual(['test', 'device-offline', 'device-online']);
+  expect(JSON.parse(calls[1].body).text).toMatch(/^REMOTIUS is offline/);
+  await page.click('#tabs button[data-tab="log"]');
+  await expect(page.locator('#logRows tr', { hasText: 'device offline' }).first()).toBeVisible();
+  await expect(page.locator('#logRows tr', { hasText: 'device back online' }).first()).toContainText(/was offline \d+ s/);
 });
 
 test('backup: download, delete the token, restore the file: token back, everybody logged out', async ({ page }, testInfo) => {

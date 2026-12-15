@@ -6,10 +6,10 @@ const path = require('node:path');
 /** A complete, valid configuration that uses every step, check and condition type once. */
 function validConfig() {
   return {
-    schemaVersion: 4,
+    schemaVersion: 5,
     devices: [
-      { id: 'remotius', name: 'REMOTIUS', kind: 'dc3', host: '127.0.0.1', port: 5901, transport: 'ws', banks: 5, txSource: 'ptt', holdMs: 1000, simulated: false },
-      { id: 'wt32', name: 'WT32', kind: 'dc3', host: 'wt32.local', port: 5904, transport: 'http', banks: 2, txSource: 'none', holdMs: 0, simulated: false },
+      { id: 'remotius', name: 'REMOTIUS', kind: 'dc3', host: '127.0.0.1', port: 5901, transport: 'ws', banks: 5, txSource: 'ptt', holdMs: 1000, simulated: false, heartbeatMs: 5000, failLimit: 3, offlineAfterMs: 30000, offlineButtonId: null, onlineButtonId: null },
+      { id: 'wt32', name: 'WT32', kind: 'dc3', host: 'wt32.local', port: 5904, transport: 'http', banks: 2, txSource: 'none', holdMs: 0, simulated: false, heartbeatMs: 5000, failLimit: 3, offlineAfterMs: 30000, offlineButtonId: null, onlineButtonId: null },
     ],
     flexRadios: [
       {
@@ -61,7 +61,7 @@ function validConfig() {
       },
     ],
     groups: [{ id: 'bands', name: 'Bänder', collapsed: false, buttonIds: ['b20'] }],
-    settings: { updateCheck: true, simulator: { controlPort: 15900 } },
+    settings: { updateCheck: true, simulator: { controlPort: 15900 }, notifications: { webhooks: [] } },
   };
 }
 
@@ -130,7 +130,7 @@ function fakeConnection(device, { banks = device.banks || 2 } = {}) {
   const { applied } = require('../src/core/exec/CommandBuilder');
   const c = new EventEmitter();
   Object.assign(c, {
-    device, online: true, linked: true, status: { values: new Array(banks).fill(0), locked: false },
+    device, online: true, checked: true, linked: true, via: 'ws', latencyMs: 3, status: { values: new Array(banks).fill(0), locked: false },
     sent: [], apply: true, failWith: null,
     start() {}, async close() {},
     async switch(cmd) {
@@ -142,10 +142,12 @@ function fakeConnection(device, { banks = device.banks || 2 } = {}) {
         c.emit('status', c.status);
       }
       if (!applied(c.status, cmd.expect)) throw new Error(`${device.name} did not apply ${cmd.ws}`);
-      return c.status;
+      return { status: c.status, via: c.via };
     },
     async labels() { return null; },
-    setLink(on) { c.linked = on; c.online = on; c.emit('link', on); c.emit('online', on); },
+    setLink(on) { c.linked = on; c.online = on; c.via = on ? 'ws' : null; c.emit('link', on); c.emit('online', on); },
+    /** WebSocket down, HTTP still answers: commands take the HTTP fallback. */
+    setFallback() { c.linked = false; c.online = true; c.via = 'http-fallback'; c.emit('link', false); c.emit('online', true); },
     ptt(bank, on) { c.emit('ptt', { bank, on }); },
   });
   return c;

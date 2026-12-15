@@ -9,7 +9,7 @@ const RECHECK_MS = 30000;
  * Login: the session cookie of the upgrade request (same as the REST API); the Origin must match the Host
  * (no cross-site WebSocket). Sessions are re-checked every 30 s; a logged-out session is disconnected.
  * Messages (JSON): hello {devices, tx, txSources, radios, runs, queued, revision}, device {device}, tx {id, state},
- * txSources {sources}, flex {radio}, run {run, queued}, warning {text}, config {revision}, update {update}
+ * txSources {sources}, flex {radio}, run {run, queued}, warning {text}, notice {text}, config {revision}, update {update}
  * (UpdateChecker state; hello carries it as `update`).
  * A radio carries `rule` {fired, pending} (rule ids of the FrequencyRuleEngine).
  */
@@ -18,7 +18,7 @@ class LiveHub {
    * @param {{httpServer:import('./HttpServer').HttpServer, devices:object, radios:object, rules:object,
    *          guard:object, engine:object, config:object, updates?:object, log?:(m:string)=>void}} deps
    */
-  constructor({ httpServer, devices, radios, rules, guard, engine, config, updates = null, simulator = null, log = () => {} }) {
+  constructor({ httpServer, devices, radios, rules, guard, engine, config, updates = null, simulator = null, watch = null, log = () => {} }) {
     this.updates = updates;
     this.simulator = simulator;
     this.http = httpServer;
@@ -39,6 +39,10 @@ class LiveHub {
     engine.on('run', (run) => this.broadcast({ type: 'run', run, queued: engine.queued }));
     engine.on('warning', (text) => this.broadcast({ type: 'warning', text }));
     if (updates) updates.on('state', (update) => this.broadcast({ type: 'update', update }));
+    if (watch) {
+      watch.on('warning', (text) => this.broadcast({ type: 'warning', text }));
+      watch.on('notice', (text) => this.broadcast({ type: 'notice', text }));
+    }
     if (simulator) simulator.on('state', (state) => this.broadcast({ type: 'simulator', simulator: state }));
     this.unsubscribeConfig = config.onChange((_cfg, revision) => this.broadcast({ type: 'config', revision }));
     this.recheck = setInterval(() => this.#recheck(), RECHECK_MS);

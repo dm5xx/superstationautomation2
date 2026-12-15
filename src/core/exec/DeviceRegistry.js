@@ -1,7 +1,7 @@
 'use strict';
 const { EventEmitter } = require('node:events');
 
-const CONNECTION_KEYS = ['host', 'port', 'transport', 'name'];
+const CONNECTION_KEYS = ['host', 'port', 'transport', 'name', 'heartbeatMs', 'failLimit'];
 
 /**
  * Holds one IDeviceConnection per configured DC3 device and follows config changes (new, changed address or
@@ -39,6 +39,7 @@ class DeviceRegistry extends EventEmitter {
     const changed = () => this.emit('device', this.info(device.id));
     conn.on('status', changed);
     conn.on('online', changed);
+    conn.on('health', changed);
     conn.on('link', (linked) => {
       this.emit('link', device.id, linked);
       changed();
@@ -61,14 +62,19 @@ class DeviceRegistry extends EventEmitter {
     return this.entries.has(id);
   }
 
-  /** @returns {{id, name, host, port, transport, banks, online, linked, status}|null} */
+  /**
+   * reach: 'online' | 'offline' | 'connecting' (no verdict yet); via: path of commands now ('ws', 'http',
+   * 'http-fallback', null); latencyMs: last heartbeat / Get/ round trip.
+   * @returns {{id, name, host, port, transport, banks, online, reach, linked, via, latencyMs, status}|null}
+   */
   info(id) {
     const e = this.entries.get(id);
     if (!e) return null;
     const { device: d, conn } = e;
     return {
       id: d.id, name: d.name, host: d.host, port: d.port, transport: d.transport, banks: d.banks,
-      online: conn.online, linked: conn.linked, status: conn.status,
+      online: conn.online, reach: reachOf(conn), linked: conn.linked, via: conn.via || null,
+      latencyMs: Number.isFinite(conn.latencyMs) ? conn.latencyMs : null, status: conn.status,
     };
   }
 
@@ -83,7 +89,7 @@ class DeviceRegistry extends EventEmitter {
     return Number.isInteger(v) ? v : null;
   }
 
-  /** Sends a switching command. Only TxGuard calls this (TX rule 1). */
+  /** Sends a switching command. Only TxGuard calls this (TX rule 1). @returns {Promise<{status, via}>} */
   send(id, command) {
     const e = this.entries.get(id);
     if (!e) return Promise.reject(new Error(`device "${id}" is not configured`));
@@ -98,6 +104,11 @@ class DeviceRegistry extends EventEmitter {
   async close() {
     for (const id of [...this.entries.keys()]) this.#drop(id);
   }
+}
+
+function reachOf(conn) {
+  if (conn.online) return 'online';
+  return conn.checked === false ? 'connecting' : 'offline';
 }
 
 module.exports = { DeviceRegistry };

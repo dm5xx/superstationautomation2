@@ -17,6 +17,7 @@
 <script src="js/snapshots.js" defer></script>
 <script src="js/flex.js" defer></script>
 <script src="js/system.js" defer></script>
+<script src="js/notify.js" defer></script>
 <script src="js/app.js" defer></script>
 </head>
 <body>
@@ -149,6 +150,16 @@
         <tbody id="tokRows"></tbody>
       </table>
       <p class="l" id="tokTz"></p>
+    </div>
+    <div class="card" data-perm="config.write" id="whCard">
+      <h2>Notifications <button class="x mini" id="whAdd">New webhook</button></h2>
+      <p class="l">Send a message to a chat, Home Assistant, Node-RED or any web service when a device goes offline or
+        comes back, a chain fails, someone overrides the TX state, or a backup is restored (webhook: HTTP POST with JSON).</p>
+      <p class="l" id="whEmpty" hidden>No webhooks yet.</p>
+      <table>
+        <thead><tr><th>Name</th><th>URL</th><th>Events</th><th>State</th><th>Last delivery</th><th class="w1"></th><th class="w1"></th><th class="w1"></th></tr></thead>
+        <tbody id="whRows"></tbody>
+      </table>
     </div>
     <div class="card" data-perm="backup.manage">
       <h2>Backup</h2>

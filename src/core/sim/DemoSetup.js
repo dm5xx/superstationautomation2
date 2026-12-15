@@ -1,5 +1,6 @@
 'use strict';
 const L = require('../model/Limits');
+const { DEVICE_LINK_DEFAULTS } = require('../model/Migrations');
 
 const STYLE = {
   band: { accent: '#32cd32', bg: '#24272d', fg: '#ffffff' },
@@ -18,7 +19,7 @@ const bank = (deviceId, b, value, delayMs = 100) => ({ type: 'dc3', deviceId, ac
  */
 function demoConfig(controlPort) {
   const dev = (id, name, port, banks, txSource) => ({
-    id, name, kind: 'dc3', host: L.SIM_HOST, port, transport: 'ws', banks, txSource, holdMs: 500, simulated: true,
+    id, name, kind: 'dc3', host: L.SIM_HOST, port, transport: 'ws', banks, txSource, holdMs: 500, simulated: true, ...DEVICE_LINK_DEFAULTS,
   });
   return {
     devices: [

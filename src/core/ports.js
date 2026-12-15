@@ -35,12 +35,17 @@
  * @typedef {object} IDeviceConnection  one DC3 / qro.cz controller (EventEmitter)
  * @property {() => void} start
  * @property {() => Promise<void>} close
- * @property {boolean} online    reachable (WebSocket open or HTTP status poll answered)
+ * @property {boolean} online    reachable: WebSocket open (heartbeat answered) or HTTP Get/ answered (fewer than
+ *                               failLimit misses in a row)
+ * @property {boolean} checked   false until the first verdict (online, or failLimit misses): "connecting"
  * @property {boolean} linked    WebSocket open: PTT pushes arrive (TX source "ptt" needs it)
+ * @property {number|null} latencyMs  round trip of the last heartbeat ("G" -> status) or HTTP Get/
+ * @property {'ws'|'http'|'http-fallback'|null} via  path commands take now (null = offline)
  * @property {DeviceStatus|null} status  last known status
- * @property {(cmd:Dc3Command) => Promise<DeviceStatus>} switch  resolves only when a status shows cmd.expect
+ * @property {(cmd:Dc3Command) => Promise<{status:DeviceStatus, via:string}>} switch  resolves only when a status
+ *                               shows cmd.expect; via = 'ws' | 'http' | 'http-fallback' (WebSocket down)
  * @property {() => Promise<{titles:string[], labels:string[][][]}|null>} labels  caesar /api/settings, else null
- * events: 'status' (DeviceStatus), 'online' (bool), 'link' (bool), 'ptt' ({bank, on})
+ * events: 'status' (DeviceStatus), 'online' (bool), 'link' (bool), 'ptt' ({bank, on}), 'health' (latency changed)
  *
  * @typedef {object} RadioTx  TX slice of a FlexRadio
  * @property {number} index      slice number

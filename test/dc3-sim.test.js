@@ -22,14 +22,14 @@ async function station(t, { holdMs = 100 } = {}) {
 const until = async (fn, ms = 3000) => {
   const end = Date.now() + ms;
   while (!fn()) {
-    if (Date.now() > end) throw new Error('condition not reached');
+    if (Date.now() > end) throw new Error(`condition not reached: ${fn}`);
     await new Promise((r) => setTimeout(r, 10));
   }
 };
 
 const deviceOf = (s, name, extra = {}) => ({
   id: name.toLowerCase(), name, kind: 'dc3', host: '127.0.0.1', port: s.dc3(name).port, transport: 'ws',
-  banks: s.dc3(name).model.banks, txSource: 'ptt', holdMs: 200, simulated: false, ...extra,
+  banks: s.dc3(name).model.banks, txSource: 'ptt', holdMs: 200, simulated: false, heartbeatMs: 5000, failLimit: 3, offlineAfterMs: 30000, offlineButtonId: null, onlineButtonId: null, ...extra,
 });
 
 function connect(t, device, opts = {}) {
@@ -45,8 +45,8 @@ test('Dc3Connection (WS): status after connect, switch confirmed by content, ref
   await until(() => c.linked && c.status);
   assert.strictEqual(c.status.values.length, 5);
   await until(() => s.dc3('REMOTIUS').received.some((r) => r.via === 'ws' && r.text === 'G')); // G after connecting
-  const st = await c.switch(pinCommand(0, 2, true));
-  assert.strictEqual(st.values[0], 4);
+  const r = await c.switch(pinCommand(0, 2, true));
+  assert.deepStrictEqual([r.via, r.status.values[0]], ['ws', 4]);
   await c.switch(bankCommand(2, 8));
   assert.strictEqual(s.dc3('REMOTIUS').model.values[2], 8);
   s.dc3('REMOTIUS').reject = true;
@@ -69,7 +69,7 @@ test('Dc3Connection (HTTP transport): /set and /Set, Rejected fails at once', as
 
 test('Dc3Connection: PTT pushes, link loss and reconnect', async (t) => {
   const s = await station(t, { holdMs: 50 });
-  const c = connect(t, deviceOf(s, 'LOCKBOX'));
+  const c = connect(t, deviceOf(s, 'LOCKBOX', { heartbeatMs: 200 }));
   await until(() => c.linked);
   const ptt = [];
   c.on('ptt', (e) => ptt.push(`${e.bank}:${e.on}`));
@@ -91,7 +91,7 @@ test('end to end: a chain over two simulated devices; PTT holds it in the queue,
   t.after(() => app.close());
   const style = { accent: '#32cd32', bg: '#24272d', fg: '#ffffff' };
   await app.config.save({
-    schemaVersion: 4, devices: [remotius, k9ay], flexRadios: [], groups: [], settings: { updateCheck: false, simulator: { controlPort: 15900 } },
+    schemaVersion: 5, devices: [remotius, k9ay], flexRadios: [], groups: [], settings: { updateCheck: false, simulator: { controlPort: 15900 }, notifications: { webhooks: [] } },
     buttons: [{
       id: 'b20', title: '20 m', alt: '', style, errorSteps: [],
       steps: [
@@ -111,7 +111,7 @@ test('end to end: a chain over two simulated devices; PTT holds it in the queue,
   assert.strictEqual(app.engine.queued, 1, 'chain waits in the TX queue');
   assert.ok(!s.dc3('REMOTIUS').received.some((r) => r.text.startsWith('s/')), 'no command reached REMOTIUS during TX');
   s.dc3('REMOTIUS').setPtt(0, false);
-  await until(() => app.engine.runs().find((r) => r.id === run.id).final, 5000);
+  await until(() => app.engine.runs().find((r) => r.id === run.id).final, 10000);
   const done = app.engine.runs().find((r) => r.id === run.id);
   assert.strictEqual(done.state, 'done', done.reason);
   assert.strictEqual(s.dc3('REMOTIUS').model.values[0], 4);

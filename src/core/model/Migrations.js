@@ -29,8 +29,12 @@ class Migrations {
   }
 }
 
-const CONFIG_VERSION = 4;
+const CONFIG_VERSION = 5;
 const SIM_CONTROL_PORT = 15900; // default port of the simulator page (phase 8); simulated devices use the ports above it
+/** Link watch of a device (phase 9, user decision 2026-12-15): "G" every 5 s, 3 misses = link lost. */
+const DEVICE_LINK_DEFAULTS = Object.freeze({
+  heartbeatMs: 5000, failLimit: 3, offlineAfterMs: 30000, offlineButtonId: null, onlineButtonId: null,
+});
 const USERS_VERSION = 1;
 const SNAPSHOT_VERSION = 1;
 const TOKENS_VERSION = 1;
@@ -47,6 +51,12 @@ const configMigrations = new Migrations('config', CONFIG_VERSION, {
     flexRadios: (doc.flexRadios || []).map((r) => ({ simulated: false, ...r })),
     settings: { simulator: { controlPort: SIM_CONTROL_PORT }, ...(doc.settings || {}) },
   }),
+  // v5 (phase 9): heartbeat + offline handling per device, webhook notifications (none configured)
+  4: (doc) => ({
+    ...doc,
+    devices: (doc.devices || []).map((d) => ({ ...DEVICE_LINK_DEFAULTS, ...d })),
+    settings: { notifications: { webhooks: [] }, ...(doc.settings || {}) },
+  }),
 });
 const usersMigrations = new Migrations('users', USERS_VERSION);
 const snapshotMigrations = new Migrations('snapshot', SNAPSHOT_VERSION);
@@ -55,11 +65,11 @@ const tokensMigrations = new Migrations('tokens', TOKENS_VERSION);
 function emptyConfig() {
   return {
     schemaVersion: CONFIG_VERSION, devices: [], flexRadios: [], buttons: [], groups: [],
-    settings: { updateCheck: true, simulator: { controlPort: SIM_CONTROL_PORT } },
+    settings: { updateCheck: true, simulator: { controlPort: SIM_CONTROL_PORT }, notifications: { webhooks: [] } },
   };
 }
 
 module.exports = {
   Migrations, configMigrations, usersMigrations, snapshotMigrations, tokensMigrations, emptyConfig,
-  CONFIG_VERSION, USERS_VERSION, SIM_CONTROL_PORT, SNAPSHOT_VERSION, TOKENS_VERSION,
+  CONFIG_VERSION, DEVICE_LINK_DEFAULTS, USERS_VERSION, SIM_CONTROL_PORT, SNAPSHOT_VERSION, TOKENS_VERSION,
 };

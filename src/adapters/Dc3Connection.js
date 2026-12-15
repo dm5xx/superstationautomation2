@@ -5,45 +5,64 @@ const { applied, parseStatus } = require('../core/exec/CommandBuilder');
 
 const WS_PATH = '/xxws';
 const WS_PROTOCOL = 'cors'; // DeviceClass3 echoes the requested subprotocol (Mongoose mg_ws_upgrade)
-const BACKOFF_MS = [1000, 2000, 4000, 8000, 15000, 30000];
-const POLL_MS = 5000; // HTTP Get/ while the WebSocket is down
+const BACKOFF_MS = [0, 1000, 2000, 4000, 8000, 15000, 30000]; // phase 9: reconnect at once, then back off
 const REQUEST_TIMEOUT_MS = 3000;
 const CONFIRM_MS = 3000; // decision 2026-12-15: a command counts only when a status shows it within 3 s
 
 /**
  * IDeviceConnection for a DC3 / qro.cz controller (protocol: ~/knowledge/proto/qro-cz-devices.md, texts from
  * DeviceClass3 DeviceApi.cpp / PttMonitor.cpp, simulated by station-sim).
- * - WebSocket ws://host:port/xxws (subprotocol "cors") always: status broadcasts and PTT pushes; "G" after
- *   connecting; reconnect with backoff 1 s .. 30 s.
- * - Commands per WebSocket (s/, S/) or HTTP (/set, /Set) as the device's transport says.
+ * - WebSocket ws://host:port/xxws (subprotocol "cors") always: status broadcasts and PTT pushes; reconnect at
+ *   once, then with backoff 1 s .. 30 s.
+ * - Heartbeat (phase 9, user decisions 2026-12-15): "G" every device.heartbeatMs over the open WebSocket; the
+ *   status answer gives the latency. device.failLimit beats in a row without any message = link lost (the socket
+ *   is dropped and reconnected).
+ * - While the WebSocket is down, HTTP Get/ every heartbeatMs keeps status, latency and the online flag. The device
+ *   is offline when the WebSocket is down and failLimit Get/ in a row failed (after a heartbeat loss the WebSocket
+ *   misses count, so one failed Get/ decides). Before the first verdict the device is "connecting" (checked false).
+ * - Commands per WebSocket (s/, S/) or HTTP (/set, /Set) as the device's transport says; transport ws with the
+ *   WebSocket down goes over HTTP ("http-fallback").
  * - Answers carry no request id: a command is done when a status (WS broadcast or HTTP reply) shows its expected
  *   pin/value, recognised by content; otherwise it fails after CONFIRM_MS. HTTP "Rejected" and 404 (locked)
  *   fail at once, so does a status with LockStatus true.
- * - While the WebSocket is down, HTTP Get/ polling keeps the status and online flag up to date.
  */
 class Dc3Connection extends EventEmitter {
-  constructor(device, { log = () => {}, confirmMs = CONFIRM_MS, backoffMs = BACKOFF_MS, pollMs = POLL_MS } = {}) {
+  constructor(device, { log = () => {}, confirmMs = CONFIRM_MS, backoffMs = BACKOFF_MS, now = Date.now } = {}) {
     super();
     this.device = device;
     this.base = `http://${device.host}:${device.port}`;
     this.log = log;
     this.confirmMs = confirmMs;
     this.backoffMs = backoffMs;
-    this.pollMs = pollMs;
+    this.now = now;
+    this.beatMs = device.heartbeatMs;
+    this.failLimit = device.failLimit;
     this.ws = null;
     this.linked = false;
-    this.httpOk = false;
+    this.httpAlive = false;
+    this.httpMisses = 0;
+    this.checked = false;
+    this.latencyMs = null;
+    this.beatSentAt = null;
+    this.beatMisses = 0;
     this.status = null;
     this.waiters = new Set();
     this.attempt = 0;
     this.closed = false;
     this.timer = null;
     this.pollTimer = null;
+    this.beatTimer = null;
     this.labelCache = null;
   }
 
   get online() {
-    return this.linked || this.httpOk;
+    return this.linked || this.httpAlive;
+  }
+
+  get via() {
+    if (this.device.transport === 'http') return this.online ? 'http' : null;
+    if (this.linked) return 'ws';
+    return this.httpAlive ? 'http-fallback' : null;
   }
 
   start() {
@@ -56,6 +75,7 @@ class Dc3Connection extends EventEmitter {
     this.closed = true;
     clearTimeout(this.timer);
     clearTimeout(this.pollTimer);
+    clearTimeout(this.beatTimer);
     if (this.ws) this.ws.terminate();
     this.ws = null;
     this.#failWaiters('connection closed');
@@ -65,36 +85,65 @@ class Dc3Connection extends EventEmitter {
     if (this.closed) return;
     const ws = new WebSocket(`ws://${this.device.host}:${this.device.port}${WS_PATH}`, WS_PROTOCOL, { handshakeTimeout: REQUEST_TIMEOUT_MS });
     this.ws = ws;
+    let lostByBeat = false;
     ws.on('open', () => {
       this.attempt = 0;
+      this.beatMisses = 0;
       this.#setLinked(true);
-      ws.send('G');
+      this.#beat(ws, () => { lostByBeat = true; });
     });
     ws.on('message', (data) => this.#message(data.toString()));
     ws.on('error', () => {}); // 'close' follows
     ws.on('close', () => {
       if (this.ws !== ws) return;
       this.ws = null;
+      clearTimeout(this.beatTimer);
+      this.beatSentAt = null;
+      const wasLinked = this.linked;
+      if (wasLinked) {
+        // the device was alive a moment ago: online until HTTP misses too (after a heartbeat loss one miss decides)
+        this.httpAlive = true;
+        this.httpMisses = lostByBeat ? this.failLimit - 1 : 0;
+      }
       this.#setLinked(false);
       this.#failWaiters('connection lost');
       if (this.closed) return;
       const wait = this.backoffMs[Math.min(this.attempt, this.backoffMs.length - 1)];
       this.attempt += 1;
       this.timer = setTimeout(() => this.#connect(), wait);
-      this.#schedulePoll(0);
+      if (wasLinked) this.#schedulePoll(0); // a failed reconnect attempt does not count as an extra miss
     });
+  }
+
+  /** Sends "G" now and every beatMs; failLimit beats without any message in between drop the socket. */
+  #beat(ws, onLost) {
+    if (this.closed || this.ws !== ws) return;
+    if (this.beatSentAt !== null) {
+      this.beatMisses += 1;
+      if (this.beatMisses >= this.failLimit) {
+        this.log(`${this.device.name}: no answer to ${this.beatMisses} heartbeats, reconnecting`);
+        onLost();
+        ws.terminate();
+        return;
+      }
+    }
+    this.beatSentAt = this.now();
+    ws.send('G');
+    this.beatTimer = setTimeout(() => this.#beat(ws, onLost), this.beatMs);
   }
 
   #setLinked(on) {
     if (this.linked === on) return;
     const wasOnline = this.online;
     this.linked = on;
+    if (on) this.checked = true;
     this.labelCache = on ? this.labelCache : null;
     this.emit('link', on);
     if (wasOnline !== this.online) this.emit('online', this.online);
   }
 
   #message(text) {
+    this.beatMisses = 0; // any message shows the device is alive
     let obj;
     try {
       obj = JSON.parse(text);
@@ -106,7 +155,17 @@ class Dc3Connection extends EventEmitter {
       return;
     }
     const st = parseStatus(obj);
-    if (st) this.#status(st);
+    if (!st) return;
+    if (this.beatSentAt !== null) {
+      this.#setLatency(this.now() - this.beatSentAt);
+      this.beatSentAt = null;
+    }
+    this.#status(st);
+  }
+
+  #setLatency(ms) {
+    this.latencyMs = ms;
+    this.emit('health');
   }
 
   #status(st) {
@@ -119,12 +178,13 @@ class Dc3Connection extends EventEmitter {
   }
 
   /** @param {import('../core/ports').Dc3Command} cmd */
-  switch(cmd) {
-    return this.device.transport === 'http' ? this.#httpSwitch(cmd) : this.#wsSwitch(cmd);
+  async switch(cmd) {
+    if (this.device.transport === 'http') return { status: await this.#httpSwitch(cmd), via: 'http' };
+    if (this.ws && this.linked) return { status: await this.#wsSwitch(cmd), via: 'ws' };
+    return { status: await this.#httpSwitch(cmd), via: 'http-fallback' };
   }
 
   #wsSwitch(cmd) {
-    if (!this.ws || !this.linked) return Promise.reject(new Error(`${this.device.name} is not connected`));
     return new Promise((resolve, reject) => {
       const w = {
         cmd,
@@ -156,7 +216,7 @@ class Dc3Connection extends EventEmitter {
     if (obj && obj.Status === 'Rejected') throw new Error(`${this.device.name} rejected ${cmd.http}`);
     const st = parseStatus(obj);
     if (!st) throw new Error(`${this.device.name} sent no status for ${cmd.http} (HTTP ${res.status})`);
-    this.httpOk = true;
+    this.#httpAnswered();
     this.#status(st);
     if (!applied(st, cmd.expect)) throw new Error(this.#notApplied(cmd));
     return st;
@@ -178,24 +238,43 @@ class Dc3Connection extends EventEmitter {
     this.pollTimer = setTimeout(() => this.#poll(), ms);
   }
 
+  /** HTTP Get/ while the WebSocket is down (the WebSocket heartbeat covers the other case). */
   async #poll() {
-    if (this.closed) return;
-    if (this.linked) {
-      this.httpOk = false; // the WebSocket carries the status; polling pauses
-      return;
-    }
-    const was = this.online;
+    if (this.closed || this.linked) return;
+    const t0 = this.now();
     try {
-      const res = await this.#get('/Get/', REQUEST_TIMEOUT_MS);
+      const res = await this.#get('/Get/', Math.min(REQUEST_TIMEOUT_MS, this.beatMs));
       const st = parseStatus(JSON.parse(res.text));
-      this.httpOk = Boolean(st);
-      if (st && !this.closed) this.#status(st);
+      if (!st) throw new Error('no DC3 status');
+      if (this.closed || this.linked) return;
+      this.#setLatency(this.now() - t0);
+      this.#httpAnswered();
+      this.#status(st);
     } catch {
-      this.httpOk = false;
+      if (this.closed || this.linked) return;
+      this.#httpMissed();
     }
-    if (this.closed) return;
+    this.#schedulePoll(this.beatMs);
+  }
+
+  #httpAnswered() {
+    const was = this.online;
+    this.httpMisses = 0;
+    this.httpAlive = true;
+    this.checked = true;
     if (was !== this.online) this.emit('online', this.online);
-    this.#schedulePoll(this.pollMs);
+  }
+
+  #httpMissed() {
+    const was = this.online;
+    const wasChecked = this.checked;
+    this.httpMisses += 1;
+    if (this.httpMisses >= this.failLimit) {
+      this.httpAlive = false;
+      this.checked = true;
+      this.latencyMs = null;
+    }
+    if (was !== this.online || wasChecked !== this.checked) this.emit('online', this.online);
   }
 
   /** caesar GET /api/settings (titles, labels); null for devices without it (porcellus). Cached per link. */

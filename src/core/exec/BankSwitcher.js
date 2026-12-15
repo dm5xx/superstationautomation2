@@ -49,11 +49,12 @@ class BankSwitcher {
     }
     const overridden = state === 'unknown';
     if (overridden) this.#log({ event: 'override', user, device: deviceId, reason: `bank view: ${command.ws}` });
-    await this.guard.switch(deviceId, command, {
+    const r = await this.guard.switch(deviceId, command, {
       mayOverride: () => overridden,
       onQueued: (s) => { throw new RefusedError(`${device.name} ${TX_TEXT[s]}: not switched`, { code: 'tx', state: s }); },
     });
-    this.#log({ event: 'bank', user, device: deviceId, bank: req.bank, command: command.ws, override: overridden || undefined });
+    const fallback = r && r.via === 'http-fallback' ? true : undefined;
+    this.#log({ event: 'bank', user, device: deviceId, bank: req.bank, command: command.ws, override: overridden || undefined, fallback });
     return this.devices.info(deviceId);
   }
 

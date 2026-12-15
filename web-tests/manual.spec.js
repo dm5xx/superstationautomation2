@@ -53,3 +53,21 @@ test('simulator: card, simulated device form, simulator page', async ({ page }) 
   await page.waitForTimeout(1000);
   await shot(page, 'simulator-page');
 });
+
+test('connection watch: device states, watch settings with an offline chain, a webhook', async ({ page }) => {
+  await login(page);
+  await page.click('#tabs button[data-tab="settings"]');
+  await expect(page.locator('#devRows tr[data-device="demo-amp"] td').nth(6).locator('.b')).toHaveText(/^online · \d+ ms$/, { timeout: 15000 });
+  await shot(page.locator('.card', { has: page.locator('#devRows') }), 'device-states');
+  await page.click('#devRows tr[data-device="demo-ant"] button:has-text("Edit")');
+  await page.selectOption('#dOffChain', { label: 'Amp off' });
+  await page.fill('#dOffAfter', '60');
+  await page.locator('#dOnChain').scrollIntoViewIfNeeded();
+  await shot(page.locator('dialog[open]'), 'device-watch');
+  await page.click('dialog[open] button:has-text("Cancel")');
+  await page.click('#whAdd');
+  await page.fill('#whName', 'Shack chat');
+  await page.fill('#whUrl', 'https://chat.example.org/hooks/ssa2');
+  await shot(page.locator('dialog[open]'), 'webhook-form');
+  await page.click('dialog[open] button:has-text("Cancel")');
+});

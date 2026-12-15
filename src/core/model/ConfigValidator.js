@@ -8,10 +8,13 @@ const COLOR = /^#[0-9a-fA-F]{6}$/;
 // a.b[0].c, optionally with a leading "$."
 const JSON_PATH = /^(\$\.)?[A-Za-z_][\w-]*(\.[A-Za-z_][\w-]*|\[\d+\])*$/;
 const COMPARE = ['eq', 'ne', 'lt', 'gt', 'le', 'ge'];
+/** Webhook events (phase 9, user decisions 2026-12-15): device outage/return, failed live run, override, restore. */
+const WEBHOOK_EVENTS = ['device-offline', 'device-online', 'run-failed', 'override', 'restore'];
 
 /**
  * Validates the whole station configuration (config.json, schema version CURRENT): devices, Flex radios with
- * frequency rules, buttons with their chains, dashboard groups, station settings {updateCheck, network?, simulator}.
+ * frequency rules, buttons with their chains, dashboard groups, station settings {updateCheck, network?, simulator,
+ * notifications}. Devices carry their link watch (heartbeat, fail limit) and optional offline / online chains.
  * Cross references (device of a step, bank/pin inside the device limits, button of a rule or group) are checked too,
  * and so are simulated devices/radios (host 127.0.0.1, own unique port, at most 16 banks). Data shapes: architecture.md.
  */
@@ -41,8 +44,10 @@ class ConfigValidator {
       if (is.object(config.settings.simulator, 'settings.simulator')) {
         is.int(config.settings.simulator.controlPort, 'settings.simulator.controlPort', 1, 65535);
       }
+      if (is.object(config.settings.notifications, 'settings.notifications')) this.#webhooks(is, config.settings.notifications.webhooks);
     }
     this.#simPorts(is, config);
+    devices.forEach((d, i) => this.#deviceChains(is, d, `devices[${i}]`, buttons));
     radios.forEach((r, i) => {
       if (r && Array.isArray(r.rules)) {
         r.rules.forEach((rule, j) => {
@@ -84,10 +89,48 @@ class ConfigValidator {
     is.int(d.banks, `${p}.banks`, 1, L.MAX_BANKS);
     is.oneOf(d.txSource, `${p}.txSource`, ['none', 'ptt']);
     is.int(d.holdMs, `${p}.holdMs`, 0, L.MAX_HOLD_MS);
+    is.int(d.heartbeatMs, `${p}.heartbeatMs`, L.MIN_HEARTBEAT_MS, L.MAX_HEARTBEAT_MS);
+    is.int(d.failLimit, `${p}.failLimit`, 1, L.MAX_FAIL_LIMIT);
+    is.int(d.offlineAfterMs, `${p}.offlineAfterMs`, 0, L.MAX_TIMEOUT_MS);
     if (is.bool(d.simulated, `${p}.simulated`) && d.simulated) {
       if (d.host !== L.SIM_HOST) is.add(`${p}.host`, `a simulated device runs on ${L.SIM_HOST}`);
       if (Number.isInteger(d.banks) && d.banks > L.MAX_SIM_BANKS) is.add(`${p}.banks`, `a simulated device has at most ${L.MAX_SIM_BANKS} banks`);
     }
+  }
+
+  /**
+   * offlineButtonId / onlineButtonId: null or an existing button. The offline chain must not switch the device
+   * itself (it is offline when the chain runs).
+   */
+  #deviceChains(is, d, p, buttons) {
+    if (!d) return;
+    for (const key of ['offlineButtonId', 'onlineButtonId']) {
+      const id = d[key];
+      if (id === null) continue;
+      if (!is.string(id, `${p}.${key}`, { pattern: ID })) continue;
+      const b = buttons.find((x) => x && x.id === id);
+      if (!b) is.add(`${p}.${key}`, `button "${id}" does not exist`);
+      else if (key === 'offlineButtonId' && switchesDevice(b, d.id)) {
+        is.add(`${p}.${key}`, `"${b.title}" switches ${d.name || d.id} itself, which is offline when the chain runs`);
+      }
+    }
+  }
+
+  #webhooks(is, list) {
+    if (!is.array(list, 'settings.notifications.webhooks')) return;
+    if (list.length > L.MAX_WEBHOOKS) is.add('settings.notifications.webhooks', `at most ${L.MAX_WEBHOOKS} webhooks`);
+    list.forEach((w, i) => {
+      const p = `settings.notifications.webhooks[${i}]`;
+      if (!is.object(w, p)) return;
+      is.string(w.id, `${p}.id`, { pattern: ID });
+      is.string(w.name, `${p}.name`, { max: 60 });
+      is.url(w.url, `${p}.url`);
+      is.bool(w.enabled, `${p}.enabled`);
+      if (!is.array(w.events, `${p}.events`)) return;
+      w.events.forEach((e, j) => is.oneOf(e, `${p}.events[${j}]`, WEBHOOK_EVENTS));
+      if (new Set(w.events).size !== w.events.length) is.add(`${p}.events`, 'an event is listed twice');
+    });
+    is.unique(list, 'id', 'settings.notifications.webhooks');
   }
 
   /** Every simulated device/radio needs its own port, different from the simulator page. */
@@ -298,4 +341,10 @@ class ConfigValidator {
   }
 }
 
-module.exports = { ConfigValidator, JSON_PATH };
+/** True when a dc3 step of the main or error chain (sub-chain checks do not switch) targets `deviceId`. */
+function switchesDevice(button, deviceId) {
+  const steps = [...(Array.isArray(button.steps) ? button.steps : []), ...(Array.isArray(button.errorSteps) ? button.errorSteps : [])];
+  return steps.some((s) => s && s.type === 'dc3' && s.deviceId === deviceId);
+}
+
+module.exports = { ConfigValidator, JSON_PATH, WEBHOOK_EVENTS };

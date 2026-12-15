@@ -9,7 +9,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
 
 ### src/adapters/
 
-- **Dc3Connection.js (222)**
+- **Dc3Connection.js (301)**
   classes: `Dc3Connection`
 - **FetchHttpClient.js (30)**
   classes: `FetchHttpClient`
@@ -28,7 +28,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
 
 ### src/app/
 
-- **App.js (138)**
+- **App.js (150)**
 
 ### src/core/
 
@@ -45,7 +45,9 @@ Types and public methods per header, line counts, constants and UI functions. Op
   classes: `SnapshotService`
 - **UpdateChecker.js (118)**
   classes: `UpdateChecker`
-- **ports.js (93)**
+- **WebhookNotifier.js (134)**
+  classes: `WebhookNotifier`
+- **ports.js (98)**
 
 ### src/core/auth/
 
@@ -59,7 +61,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
 
 ### src/core/exec/
 
-- **BankSwitcher.js (80)**
+- **BankSwitcher.js (81)**
   classes: `BankSwitcher`
 - **ChainPlanner.js (48)**
   classes: `ChainPlanner`
@@ -68,8 +70,10 @@ Types and public methods per header, line counts, constants and UI functions. Op
 - **CommandBuilder.js (45)**
 - **ConditionEvaluator.js (98)**
   classes: `ConditionEvaluator`
-- **DeviceRegistry.js (103)**
+- **DeviceRegistry.js (114)**
   classes: `DeviceRegistry`
+- **DeviceWatch.js (143)**
+  classes: `DeviceWatch`
 - **ExecutionEngine.js (307)**
   classes: `NotFoundError, ExecutionEngine`
 - **RefusedError.js (17)**
@@ -90,12 +94,12 @@ Types and public methods per header, line counts, constants and UI functions. Op
 
 ### src/core/model/
 
-- **ConfigValidator.js (301)**
+- **ConfigValidator.js (350)**
   classes: `ConfigValidator`
 - **Issues.js (98)**
   classes: `ValidationError, Issues`
-- **Limits.js (19)**
-- **Migrations.js (65)**
+- **Limits.js (23)**
+- **Migrations.js (75)**
   classes: `Migrations`
 - **SnapshotValidator.js (39)**
   classes: `SnapshotValidator`
@@ -106,7 +110,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
 
 ### src/core/sim/
 
-- **DemoSetup.js (80)**
+- **DemoSetup.js (81)**
 - **SimSpec.js (41)**
 - **SimulatorService.js (133)**
   classes: `SimulatorService`
@@ -118,8 +122,9 @@ Types and public methods per header, line counts, constants and UI functions. Op
 - **FlexRoutes.js (22)**
 - **HttpServer.js (183)**
   classes: `HttpServer`
-- **LiveHub.js (116)**
+- **LiveHub.js (120)**
   classes: `LiveHub`
+- **NotifyRoutes.js (28)**
 - **Router.js (56)**
   classes: `HttpError, Router`
 - **SimulatorRoutes.js (24)**
@@ -133,28 +138,30 @@ Types and public methods per header, line counts, constants and UI functions. Op
 ### test/
 
 - **api.test.js (171)**
+- **dc3-link.test.js (140)**
 - **dc3-sim.test.js (123)**
 - **delivery.test.js (94)**
 - **exec.test.js (290)**
-- **fixtures.js (171)**
+- **fixtures.js (173)**
 - **flex-sim.test.js (132)**
 - **flex.test.js (286)**
 - **harness.js (51)**
 - **health.test.js (11)**
 - **manual.test.js (26)**
-- **model.test.js (171)**
+- **model.test.js (217)**
 - **sim.test.js (252)**
 - **station.test.js (162)**
 - **store-auth.test.js (146)**
 - **system.test.js (320)**
+- **watch.test.js (238)**
 
 ### web-tests/
 
 - **demo.spec.js (77)**
-- **manual.spec.js (55)**
+- **manual.spec.js (73)**
 - **serve-demo.js (17)**
-- **serve.js (46)**
-- **ui.spec.js (561)**
+- **serve.js (48)**
+- **ui.spec.js (597)**
 
 ### tools/
 
@@ -164,28 +171,30 @@ Types and public methods per header, line counts, constants and UI functions. Op
 
 ### public/
 
-- **index.html (212)**
-- style.css (276)
+- **index.html (223)**
+- style.css (278)
 
 ### public/js/
 
-- **app.js (291)**
+- **app.js (293)**
   classes: `LoginView, PasswordDialog, UsersCard, Shell`
 - **core.js (145)**
   classes: `ApiError`
 - **dashboard.js (188)**
   classes: `Dashboard`
-- **devices.js (127)**
+- **devices.js (128)**
   classes: `BankView`
 - **editor.js (540)**
   classes: `ButtonEditor`
 - **flex.js (224)**
   classes: `FlexView`
-- **live.js (197)**
+- **live.js (215)**
   classes: `Live`
-- **log.js (48)**
+- **log.js (52)**
   classes: `LogView`
-- **settings.js (267)**
+- **notify.js (118)**
+  classes: `NotifyCard`
+- **settings.js (293)**
   classes: `DevicesCard, GroupsCard, ButtonsCard`
 - **snapshots.js (154)**
   classes: `SnapshotView`

@@ -6,7 +6,7 @@ const { StepExecutor } = require('../src/core/exec/StepExecutor');
 const { ExecutionEngine } = require('../src/core/exec/ExecutionEngine');
 const { fakeClock, fakeTimer, fakeConnection } = require('./fixtures');
 
-const dev = (id, extra = {}) => ({ id, name: id.toUpperCase(), kind: 'dc3', host: 'h', port: 1, transport: 'ws', banks: 2, txSource: 'ptt', holdMs: 1000, simulated: false, ...extra });
+const dev = (id, extra = {}) => ({ id, name: id.toUpperCase(), kind: 'dc3', host: 'h', port: 1, transport: 'ws', banks: 2, txSource: 'ptt', holdMs: 1000, simulated: false, heartbeatMs: 5000, failLimit: 3, offlineAfterMs: 30000, offlineButtonId: null, onlineButtonId: null, ...extra });
 const pin = (deviceId, bank, p, on, delayMs = 0) => ({ type: 'dc3', deviceId, action: 'pin', bank, pin: p, on, delayMs });
 const bankStep = (deviceId, bank, value, delayMs = 0) => ({ type: 'dc3', deviceId, action: 'bank', bank, value, delayMs });
 const btn = (id, steps, errorSteps = []) => ({ id, title: id, alt: '', style: { accent: '#32cd32', bg: '#24272d', fg: '#ffffff' }, steps, errorSteps });
@@ -24,7 +24,7 @@ function guardHarness(devices) {
 
 function engineHarness(devices, buttons) {
   const h = guardHarness(devices);
-  const cfg = { schemaVersion: 4, devices, flexRadios: [], buttons, groups: [], settings: { updateCheck: false, simulator: { controlPort: 15900 } } };
+  const cfg = { schemaVersion: 5, devices, flexRadios: [], buttons, groups: [], settings: { updateCheck: false, simulator: { controlPort: 15900 }, notifications: { webhooks: [] } } };
   const http = {
     calls: [], answers: {},
     async request(r) {

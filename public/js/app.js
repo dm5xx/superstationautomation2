@@ -156,6 +156,7 @@ class Shell {
     this.updateCard = new UpdateCard(this, this.live);
     this.networkCard = new NetworkCard(this.live);
     this.simulatorCard = new SimulatorCard(this, this.live);
+    this.notifyCard = new NotifyCard(this.live);
     this.login = new LoginView((user, firstRun) => this.enter(user, firstRun));
     Api.onUnauthorized = () => this.start();
     Api.onReachable = (ok) => { if (!ok) this.#link('offline'); };
@@ -166,6 +167,7 @@ class Shell {
     this.live.on('runs', () => this.#queue());
     this.live.on('run', () => this.#queue());
     this.live.on('warning', (text) => Toast.show(text, 'warn', 8000));
+    this.live.on('notice', (text) => Toast.show(text));
     this.live.on('loggedout', () => this.start());
     $('tabs').addEventListener('click', (e) => {
       const b = e.target.closest('button[data-tab]');
@@ -243,10 +245,9 @@ class Shell {
       return b;
     }));
     $('devBadges').replaceChildren(...devs.map((d) => {
-      const info = this.live.devices.get(d.id);
-      const online = Boolean(info && info.online);
+      const link = this.live.linkState(d.id);
       const tx = this.live.tx[d.id] || 'idle';
-      const b = el('span', { className: `b dev ${online ? 'connected' : 'disconnected'}`, title: `${d.name}: ${online ? 'online' : 'offline'}, TX ${tx}` },
+      const b = el('span', { className: `b dev ${link.cls}`, title: `${d.name}: ${link.title}, TX ${tx}` },
         this.live.hasTx(d.id) ? el('span', { className: `ptt ${tx}` }) : null, d.name, d.simulated ? el('span', { className: 'simmark', textContent: 'SIM' }) : null);
       b.dataset.device = d.id;
       b.dataset.tx = tx;
@@ -274,6 +275,7 @@ class Shell {
     if (tab === 'settings' && this.can('users.manage')) this.usersCard.load();
     if (tab === 'settings' && this.can('tokens.manage')) this.tokensCard.load();
     if (tab === 'settings' && this.can('config.write')) this.networkCard.load();
+    if (tab === 'settings' && this.can('config.write')) this.notifyCard.load();
     if (tab === 'settings') this.updateCard.render();
     if (tab === 'settings') this.simulatorCard.render();
     if (tab === 'settings') {

@@ -32,7 +32,9 @@ fs.mkdirSync(results, { recursive: true });
     control: station.control.url,
     dc3: Object.fromEntries(station.devices.map((d) => [d.name, d.port])),
     flex: Object.fromEntries(station.radios.map((r) => [r.id, r.port])),
+    web: station.web.url,
   }, null, 2));
+  station.web.setRoute('/hook', { status: 204 }); // webhook sink of the notification spec
   // update notice: the release source is a route of the sim's test web service
   station.web.setRoute('/release', { status: 200, json: { tag_name: 'v9.9.9', html_url: 'https://example.invalid/release' } });
   process.env.SSA_RELEASE_URL = `${station.web.url}/release`;

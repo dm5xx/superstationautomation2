@@ -10,5 +10,6 @@ they always match what you see.
 
 1. [Getting started](getting-started.md): the first start, your admin account, the demo setup.
 2. [The simulator](simulator.md): try everything without real hardware.
+3. [When a device goes offline](connection-watch.md): connection states, offline/online chains, messages (webhooks).
 
 How to install SSA² (Windows app or Docker): see [INSTALL.md](../INSTALL.md).

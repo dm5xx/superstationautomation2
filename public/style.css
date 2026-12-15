@@ -274,3 +274,5 @@ input.narrow{width:90px}
 .simmark{font-size:10px;font-weight:700;color:var(--gold);letter-spacing:.04em}
 input[readonly]:not(.pv){opacity:.7}
 .form .full{grid-column:1/-1}
+.fsec{margin:12px 0 0}
+.evts{display:flex;flex-wrap:wrap;gap:4px 16px}

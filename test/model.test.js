@@ -3,7 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const { ConfigValidator } = require('../src/core/model/ConfigValidator');
 const { SnapshotValidator } = require('../src/core/model/SnapshotValidator');
-const { Migrations, configMigrations, emptyConfig } = require('../src/core/model/Migrations');
+const { Migrations, configMigrations, emptyConfig, DEVICE_LINK_DEFAULTS } = require('../src/core/model/Migrations');
 const { validConfig } = require('./fixtures');
 
 const v = new ConfigValidator();
@@ -104,6 +104,8 @@ test('snapshot validation', () => {
   assert.deepStrictEqual(s.validate(bad).map((i) => i.path), ['name', 'devices[0].banks[0]', 'devices[1].deviceId']);
 });
 
+const switches = (b, id) => [...b.steps, ...b.errorSteps].some((st) => st.type === 'dc3' && st.deviceId === id);
+
 test('migrations run step by step and refuse newer or unversioned documents', () => {
   const m = new Migrations('demo', 3, { 1: (d) => ({ ...d, b: 1 }), 2: (d) => ({ ...d, c: d.b + 1 }) });
   const input = { schemaVersion: 1, a: 0 };
@@ -116,33 +118,77 @@ test('migrations run step by step and refuse newer or unversioned documents', ()
   assert.throws(() => m.run({ schemaVersion: 4 }), /newer than this software/);
   assert.throws(() => m.run({}), /schemaVersion missing/);
   assert.throws(() => new Migrations('gap', 3, { 1: (d) => d }).run({ schemaVersion: 1 }), /no migration from schemaVersion 2/);
-  assert.strictEqual(configMigrations.current, 4);
+  assert.strictEqual(configMigrations.current, 5);
 });
 
-test('config migration 1 -> 4 adds rulesEnabled (off), settings, simulated (false) + simulator page port, keeps the rest', () => {
+test('config migration 1 -> 5 adds rulesEnabled (off), settings, simulated (false) + simulator page port, keeps the rest', () => {
   const v1 = validConfig();
   v1.schemaVersion = 1;
   delete v1.flexRadios[0].rulesEnabled;
   delete v1.settings;
   for (const x of [...v1.devices, ...v1.flexRadios]) delete x.simulated;
+  for (const d of v1.devices) for (const k of Object.keys(DEVICE_LINK_DEFAULTS)) delete d[k];
   const { doc } = configMigrations.run(v1);
-  assert.strictEqual(doc.schemaVersion, 4);
+  assert.strictEqual(doc.schemaVersion, 5);
   assert.strictEqual(doc.flexRadios[0].rulesEnabled, false);
-  assert.deepStrictEqual(doc.settings, { updateCheck: true, simulator: { controlPort: 15900 } });
+  assert.deepStrictEqual(doc.settings, { updateCheck: true, simulator: { controlPort: 15900 }, notifications: { webhooks: [] } });
   assert.ok([...doc.devices, ...doc.flexRadios].every((x) => x.simulated === false));
   assert.deepStrictEqual(new ConfigValidator().validate(doc), []);
   assert.deepStrictEqual(configMigrations.run({ schemaVersion: 1, devices: [], buttons: [], groups: [] }).doc.flexRadios, []);
 });
 
-test('config migration 3 -> 4 keeps network settings and an existing simulated flag', () => {
+test('config migration 3 -> 5 keeps network settings and an existing simulated flag', () => {
   const v3 = validConfig();
   v3.schemaVersion = 3;
   v3.settings = { updateCheck: false, network: { lan: true, port: 8080 } };
   delete v3.devices[1].simulated;
   const { doc } = configMigrations.run(v3);
-  assert.deepStrictEqual(doc.settings, { updateCheck: false, network: { lan: true, port: 8080 }, simulator: { controlPort: 15900 } });
+  assert.deepStrictEqual(doc.settings, { updateCheck: false, network: { lan: true, port: 8080 }, simulator: { controlPort: 15900 }, notifications: { webhooks: [] } });
   assert.strictEqual(doc.devices[0].simulated, false);
   assert.strictEqual(doc.devices[1].simulated, false);
+});
+
+test('config migration 4 -> 5 adds the link watch defaults per device and an empty webhook list', () => {
+  const v4 = validConfig();
+  v4.schemaVersion = 4;
+  delete v4.settings.notifications;
+  for (const d of v4.devices) for (const k of Object.keys(DEVICE_LINK_DEFAULTS)) delete d[k];
+  v4.devices[1].heartbeatMs = 2000; // a value that is already there stays
+  const { doc } = configMigrations.run(v4);
+  assert.deepStrictEqual(doc.devices[0], { ...v4.devices[0], ...DEVICE_LINK_DEFAULTS });
+  assert.strictEqual(doc.devices[1].heartbeatMs, 2000);
+  assert.deepStrictEqual(doc.settings.notifications, { webhooks: [] });
+  assert.deepStrictEqual(new ConfigValidator().validate(doc), []);
+});
+
+test('link watch, offline/online chains and webhooks are validated', () => {
+  const cfg = validConfig();
+  Object.assign(cfg.devices[0], { heartbeatMs: 500, failLimit: 0, offlineAfterMs: -1, offlineButtonId: 'nope', onlineButtonId: 7 });
+  Object.assign(cfg.devices[1], { offlineButtonId: cfg.buttons[0].id, onlineButtonId: cfg.buttons[0].id });
+  cfg.settings.notifications.webhooks = [
+    { id: 'w1', name: 'Chat', url: 'https://chat.example/hook', enabled: true, events: ['device-offline', 'run-failed'] },
+    { id: 'w1', name: 'x'.repeat(61), url: 'ftp://x', enabled: 'yes', events: ['boom', 'restore', 'restore'] },
+  ];
+  const paths = new ConfigValidator().validate(cfg).map((i) => i.path).sort();
+  assert.deepStrictEqual(paths, [
+    'devices[0].failLimit', 'devices[0].heartbeatMs', 'devices[0].offlineAfterMs', 'devices[0].offlineButtonId',
+    'devices[0].onlineButtonId',
+    ...(switches(cfg.buttons[0], 'wt32') ? ['devices[1].offlineButtonId'] : []),
+    'settings.notifications.webhooks[1].enabled', 'settings.notifications.webhooks[1].id', 'settings.notifications.webhooks[1].events',
+    'settings.notifications.webhooks[1].events[0]', 'settings.notifications.webhooks[1].name', 'settings.notifications.webhooks[1].url',
+  ].sort());
+});
+
+test('the offline chain of a device must not switch that device', () => {
+  const cfg = validConfig();
+  const b = cfg.buttons[0];
+  const own = b.steps.find((st) => st.type === 'dc3');
+  const d = cfg.devices.findIndex((x) => x.id === own.deviceId);
+  cfg.devices[d].offlineButtonId = b.id;
+  cfg.devices[d].onlineButtonId = b.id; // the online chain may switch it
+  const issues = new ConfigValidator().validate(cfg);
+  assert.deepStrictEqual(issues.map((i) => i.path), [`devices[${d}].offlineButtonId`]);
+  assert.match(issues[0].message, /offline when the chain runs/);
 });
 
 test('simulated devices/radios: host 127.0.0.1, at most 16 banks, unique ports apart from the simulator page', () => {

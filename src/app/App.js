@@ -20,6 +20,8 @@ const { DiscoveryService } = require('../core/DiscoveryService');
 const { UpdateChecker } = require('../core/UpdateChecker');
 const { resolveListen, networkState } = require('../core/NetworkSettings');
 const { SimulatorService } = require('../core/sim/SimulatorService');
+const { DeviceWatch } = require('../core/exec/DeviceWatch');
+const { WebhookNotifier } = require('../core/WebhookNotifier');
 const { JsonFileStore } = require('../adapters/JsonFileStore');
 const { ScryptHasher, cryptoRandom } = require('../adapters/ScryptHasher');
 const { Dc3Connection } = require('../adapters/Dc3Connection');
@@ -35,6 +37,7 @@ const { addStationRoutes } = require('../server/StationRoutes');
 const { addFlexRoutes } = require('../server/FlexRoutes');
 const { addSystemRoutes } = require('../server/SystemRoutes');
 const { addSimulatorRoutes } = require('../server/SimulatorRoutes');
+const { addNotifyRoutes } = require('../server/NotifyRoutes');
 const { LiveHub } = require('../server/LiveHub');
 const pkg = require('../../package.json');
 
@@ -78,21 +81,27 @@ async function createApp({
   const guard = new TxGuard({ clock, timer, devices, radios, interlocks });
   const runLog = new JsonlRunLog(path.join(dataDir, 'log'), { clock });
   const http = new FetchHttpClient(clock);
+  const appInfo = { name: pkg.name, version: pkg.version };
+  const notifier = new WebhookNotifier({ config, http, clock, timer, app: appInfo, onError: log });
+  // every writer logs through this tap: the notifier sees each entry (webhooks), the file gets it
+  const eventLog = { append: (entry) => { notifier.observe(entry); return runLog.append(entry); } };
   const executor = new StepExecutor({ guard, devices, radios, http, log });
-  const engine = new ExecutionEngine({ config, executor, timer, clock, guard, log: runLog, onLogError });
-  const switcher = new BankSwitcher({ config, devices, guard, engine, log: runLog, clock, onLogError });
-  const snapshots = new SnapshotService({ store, config, devices, engine, clock, log: runLog, onLogError });
-  const rules = new FrequencyRuleEngine({ radios, engine, timer, clock, config, log: runLog, onLogError, onError: log });
+  const engine = new ExecutionEngine({ config, executor, timer, clock, guard, log: eventLog, onLogError });
+  const switcher = new BankSwitcher({ config, devices, guard, engine, log: eventLog, clock, onLogError });
+  const watch = new DeviceWatch({ devices, config, engine, timer, clock, log: eventLog, onLogError, onError: log });
+  const snapshots = new SnapshotService({ store, config, devices, engine, clock, log: eventLog, onLogError });
+  const rules = new FrequencyRuleEngine({ radios, engine, timer, clock, config, log: eventLog, onLogError, onError: log });
   const simulator = new SimulatorService({ createProcess: newSimProcess, timer, log });
   const applyDevices = (cfg) => {
     simulator.configure(cfg); // the simulated devices come up while their connections start retrying
     interlocks.configure(cfg.flexRadios);
     guard.configure(cfg.devices, flexMembership(cfg)); // first: the guard must know a device before its link events arrive
     devices.configure(cfg.devices);
+    watch.configure();
     radios.configure(cfg.flexRadios);
     rules.configure(cfg.flexRadios);
   };
-  const backup = new BackupService({ store, config, users, tokens, engine, clock, app: { name: pkg.name, version: pkg.version }, log: runLog, onLogError });
+  const backup = new BackupService({ store, config, users, tokens, engine, clock, app: appInfo, log: eventLog, onLogError });
   const discovery = new DiscoveryService({ scanner, http, config });
   const updates = new UpdateChecker({ http, clock, timer, config, current: pkg.version, url: releaseUrl, onError: log });
   applyDevices(config.get());
@@ -107,12 +116,13 @@ async function createApp({
   const network = () => networkState(config.get().settings, listening);
   addSystemRoutes(router, { tokens, engine, throttle: tokenThrottle, backup, discovery, updates, clock, network });
   addSimulatorRoutes(router, { simulator, config });
+  addNotifyRoutes(router, { notifier, watch, devices });
   const server = new HttpServer({ router, publicDir, sessions, users, sharedFiles: SHARED_FILES, log });
-  const live = new LiveHub({ httpServer: server, devices, radios, rules, guard, engine, config, updates, simulator, log });
+  const live = new LiveHub({ httpServer: server, devices, radios, rules, guard, engine, config, updates, simulator, watch, log });
   updates.start();
   return {
     config, users, sessions, server, devices, radios, interlocks, rules, guard, engine, runLog, switcher, snapshots,
-    tokens, backup, discovery, updates, simulator,
+    tokens, backup, discovery, updates, simulator, watch, notifier,
     async listen(port, host = '127.0.0.1', env = {}) {
       const actual = await server.listen(port, host);
       Object.assign(listening, { host, port: actual, requestedPort: port, env: { SSA_HOST: env.SSA_HOST, PORT: env.PORT } });
@@ -126,6 +136,8 @@ async function createApp({
     async close() {
       updates.stop();
       live.close();
+      watch.close();
+      notifier.close();
       await engine.close();
       await devices.close();
       await radios.close(); // removes the SSA² interlocks (plan: "interlock remove" when SSA² ends)

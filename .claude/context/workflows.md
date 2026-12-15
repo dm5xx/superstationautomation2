@@ -52,3 +52,9 @@
 - Electron 45 = Node 24.23 inside; npm 11 blocks install scripts (electron downloads its binary on first run).
 - Git Bash turns /data into C:/Program Files/Git/data in `docker exec`: set MSYS_NO_PATHCONV=1.
 - UI tests run with PORT=3100, so the Network card shows the port as "set by the environment".
+- Phase 9 tests: test/dc3-link.test.js (own small DC3 server: ws ok/silent/refuse, HTTP on/off) for heartbeat,
+  fallback and offline verdict; test/watch.test.js (DeviceWatch on engineHarness, WebhookNotifier with fakes, API).
+  UI: serve.js adds sim web route /hook (webhook sink, calls in control /api/state web.calls).
+- Device rows contain two `.b` badges with simulated devices (SIM tag): pick the state cell (`td` nth 6).
+- dc3-sim end-to-end failed once under coverage load (run not final within 5 s, not reproduced in 6 runs);
+  wait raised to 10 s, until() now names the condition.

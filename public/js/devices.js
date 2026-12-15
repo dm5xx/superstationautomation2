@@ -34,13 +34,14 @@ class BankView {
 
   #device(d) {
     const info = this.live.devices.get(d.id);
-    const online = Boolean(info && info.online);
+    const link = this.live.linkState(d.id);
+    const online = link.online;
     const tx = this.live.tx[d.id] || 'idle';
     const busy = this.#busyRun(d.id);
     const head = el('h2', {},
       el('span', { textContent: d.name }),
       simTag(d),
-      el('span', { className: `b ${online ? 'connected' : 'disconnected'}`, textContent: online ? 'online' : 'offline' }),
+      el('span', { className: `b ${link.cls}`, textContent: link.text, title: link.title }),
       this.live.hasTx(d.id) ? el('span', { className: `b txs ${tx}`, title: `TX source: ${this.live.txSourceText(d)}` }, el('span', { className: `ptt ${tx}` }), TX_LABEL[tx]) : null,
       info && info.status && info.status.locked ? el('span', { className: 'b tx', textContent: 'locked' }) : null,
       busy ? el('span', { className: 'b busy', textContent: `chain "${busy}" running` }) : null,

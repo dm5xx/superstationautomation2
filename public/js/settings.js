@@ -76,9 +76,9 @@ class DevicesCard {
     if (!cfg) return;
     $('devEmpty').hidden = cfg.devices.length > 0;
     $('devRows').replaceChildren(...cfg.devices.map((d) => {
-      const info = this.live.devices.get(d.id);
+      const link = this.live.linkState(d.id);
       const tx = this.live.tx[d.id] || 'idle';
-      const state = el('span', { className: `b ${info && info.online ? 'connected' : 'disconnected'}`, textContent: info && info.online ? 'online' : 'offline' });
+      const state = el('span', { className: `b ${link.cls}`, textContent: link.text, title: link.title });
       const edit = el('button', { className: 'x', textContent: 'Edit' });
       edit.addEventListener('click', () => this.edit(d));
       const del = el('button', { className: 'x d', textContent: 'Delete' });
@@ -97,7 +97,10 @@ class DevicesCard {
   /** `preset` (new device only): {name, host, port, banks} from "Find devices". */
   edit(device, preset = null) {
     const cfg = this.live.config;
-    const d = device ? clone(device) : { id: '', name: '', kind: 'dc3', host: '', port: 80, transport: 'ws', banks: 1, txSource: 'none', holdMs: 0, simulated: false, ...(preset || {}) };
+    const d = device ? clone(device) : {
+      id: '', name: '', kind: 'dc3', host: '', port: 80, transport: 'ws', banks: 1, txSource: 'none', holdMs: 0, simulated: false,
+      heartbeatMs: 5000, failLimit: 3, offlineAfterMs: 30000, offlineButtonId: null, onlineButtonId: null, ...(preset || {}),
+    };
     const name = el('input', { id: 'dName', value: d.name, required: true, maxLength: 60 });
     const id = el('input', { id: 'dId', value: d.id, readOnly: true, className: 'pv' });
     const newId = () => { id.value = idFrom(name.value, cfg.devices.map((x) => x.id), 'device'); };
@@ -110,6 +113,13 @@ class DevicesCard {
     const txSource = el('select', { id: 'dTx' }, opt('none', 'none (no PTT wired)', d.txSource === 'none'), opt('ptt', 'PTT of the device', d.txSource === 'ptt'));
     const hold = el('input', { id: 'dHold', type: 'number', min: 0, max: 60000, value: d.holdMs, required: true });
     const sim = el('input', { id: 'dSim', type: 'checkbox', checked: d.simulated });
+    const beat = el('input', { id: 'dBeat', type: 'number', min: 1000, max: 60000, step: 500, value: d.heartbeatMs, required: true });
+    const fails = el('input', { id: 'dFails', type: 'number', min: 1, max: 10, value: d.failLimit, required: true });
+    const chainSelect = (sid, current) => el('select', { id: sid }, opt('', '(none)', !current),
+      ...cfg.buttons.map((b) => opt(b.id, b.title, b.id === current)));
+    const offChain = chainSelect('dOffChain', d.offlineButtonId);
+    const offAfter = el('input', { id: 'dOffAfter', type: 'number', min: 0, max: 3600, value: Math.round(d.offlineAfterMs / 1000), required: true });
+    const onChain = chainSelect('dOnChain', d.onlineButtonId);
     const real = { host: d.simulated ? '' : d.host, port: d.simulated ? 80 : d.port };
     // simulated: SSA² runs the device in the built-in simulator on 127.0.0.1 with a port of its own
     const applySim = async () => {
@@ -132,11 +142,18 @@ class DevicesCard {
         ...field('Simulated', el('label', { className: 'chk' }, sim, ' Run this device in the built-in simulator (for trying things out, up to 16 banks)')),
         ...field('Host', host), ...field('Port', port),
         ...field('Transport', transport), ...field('Banks', banks), ...field('TX source', txSource), ...field('TX hold (ms)', hold),
-        el('span'), el('p', { className: 'l', textContent: 'While the TX source shows TX (and during the hold time after it), switching on this device waits in the TX queue. A FlexRadio is added as TX source automatically when one of its frequency rules switches this device.' })],
+        el('span'), el('p', { className: 'l', textContent: 'While the TX source shows TX (and during the hold time after it), switching on this device waits in the TX queue. A FlexRadio is added as TX source automatically when one of its frequency rules switches this device.' }),
+        el('h3', { className: 'fsec', textContent: 'Connection watch' }), el('span'),
+        ...field('Heartbeat (ms)', beat), ...field('Misses until lost', fails),
+        el('span'), el('p', { className: 'l', textContent: 'SSA² asks the device for its status every heartbeat. After this many missed answers in a row the WebSocket counts as lost; commands then go via HTTP (HTTP fallback). The device is offline only when HTTP does not answer either.' }),
+        ...field('Offline chain', offChain), ...field('Run after (s)', offAfter), ...field('Online chain', onChain),
+        el('span'), el('p', { className: 'l', textContent: 'Optional. The offline chain runs once per outage when the device has been offline this long (for example: switch other devices to a safe state). It must not switch this device. The online chain runs when the device comes back, but only if the offline chain ran. Both obey the normal TX rules.' })],
       onOk: async () => {
         Object.assign(d, {
           id: id.value, name: name.value.trim(), host: host.value.trim(), port: port.valueAsNumber, transport: transport.value,
           banks: banks.valueAsNumber, txSource: txSource.value, holdMs: hold.valueAsNumber, simulated: sim.checked,
+          heartbeatMs: beat.valueAsNumber, failLimit: fails.valueAsNumber, offlineAfterMs: offAfter.valueAsNumber * 1000,
+          offlineButtonId: offChain.value || null, onlineButtonId: onChain.value || null,
         });
         await mutateConfig(this.live, (c) => {
           const i = c.devices.findIndex((x) => x.id === d.id);
@@ -253,6 +270,15 @@ class ButtonsCard {
   }
 
   async remove(b) {
+    const cfg = this.live.config;
+    const users = [
+      ...cfg.devices.filter((d) => d.offlineButtonId === b.id || d.onlineButtonId === b.id).map((d) => `device ${d.name}`),
+      ...cfg.flexRadios.flatMap((r) => r.rules.filter((x) => x.buttonId === b.id).map((x) => `rule "${x.name}" of ${r.name}`)),
+    ];
+    if (users.length) {
+      Toast.show(`${b.title} is used by: ${users.join(', ')}. Change those first.`, 'warn', 7000);
+      return;
+    }
     if (!confirm(`Delete button ${b.title}? It is also removed from its groups.`)) return;
     try {
       await mutateConfig(this.live, (c) => {

@@ -1,6 +1,6 @@
 # Architecture (hand-written, updated per phase)
 
-Target design and rules: `plan-ssa2.md` (binding). This file describes what exists. State: phases 1-5 done (phase 3: bank view, snapshots, TX override; no legacy import; phase 4: FlexRadio; phase 5:
+Target design and rules: `plan-ssa2.md` (binding). This file describes what exists. State: phases 1-9 done (see sections per phase below) (phase 3: bank view, snapshots, TX override; no legacy import; phase 4: FlexRadio; phase 5:
 discovery, backup/restore, API tokens + /execute, update notice).
 
 ## Layers (dependency inversion)
@@ -24,7 +24,9 @@ src/index.js CLI/Docker entry (env SSA_DATA_DIR, PORT, SSA_HOST, SSA_RELEASE_URL
 Core never requires adapters or server. node:crypto is only used in adapters.
 
 ## Persistence (data dir: SSA_DATA_DIR, default ./data, gitignored)
-- `config.json` {schemaVersion:4, devices, flexRadios, buttons, groups, settings:{updateCheck, simulator, network?}}. v3 -> v4
+- `config.json` {schemaVersion:5, devices, flexRadios, buttons, groups, settings:{updateCheck, simulator, notifications, network?}}.
+  v4 -> v5 adds per device heartbeatMs 5000, failLimit 3, offlineAfterMs 30000, offlineButtonId/onlineButtonId null and
+  settings.notifications {webhooks:[]}. v3 -> v4
   adds simulated:false + settings.simulator {controlPort:15900}. v1 -> v2 adds
   flexRadios[].rulesEnabled:false; v2 -> v3 adds settings {updateCheck:true}. Owned by ConfigService: load migrates +
   validates (invalid file = start fails with path list), save validates, revision counter; PUT /api/config needs
@@ -39,7 +41,9 @@ Core never requires adapters or server. node:crypto is only used in adapters.
 - Migrations: `steps[n]` turns v n into n+1; newer schemaVersion than the software is refused.
 
 ## Data model (config.json), validated by ConfigValidator, no silent defaults
-- device {id, name, kind:'dc3', host, port, transport:'ws'|'http', banks 1-64, txSource:'none'|'ptt', holdMs, simulated}
+- device {id, name, kind:'dc3', host, port, transport:'ws'|'http', banks 1-64, txSource:'none'|'ptt', holdMs, simulated,
+  heartbeatMs 1000-60000, failLimit 1-10, offlineAfterMs 0-3600000, offlineButtonId|null (must not switch the device
+  itself, steps + errorSteps), onlineButtonId|null}
 - flexRadio {id, name, host, port, settleMs, quietMs, rulesEnabled, simulated, rules:[{id, name, minHz, maxHz (inclusive), buttonId}]}
   (Flex as TX source of a device is derived from the rule chains by flexMembership, not stored on the device)
 - button {id, title, alt, style:{accent,bg,fg #rrggbb}, steps[1..200], errorSteps[]}
@@ -52,7 +56,8 @@ Core never requires adapters or server. node:crypto is only used in adapters.
   text{op contains|equals|regex}; dc3 -> pin{pin,on} bankValue{op,value}; flex -> txFreq{minHz,maxHz}
   mode{value} txOff. fireAndForget only HTTP and without conditions/mode.
 - group {id, name, collapsed, buttonIds}
-- settings {updateCheck, simulator: {controlPort}, network?: {lan, port 1-65535}} (network optional; missing = local
+- settings {updateCheck, simulator: {controlPort}, notifications: {webhooks:[{id, name, url http(s), enabled, events ⊂
+  device-offline|device-online|run-failed|override|restore}] (max 20)}, network?: {lan, port 1-65535}} (network optional; missing = local
   only, 3000; no schema bump)
 - Example using every type: test/fixtures.js validConfig().
 
@@ -72,9 +77,9 @@ ExecutionEngine (runs, conflict, rollback, error chain, queue, run log) <- ExecR
   ('replaced'), rolled back, warning, then new run. Every abort rolls back touched banks (value before first
   switch, reverse order, via TxGuard); after 'failed' the error chain runs (never rolled back). User cancel:
   rollback, no error chain. Runs: run ids, public run objects (plan, step states, waiting, warnings).
-- Dc3Connection: WS /xxws subprotocol cors always (status + PTT pushes, "G" on open, backoff 1-30 s); commands
+- Dc3Connection: WS /xxws subprotocol cors always (status + PTT pushes; reconnect at once, then 1-30 s); commands
   per WS or HTTP (device.transport); done only when a status shows cmd.expect within 3 s (HTTP Rejected / 404 /
-  LockStatus fail at once); HTTP Get/ polling every 5 s while the WS is down; labels from caesar /api/settings.
+  LockStatus fail at once); labels from caesar /api/settings. Phase 9 link watch: see "Phase 9".
 - Log: log/YYYY-MM-DD.jsonl, events start/step/queued/warning/abort/rollback/error-chain/end, 10 days kept;
   phase 3 adds bank, override, snapshot-save, snapshot-delete (entries without run id, title "Bank view"/"Snapshot x").
 - Override (TX rule 3, decision 2026-12-15): TxGuard.switch(..., {mayOverride}) lets a command through only in state
@@ -161,6 +166,33 @@ FlexConnection (TCP 4992) -> FlexRegistry (info: online, usable, interlock, ssaR
 - core/sim/DemoSetup.demoConfig(controlPort): 3 DC3 + 1 Flex (ports +1..+4), 5 buttons, 2 groups, 2 rules (on).
   POST /api/simulator/demo only for an empty station (409 not_empty). UI offers it after the first admin setup.
 
+## Phase 9: heartbeat, HTTP fallback, outages, webhooks (decisions 2026-12-15 in progress.md)
+- Dc3Connection: "G" every heartbeatMs over the open WS (first on open); any message resets the miss count, the
+  status after a G gives latencyMs; failLimit beats without a message -> ws.terminate() (link lost). WS down:
+  HTTP Get/ every heartbeatMs (latency = RTT). online = linked || httpAlive; httpAlive turns false after failLimit
+  Get/ misses in a row (after a WS loss it starts true; after a heartbeat loss the count starts at failLimit-1, so
+  one failed Get/ decides); a failed reconnect attempt adds no extra poll. checked=false until the first verdict.
+  switch() resolves {status, via}: transport http -> 'http'; ws linked -> 'ws'; ws down -> HTTP 'http-fallback'.
+- DeviceRegistry.info adds reach (online|offline|connecting), via, latencyMs; 'health' events re-emit 'device'.
+  heartbeatMs/failLimit changes recreate the connection.
+- StepExecutor: a dc3 step over the fallback gets detail "via HTTP fallback (WebSocket down)"; BankSwitcher logs
+  fallback:true.
+- core/exec/DeviceWatch (registry 'device' events): reach change to offline -> log device-offline (reason "not
+  reachable since the start" when never online) + 'warning'; offline chain armed (timer.sleep from the offline
+  verdict, offlineAfterMs, once per outage, re-armed by configure()); back online -> log device-online {ms} +
+  'notice', online chain only if the offline chain ran. Chains = engine.fire(id, {source:'offline'|'online',
+  user:'<name> offline'|'<name> back online'}). via changes to/from http-fallback -> log device-transport + toast.
+- core/WebhookNotifier: App wraps the run log (`eventLog.append` = notifier.observe + JsonlRunLog.append), every
+  writer (engine, switcher, watch, snapshots, rules, backup) uses it. Map: device-offline/online, end+failed+!dry ->
+  run-failed, override (run or bank view), restore. POST JSON {event, time, text, content, app, device?, run?,
+  user?}, 5 s timeout, retries 2 s + 10 s, last result per hook (memory). test() = one 'test' POST.
+- server/NotifyRoutes: GET /api/watch (config.read), GET /api/notifications (config.write: results),
+  POST /api/notifications/test {url} (config.write; unreachable = 200 {ok:false, error}). LiveHub: watch
+  warning/notice -> 'warning'/'notice' messages.
+- UI: live.linkState(id) (badge class/text/title: online · N ms, HTTP fallback, connecting, offline) used in the
+  header, Settings > Devices and the bank view; device form "Connection watch"; js/notify.js NotifyCard (Settings >
+  Notifications, loaded on the settings tab); ButtonsCard.remove refuses buttons used by device chains or rules.
+
 ## Auth
 - First run: no user -> UI shows setup form, POST /api/auth/setup creates the first admin (once, race-safe).
 - Session: random id in memory (restart = logout), cookie `ssa_sid` HttpOnly SameSite=Strict, sliding 14 days.
@@ -187,8 +219,9 @@ also returns server {now, timeZone, offsetMin}), GET /api/backup (attachment), P
 (config.write).
 Phase 6: GET /api/network (config.write).
 Phase 8: GET /api/simulator (config.read: state + nextPort), POST /api/simulator/demo (config.write).
+Phase 9: GET /api/watch, GET /api/notifications, POST /api/notifications/test.
 WS /live (session cookie, same Origin): hello (+radios, txSources, update, simulator), device, tx, txSources, flex, run,
-warning, config, update, simulator messages.
+warning, notice, config, update, simulator messages.
 
 ## UI (public/)
 Classic deferred scripts, one shared global scope, load order in index.html: /shared/StepText.js, js/core.js ($, el,
