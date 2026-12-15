@@ -96,6 +96,41 @@ Plan: `plan-ssa2.md`. Phase 0 done (../station-sim, tag v0.1.0).
   usage in SSA2 (push only on change, reconnect limit).
 - Remaining for the whole plan: manual phase 6 checks (user) + manual Flex check on a real radio (plan "Verifikation").
 
+## Requirements round 2 (pasted catalog 2026-12-15): Q&A DONE -> plan-ssa2.md phases 8-15 (awaiting user OK)
+- Q1 rules: new ~/knowledge/practices/node-web-app.md (English, tests, review); manual duty in SSA2 CLAUDE.md.
+- Q2 "mocks" = no mocks meant: guided wizards wherever sensible (my choice where).
+- Q3 no AI; templates + rule-based wizards.
+- Q4a heartbeat: G over open WS; interval + failure count configurable per device (default 5 s / 3); offline =
+  neither WS nor HTTP Get/ answers.
+- Q4b ws transport: commands fall back to HTTP when WS is down, logged + shown "via HTTP fallback".
+- Q4c per device optional "offline chain" (after X s offline, once per outage, debounced) + optional "online chain".
+- Q4d no ICMP ping.
+- Q5 built-in simulator (DC3 + Flex, also in installer/Docker); first start asks "Start with demo setup?"; demo
+  devices point at the simulator, marked "simulated"; also used for the manual.
+- Q6 one-shot clone: Push to / Pull from another instance (URL + admin token), full backup + preview + restore,
+  network settings not copied.
+- Q7a no per-chain reset: export/import/delete per chain/setup; "reset" only for areas (all chains, devices+network,
+  whole system) = empty after automatic backup. Q7b import with unknown ids: mapping dialog (bank count checked),
+  same-named buttons rename/replace. Q7c factory reset: mandatory backup to data/backups, then everything empty,
+  setup wizard.
+- Q8 snapshot load (also from file): preview with differences; missing/offline device -> refused unless the user
+  picks "reachable devices only"; TX -> queue as today.
+- Q9 help icon: "?" cut out of a filled circle, neutral grey (colored on hover).
+- Q10 status API GET /api/status OPEN in the LAN (no auth, user choice; read only, no secrets): devices (online,
+  transport ws/http-fallback, latency, bank values, PTT + source), Flex (freq, mode, TX, interlock), running + last
+  runs, uptime, version, PLUS counters (runs/errors/overrides/reconnects since start and today).
+- Q11 /execute also: load snapshot, Flex rules on/off, single relay/bank (TX rules apply). (Chain by name exists.)
+- Q12 overview = topology graphic (SSA2 in the middle, lines to devices, color = status, label = latency, movable).
+- Q13 PTT source shown for DC3 + Flex now; Remotius/Bumblebxx later when the user gives the interface.
+- Q14 DC3 repo may change: ApiVersion in Get/, CHANGELOG_API.md, contract fixtures JSON; SSA2 test compares its
+  mocks with the DC3 fixtures, runtime warning on unknown major.
+- Q15 coverage gate in npm test: src/core 90 % lines / 85 % branches; adapters + server 80 % lines.
+- Q16 manual: docs/manual/*.md + in-app Help tab; screenshots by Playwright against the built-in simulator
+  (`npm run manual`); test run flags missing screenshots/chapters.
+- Q17 update concept as proposed (plan phase 10); Docker: notice + copyable ./update.sh command, no in-app button.
+- Q18 phase order 8-15 as proposed; extras: emergency stop, notifications (webhook only), config audit log.
+- No GitHub Actions anywhere (user 2026-12-15): "CI test" means npm test locally.
+
 ## Decisions since the plan
 - 2026-12-15 (phase 3): NO legacy import of old SSA files (user: not backwards compatible) - drops plan item
   "Import der alten JSON-Dateien" / LegacyImporter.

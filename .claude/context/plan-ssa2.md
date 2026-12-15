@@ -242,3 +242,48 @@ electron/ (main: startet src/app im Prozess, Fenster, Updater)   docker/ (Docker
   - `docker compose up` gegen echte Geräte bzw. caesar `_sim`.
   - Electron-Installer installieren, Update von Version n auf n+1 über ein Test-Release.
   - Am echten Flex: Bandwechsel löst die Regel aus; während des Schaltens kein HF (Interlock).
+
+## Extension 2026-12-15: phases 8-15 (user answers Q1-Q18 in progress.md "Requirements round 2")
+Rules for every phase: all texts English; tests green incl. coverage gate (from phase 8); gen_context;
+architecture.md/workflows.md; manual chapter + screenshots for changed UI (from phase 8, regenerated in phase 14);
+commit + push at phase end. No GitHub Actions.
+
+8. **Rules, built-in simulator, demo config**
+   - ~/knowledge/practices/node-web-app.md (English, tests + coverage, manual duty, review); SSA2 CLAUDE.md points to it.
+   - Simulator in the product (DC3 x n + Flex, from station-sim code; also in installer and Docker image), devices
+     marked "simulated"; first start (after admin setup) asks "Start with demo setup?" -> demo config on the simulator.
+   - Coverage gate (node --test --experimental-test-coverage): src/core 90/85, adapters+server 80 lines.
+9. **Heartbeat, HTTP fallback, offline handling, notifications**
+   - Per device heartbeatMs + failLimit (default 5000 / 3, schema migration): G over open WS, RTT = latency;
+     offline = failLimit misses over WS and HTTP Get/. Reconnect at once, then backoff.
+   - transport ws: commands via HTTP while WS is down ("via HTTP fallback" in log + UI).
+   - Offline: log, UI warning; per device optional offlineChain (after offlineAfterMs, once per outage, debounced)
+     and onlineChain; normal TX rules.
+   - Webhook notifications (URLs, events: offline/online, run failed/aborted, override, restore).
+10. **Export/import/reset/clone, update safety, audit log**
+    - Export/import: one chain, chain setup (buttons+groups), devices+network, snapshots as files; import with
+      mapping dialog for unknown device/radio ids (bank count checked), same-named buttons rename/replace.
+    - Reset per area (chains, devices+network) and factory reset: mandatory backup data/backups first; factory reset
+      empties everything -> setup wizard.
+    - Clone: Push to / Pull from another instance (URL + admin token), preview, restore, network not copied.
+    - Update safety: backup data/backups/pre-update-<old>-<new>.json before every migration (keep 5); failed
+      migration -> start aborted, old data untouched, restore offered; downgrade refused + matching backup offered;
+      test migrates a fixture of every old schema version. Docker: update notice shows ./update.sh command.
+    - Config audit log (who changed what: config, users, tokens, restores).
+11. **Status API, trigger extension, emergency stop, topology view**
+    - GET /api/status open in the LAN (read only, no secrets): devices, Flex, runs, uptime, version, counters.
+    - /execute also: load snapshot, Flex rules on/off, single relay/bank (TX rules apply); emergency stop
+      (UI button + /execute) = cancel all runs with rollback.
+    - Snapshot load preview with differences; missing/offline device refused unless "reachable devices only".
+    - Overview tab = topology graphic (SSA2 centre, lines per device/Flex, color = status, label = latency,
+      positions movable and stored), PTT + source (DC3, Flex; Remotius/Bumblebxx later), last/active runs.
+12. **Wizards + help**: guided wizards (device, Flex radio, chain, sub-chain checks, token, snapshot, first start and
+    wherever useful) with English explanations and prefilled examples/templates (no AI); "?" help icon (cut-out
+    question mark in a filled circle, neutral grey, colored on hover) with detailed help texts everywhere.
+13. **DC3 API versioning** (DeviceClass3 repo): ApiVersion in Get/, CHANGELOG_API.md, contract fixtures JSON;
+    SSA2 test compares its mocks/simulator with the fixtures; runtime warning on an unknown major version.
+14. **Living manual**: docs/manual/*.md (English, simple enough for a 12-year-old), Help tab in the app,
+    `npm run manual` = Playwright screenshots against the simulator; test flags missing chapters/screenshots.
+15. **Full review + fixes**: bugs/edge cases, SOLID, races (reconnect, fallback, parallel triggers, snapshots), smells,
+    rule compliance, test quality (right tests, enough tests); report to the user, fix everything found.
+
