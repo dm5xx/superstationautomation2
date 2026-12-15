@@ -7,7 +7,7 @@ const MAX_BACKUP = 32 * 1024 * 1024;
  * Phase 5: GET /execute (API token, StreamDeck & co), token management, backup / restore, device discovery and the
  * update notice. Token texts are stored and shown in plain text (user decision 2026-12-15).
  */
-function addSystemRoutes(r, { tokens, engine, throttle, backup, discovery, updates, clock }) {
+function addSystemRoutes(r, { tokens, engine, throttle, backup, discovery, updates, clock, network }) {
   const tokenOf = (ctx) => {
     const auth = ctx.req.headers.authorization || '';
     const m = /^Bearer\s+(\S+)$/i.exec(auth);
@@ -72,6 +72,8 @@ function addSystemRoutes(r, { tokens, engine, throttle, backup, discovery, updat
 
   r.get('/api/update', {}, () => updates.state());
   r.post('/api/update/check', { perm: 'config.write' }, () => updates.check());
+  // phase 6: LAN access / port as stored vs. in use (changes apply after a restart)
+  r.get('/api/network', { perm: 'config.write' }, () => network());
 
   return r;
 }

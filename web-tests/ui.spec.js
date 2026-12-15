@@ -454,6 +454,22 @@ test('update notice: header shows the newer release for everybody; the daily che
   await expect(page.locator('#updBadge')).toBeVisible();
 });
 
+// ---- phase 6: Settings > Network ----
+
+test('network: LAN checkbox is stored and asks for a restart; the port set by PORT is locked', async ({ page }) => {
+  await login(page, 'admin', 'geheim123');
+  await page.goto('/#settings');
+  await expect(page.locator('#netState')).toContainText('In use: port 3100, this computer only.');
+  await expect(page.locator('#netState')).toContainText('Set by the environment');
+  await expect(page.locator('#netPort')).toBeDisabled();
+  await page.locator('#netLan').check();
+  await page.click('#netSave');
+  await expect(page.locator('#netState')).toContainText('restart SSA² to apply');
+  await page.locator('#netLan').uncheck();
+  await page.click('#netSave');
+  await expect(page.locator('#netState')).not.toContainText('restart');
+});
+
 test('find devices: the beacon of K9AY and the Flex packet are listed; Add opens the filled-in form', async ({ page }) => {
   await login(page, 'admin', 'geheim123');
   await page.goto('/#settings');

@@ -1,0 +1,76 @@
+'use strict';
+// Phase 6: where the server listens (Settings > Network, SSA_HOST / PORT), release script helpers.
+const test = require('node:test');
+const assert = require('node:assert');
+const { createApp } = require('../src/app/App');
+const { resolveListen, networkState } = require('../src/core/NetworkSettings');
+const { ConfigValidator } = require('../src/core/model/ConfigValidator');
+const { nextVersion } = require('../tools/release');
+const { validConfig, tempDir, client } = require('./fixtures');
+
+function freePort() {
+  return new Promise((resolve) => {
+    const srv = require('node:net').createServer().listen(0, '127.0.0.1', () => { const { port } = srv.address(); srv.close(() => resolve(port)); });
+  });
+}
+
+test('resolveListen: defaults local:3000, LAN checkbox -> 0.0.0.0, environment wins', () => {
+  assert.deepStrictEqual(resolveListen(undefined), { host: '127.0.0.1', port: 3000, fixed: { host: false, port: false } });
+  assert.deepStrictEqual(resolveListen({ network: { lan: true, port: 8080 } }), { host: '0.0.0.0', port: 8080, fixed: { host: false, port: false } });
+  assert.deepStrictEqual(resolveListen({ network: { lan: false, port: 8080 } }, { SSA_HOST: '0.0.0.0', PORT: '3001' }),
+    { host: '0.0.0.0', port: 3001, fixed: { host: true, port: true } });
+  assert.strictEqual(resolveListen({ network: { lan: true, port: 80 } }, { PORT: 'x' }).port, 80, 'invalid PORT ignored');
+});
+
+test('networkState: restart needed when the stored settings differ from the address in use', () => {
+  const active = { host: '127.0.0.1', port: 3000, requestedPort: 3000, env: {} };
+  assert.strictEqual(networkState({ network: { lan: false, port: 3000 } }, active).restartNeeded, false);
+  assert.strictEqual(networkState({ network: { lan: true, port: 3000 } }, active).restartNeeded, true);
+  assert.strictEqual(networkState({ network: { lan: false, port: 3001 } }, active).restartNeeded, true);
+  const docker = { host: '0.0.0.0', port: 3000, requestedPort: 3000, env: { SSA_HOST: '0.0.0.0' } };
+  const s = networkState({ network: { lan: false, port: 3000 } }, docker);
+  assert.strictEqual(s.restartNeeded, false, 'environment fixes the host');
+  assert.deepStrictEqual(s.fixed, { host: true, port: false });
+});
+
+test('config: settings.network is optional; lan bool, port 1-65535', () => {
+  const v = new ConfigValidator();
+  const cfg = validConfig();
+  assert.deepStrictEqual(v.validate(cfg), []);
+  cfg.settings.network = { lan: true, port: 8080 };
+  assert.deepStrictEqual(v.validate(cfg), []);
+  cfg.settings.network = { lan: 'yes', port: 70000 };
+  assert.deepStrictEqual(v.validate(cfg).map((i) => i.path).sort(), ['settings.network.lan', 'settings.network.port']);
+});
+
+test('app.start listens per settings; GET /api/network (admin) shows stored vs. in use', async (t) => {
+  const app = await createApp({ dataDir: tempDir(t), log: () => {} });
+  t.after(() => app.close());
+  const free = await freePort();
+  await app.config.save({ ...app.config.get(), settings: { updateCheck: false, network: { lan: false, port: free } } }, app.config.revision);
+  const { host, port } = await app.start({ SSA_HOST: '127.0.0.1' });
+  assert.deepStrictEqual({ host, port }, { host: '127.0.0.1', port: free });
+  const base = `http://127.0.0.1:${port}`;
+  const admin = client(base);
+  await admin.call('POST', '/api/auth/setup', { name: 'admin', password: 'geheim123' });
+  let r = await admin.call('GET', '/api/network');
+  assert.strictEqual(r.status, 200);
+  assert.deepStrictEqual(r.data, { lan: false, port: free, active: { host: '127.0.0.1', port }, fixed: { host: true, port: false }, restartNeeded: false });
+  const cfg = (await admin.call('GET', '/api/config')).data;
+  cfg.config.settings.network = { lan: true, port: free + 1 };
+  assert.strictEqual((await admin.call('PUT', '/api/config', cfg)).status, 200);
+  r = await admin.call('GET', '/api/network');
+  assert.strictEqual(r.data.restartNeeded, true, 'port changed');
+  assert.strictEqual(r.data.lan, true);
+  await admin.call('POST', '/api/users', { name: 'op', password: 'bediener1', role: 'operator' });
+  const op = client(base);
+  await op.call('POST', '/api/auth/login', { name: 'op', password: 'bediener1' });
+  assert.strictEqual((await op.call('GET', '/api/network')).status, 403);
+});
+
+test('release: next version for patch / minor / major, anything else refused', () => {
+  assert.strictEqual(nextVersion('0.1.0', 'patch'), '0.1.1');
+  assert.strictEqual(nextVersion('0.1.9', 'minor'), '0.2.0');
+  assert.strictEqual(nextVersion('1.4.2', 'major'), '2.0.0');
+  assert.throws(() => nextVersion('0.1.0', 'huge'), /patch, minor or major/);
+});

@@ -18,6 +18,7 @@ const { TokenService } = require('../core/auth/TokenService');
 const { BackupService } = require('../core/BackupService');
 const { DiscoveryService } = require('../core/DiscoveryService');
 const { UpdateChecker } = require('../core/UpdateChecker');
+const { resolveListen, networkState } = require('../core/NetworkSettings');
 const { JsonFileStore } = require('../adapters/JsonFileStore');
 const { ScryptHasher, cryptoRandom } = require('../adapters/ScryptHasher');
 const { Dc3Connection } = require('../adapters/Dc3Connection');
@@ -39,7 +40,7 @@ const SHARED_FILES = { '/shared/StepText.js': path.join(__dirname, '..', 'core',
 
 /**
  * Composition root: the only place that creates concrete classes and wires them. Used by src/index.js (CLI,
- * Docker) and later by electron/main.js; tests call it with a temp data dir and a fake clock.
+ * Docker) and electron/main.js; tests call it with a temp data dir and a fake clock.
  * `createConnection` / `createRadio` can replace the DC3 / Flex network adapters (tests). `releaseUrl`: GitHub
  * "latest release" API URL for the update notice (null = no checks, the default for tests; src/index.js passes it).
  * `scanner`: IDiscovery for "Find devices" (default UdpDiscovery on 3334/4992/mDNS).
@@ -94,14 +95,26 @@ async function createApp({
   addExecRoutes(router, { devices, guard, engine, config, runLog });
   addStationRoutes(router, { switcher, engine, snapshots });
   addFlexRoutes(router, { radios, rules });
-  addSystemRoutes(router, { tokens, engine, throttle: tokenThrottle, backup, discovery, updates, clock });
+  // address in use (set by start/listen); the Settings "Network" card compares it with the stored settings
+  const listening = { host: null, port: null, requestedPort: null, env: {} };
+  const network = () => networkState(config.get().settings, listening);
+  addSystemRoutes(router, { tokens, engine, throttle: tokenThrottle, backup, discovery, updates, clock, network });
   const server = new HttpServer({ router, publicDir, sessions, users, sharedFiles: SHARED_FILES, log });
   const live = new LiveHub({ httpServer: server, devices, radios, rules, guard, engine, config, updates, log });
   updates.start();
   return {
     config, users, sessions, server, devices, radios, interlocks, rules, guard, engine, runLog, switcher, snapshots,
     tokens, backup, discovery, updates,
-    listen: (port, host) => server.listen(port, host),
+    async listen(port, host = '127.0.0.1', env = {}) {
+      const actual = await server.listen(port, host);
+      Object.assign(listening, { host, port: actual, requestedPort: port, env: { SSA_HOST: env.SSA_HOST, PORT: env.PORT } });
+      return actual;
+    },
+    /** Listens where config.settings.network (or SSA_HOST / PORT in `env`) says. @returns {{host, port}} */
+    async start(env = {}) {
+      const { host, port } = resolveListen(config.get().settings, env);
+      return { host, port: await this.listen(port, host, env) };
+    },
     async close() {
       updates.stop();
       live.close();

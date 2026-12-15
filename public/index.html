@@ -160,6 +160,13 @@
         <input type="file" id="bkFile" accept=".json,application/json" hidden>
       </div>
     </div>
+    <div class="card" data-perm="config.write" id="netCard">
+      <h2>Network</h2>
+      <label class="chk"><input type="checkbox" id="netLan"> Allow access from other computers in the LAN (browser, StreamDeck)</label>
+      <div class="row"><label for="netPort">Port</label><input id="netPort" type="number" min="1" max="65535" class="narrow">
+        <button class="x" id="netSave">Save</button></div>
+      <p class="l" id="netState"></p>
+    </div>
     <div class="card">
       <h2>Update</h2>
       <label class="chk"><input type="checkbox" id="updCheck"> Check once a day for a new release (GitHub, needs internet access)</label>

@@ -5,7 +5,8 @@ const { GITHUB_LATEST } = require('./core/UpdateChecker');
 const { UdpDiscovery } = require('./adapters/UdpDiscovery');
 const pkg = require('../package.json');
 
-// CLI / Docker entry. Environment: SSA_DATA_DIR (default ./data), PORT (3000), SSA_HOST (127.0.0.1; 0.0.0.0 = LAN),
+// CLI / Docker entry. Environment: SSA_DATA_DIR (default ./data), PORT and SSA_HOST (0.0.0.0 = LAN) override
+// Settings > Network (default 127.0.0.1:3000),
 // SSA_RELEASE_URL (update check source, default GitHub releases/latest; "off" = none), SSA_BEACON_PORT (3334),
 // SSA_FLEX_DISCOVERY_PORT (4992).
 async function main() {
@@ -18,8 +19,7 @@ async function main() {
       beaconPort: Number(process.env.SSA_BEACON_PORT) || 3334, flexPort: Number(process.env.SSA_FLEX_DISCOVERY_PORT) || 4992,
     }),
   });
-  const host = process.env.SSA_HOST || '127.0.0.1';
-  const port = await app.listen(Number(process.env.PORT) || 3000, host);
+  const { host, port } = await app.start(process.env);
   console.log(`${pkg.name} ${pkg.version} on http://${host}:${port} (data: ${path.resolve(dataDir)})`);
   const stop = () => app.close().then(() => process.exit(0));
   process.on('SIGINT', stop);

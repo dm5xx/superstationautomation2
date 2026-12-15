@@ -5,6 +5,10 @@
 | Start | `npm start` | http://127.0.0.1:3000; env SSA_DATA_DIR (./data), PORT, SSA_HOST, SSA_RELEASE_URL (`off` = no update check), SSA_BEACON_PORT, SSA_FLEX_DISCOVERY_PORT |
 | Unit tests | `npm test` | node --test + code-index check |
 | UI tests | `npm run test:ui` | Playwright; web-tests/serve.js starts station-sim (free ports, control API) and SSA² on 3100 with a fresh test-results/ui-data; sim addresses in test-results/ui-sim.json |
+| App (Electron, sources) | `npm run app` | data in %APPDATA%\SuperStationAutomation2\data; no updater when unpackaged |
+| Installer | `npm run dist` | dist/SSA2-Setup-<v>.exe + latest.yml (no publish) |
+| Release | `npm run release -- patch\|minor\|major` | tests, bump, build, tag, push, published GitHub release (gh) |
+| Docker image | `docker build -f docker/Dockerfile -t ssa2:test .` | Docker Desktop installed here (2026-12-15); docker.exe in C:\Program Files\Docker\Docker\resources\bin (not on Git-Bash PATH) |
 | Code index | `python tools/gen_context.py` | `--check` runs inside `npm test` |
 
 ## Gotchas
@@ -34,3 +38,8 @@
   last (restore logs everybody out).
 - createApp() has no update source unless `releaseUrl` is passed (src/index.js passes GitHub): tests never hit GitHub.
 - Reading node_modules/ is blocked for Claude here: read station-sim from ../station-sim instead.
+- Electron: keep electron-updater 6 with electron-builder 26. electron-updater 7 rejects updates when app-update.yml
+  has no publisherName (unsigned); upgrade both together (builder 27 writes verifyUpdateCodeSignature:false).
+- Electron 45 = Node 24.23 inside; npm 11 blocks install scripts (electron downloads its binary on first run).
+- Git Bash turns /data into C:/Program Files/Git/data in `docker exec`: set MSYS_NO_PATHCONV=1.
+- UI tests run with PORT=3100, so the Network card shows the port as "set by the environment".

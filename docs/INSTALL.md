@@ -1,0 +1,87 @@
+# Installing SuperStationAutomation²
+
+There are two ways to run SSA²: as a Windows app or as a Docker container. Both run the same server.
+On the first visit SSA² asks you to create the first admin account.
+
+## Windows app
+
+1. Download `SSA2-Setup-<version>.exe` from the
+   [latest release](https://github.com/dm5xx/superstationautomation2/releases/latest) and run it. It installs for
+   the current user; no admin rights are needed.
+2. The installer is not code-signed, so Windows SmartScreen may warn you. Click "More info", then "Run anyway".
+3. Start "SuperStationAutomation²" from the Start menu. The window shows the UI. If you close the window, the app
+   and the server stop.
+
+- **Data:** `%APPDATA%\SuperStationAutomation2\data` holds the configuration, users, snapshots, tokens and logs.
+  To open the folder, use the menu SSA² > Open data folder. Uninstalling keeps this folder.
+- **LAN access:** by default only this computer can reach SSA². To let other PCs, a StreamDeck PC or a tablet use
+  it, go to Settings > Network, tick "Allow access from other computers in the LAN", choose a port if needed
+  (default 3000), click Save and restart the app. Windows Defender Firewall then asks once whether to allow
+  SSA². Allow it for private networks. Other devices use `http://<this PC>:<port>`.
+- **Port in use:** if another program already uses the port, SSA² starts on a free local port for this session and
+  tells you. Pick another port in Settings > Network.
+- **Updates:** while Settings > Update > "Check once a day" is on, the app looks for a new release when it starts
+  and once a day after that. It downloads a new version in the background and asks before it restarts. If you
+  choose "Later", the update is installed when you quit SSA². A restart stops running chains and disconnects all
+  devices and radios, so do not restart while you are transmitting.
+- **Log of the app itself:** `%APPDATA%\SuperStationAutomation2\ssa.log`.
+
+## Docker (Linux host)
+
+Docker needs a Linux host such as a Raspberry Pi, a NAS or a server. The container uses the host network, so that
+"Find devices" can receive the UDP broadcasts of the controllers (port 3334) and of FlexRadios (port 4992) and the
+mDNS answers. Docker Desktop on Windows or macOS can run the image, but "Find devices" only works if Docker
+Desktop's host networking option is enabled.
+
+You need Docker with the compose plugin, plus `curl` or `wget`.
+
+```sh
+mkdir ssa2 && cd ssa2
+curl -fsSLO https://raw.githubusercontent.com/dm5xx/superstationautomation2/master/docker/compose.yml
+curl -fsSLO https://raw.githubusercontent.com/dm5xx/superstationautomation2/master/docker/update.sh
+chmod +x update.sh
+./update.sh            # newest release; ./update.sh v1.2.0 for a given one, ./update.sh master for the dev state
+```
+
+`update.sh` looks up the latest release on GitHub and writes it as `SSA_VERSION` to `.env`. It then builds the
+image straight from that Git tag and (re)starts the `ssa2` container. On the first run it also writes your time zone
+to `.env` as `TZ`. To update later, run `./update.sh` again. Your data stays in the Docker volume `ssa2_ssa-data`.
+
+- **URL:** `http://<host>:3000`. To use another port, set `SSA_PORT=8080` in `.env` and run `./update.sh`.
+  The port and LAN access are fixed by the container, so the Network card in Settings shows
+  "Set by the environment".
+- **Time zone:** API token time windows use the server's local time. If the time is wrong, set `TZ` in `.env` (for
+  example `TZ=Europe/Berlin`) and run `docker compose up -d`.
+- **Update notice:** the UI shows "Version x available" when a newer release exists. To install it, run
+  `./update.sh`. The container cannot update itself.
+- **Backup:** use Settings > Backup in the UI (one JSON file). To copy the raw files instead:
+  `docker run --rm -v ssa2_ssa-data:/data -v "$PWD":/out alpine tar czf /out/ssa-data.tgz -C /data .`
+- **Logs:** `docker logs ssa2`.
+
+## Fire buttons from a StreamDeck or a script
+
+1. As admin, open Settings > API tokens > New token. Give the token a name and, if you want, validity dates or
+   weekly time windows. Copy the token.
+2. Call
+   `http://<ssa-host>:<port>/execute?command=<button title or id>&token=<token>`.
+   You can also send the token in the header `Authorization: Bearer <token>`. SSA² answers `202` with the run id.
+   The TX rules apply exactly as on the dashboard: a button that would switch while you transmit waits in the queue.
+3. **Elgato Stream Deck:** use the built-in "Website" action, enter the URL and tick "GET request in background".
+   With that box ticked, no browser window opens. Any program that can send an HTTP GET works the same way, for
+   example Node-RED, curl or a home automation system.
+
+Make sure the StreamDeck PC can reach SSA²: on Windows, turn on LAN access (see above); in Docker it is always on.
+URL-encode titles that contain spaces or special characters (for example, `40m%20CW`), or use the button id.
+
+## Making a release (maintainer)
+
+On the development PC (Windows, `gh` logged in, clean `master` that matches `origin`):
+
+```
+npm run release -- patch      # or minor / major
+```
+
+The command runs `npm test` and `npm run test:ui`, raises the version, builds the NSIS installer, commits
+"Release vX.Y.Z", tags it, pushes both, and publishes the GitHub release with `SSA2-Setup-X.Y.Z.exe`, its
+`.blockmap` and `latest.yml`. The Windows app reads `latest.yml` to update itself. The update notice and
+`update.sh` read the latest release.

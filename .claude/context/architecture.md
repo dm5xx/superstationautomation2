@@ -51,6 +51,7 @@ Core never requires adapters or server. node:crypto is only used in adapters.
   text{op contains|equals|regex}; dc3 -> pin{pin,on} bankValue{op,value}; flex -> txFreq{minHz,maxHz}
   mode{value} txOff. fireAndForget only HTTP and without conditions/mode.
 - group {id, name, collapsed, buttonIds}
+- settings {updateCheck, network?: {lan, port 1-65535}} (network optional; missing = local only, 3000; no schema bump)
 - Example using every type: test/fixtures.js validConfig().
 
 ## Execution (phase 2, src/core/exec)
@@ -128,6 +129,24 @@ FlexConnection (TCP 4992) -> FlexRegistry (info: online, usable, interlock, ssaR
   settings.updateCheck; 404 = no release; errors kept in state, last result stays; 'state' event -> LiveHub 'update'.
   newer only when enabled and latest > current (semver x.y.z).
 
+## Delivery (phase 6, decisions 2026-12-15 in progress.md)
+- Listen address: core/NetworkSettings.resolveListen(settings, env): SSA_HOST / PORT win, else settings.network
+  (lan -> 0.0.0.0, else 127.0.0.1; port default 3000). app.start(env) listens there; app.listen records the address
+  in use; networkState() -> GET /api/network {lan, port, active, fixed, restartNeeded}. Applied only at a restart.
+- Electron (electron/main.js, package.json main): server in the main process, data <userData>/data
+  (%APPDATA%\SuperStationAutomation2), log <userData>/ssa.log, ignores the process env for the address; EADDRINUSE ->
+  free local port + warning. Window loads http://127.0.0.1:<port>; external links -> shell.openExternal. Closing the
+  window quits; before-quit awaits app.close() (interlock remove). Single instance. electron-updater (packaged only)
+  at start + every 24 h while settings.updateCheck; autoDownload, dialog "Restart now / Later" (install on quit).
+- Build: electron-builder 26 NSIS oneClick per-user, artifact SSA2-Setup-<v>.exe, win.verifyUpdateCodeSignature
+  false (unsigned), publish github dm5xx/superstationautomation2 (app-update.yml). build/icon.png = logo mark.
+- tools/release.js (`npm run release -- patch|minor|major`): checks, tests, bump, build (--publish never), commit +
+  tag, push, `gh release create` with exe, blockmap, latest.yml (published).
+- Docker: docker/Dockerfile (node:22-alpine + tzdata, npm ci --omit=dev, user node, ENV SSA_HOST=0.0.0.0 PORT=3000
+  SSA_DATA_DIR=/data, healthcheck /api/health), docker/compose.yml (name ssa2, build from Git URL #SSA_VERSION,
+  network_mode host, volume ssa-data, TZ, SSA_PORT), docker/update.sh (releases/latest -> .env, build --pull, up -d).
+- User docs: docs/INSTALL.md (Windows, Docker, StreamDeck, release).
+
 ## Auth
 - First run: no user -> UI shows setup form, POST /api/auth/setup creates the first admin (once, race-safe).
 - Session: random id in memory (restart = logout), cookie `ssa_sid` HttpOnly SameSite=Strict, sliding 14 days.
@@ -152,6 +171,7 @@ Phase 5: GET /execute (token), GET/POST /api/tokens, PUT/DELETE /api/tokens/:id 
 also returns server {now, timeZone, offsetMin}), GET /api/backup (attachment), POST /api/backup/preview|restore {backup}
 (backup.manage), POST /api/discovery/scan {flex} (config.write), GET /api/update (any user), POST /api/update/check
 (config.write).
+Phase 6: GET /api/network (config.write).
 WS /live (session cookie, same Origin): hello (+radios, txSources, update), device, tx, txSources, flex, run, warning,
 config, update messages.
 

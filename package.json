@@ -4,21 +4,67 @@
   "private": true,
   "description": "SuperStationAutomation²: one-click station control for amateur radio (qro.cz / DeviceClass3 controllers, FlexRadio)",
   "license": "SEE LICENSE IN LICENSE",
-  "main": "src/index.js",
+  "main": "electron/main.js",
+  "productName": "SuperStationAutomation2",
+  "author": "DM5XX",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/dm5xx/superstationautomation2.git"
+  },
   "engines": {
     "node": ">=22"
   },
   "scripts": {
     "start": "node src/index.js",
+    "app": "electron .",
     "test": "node --test \"test/*.test.js\" && python tools/gen_context.py --check",
-    "test:ui": "playwright test"
+    "test:ui": "playwright test",
+    "dist": "electron-builder --win nsis --publish never",
+    "release": "node tools/release.js"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.0",
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0",
     "station-sim": "github:dm5xx/station-sim#v0.1.0"
   },
   "dependencies": {
+    "electron-updater": "^6.8.11",
     "multicast-dns": "^7.2.5",
     "ws": "^8.23.2"
+  },
+  "build": {
+    "appId": "io.github.dm5xx.superstationautomation2",
+    "productName": "SuperStationAutomation2",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "electron/**",
+      "src/**",
+      "public/**",
+      "build/icon.png",
+      "package.json",
+      "LICENSE"
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "build/icon.png",
+      "verifyUpdateCodeSignature": false
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "artifactName": "SSA2-Setup-${version}.${ext}",
+      "shortcutName": "SuperStationAutomation²",
+      "uninstallDisplayName": "SuperStationAutomation² ${version}",
+      "deleteAppDataOnUninstall": false
+    },
+    "publish": {
+      "provider": "github",
+      "owner": "dm5xx",
+      "repo": "superstationautomation2"
+    }
   }
 }

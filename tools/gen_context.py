@@ -97,7 +97,7 @@ def main():
              "Open the file only when you need the details.\n"]
     constants = []
 
-    for base in ("src", "test", "web-tests", "tools", "public"):
+    for base in ("src", "electron", "test", "web-tests", "tools", "public"):
         folder = os.path.join(ROOT, base)
         for dirpath, dirnames, filenames in os.walk(folder):
             dirnames.sort()

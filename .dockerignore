@@ -1,0 +1,12 @@
+.git
+node_modules
+dist
+build
+data
+test-results
+playwright-report
+test
+web-tests
+tools
+electron
+.claude

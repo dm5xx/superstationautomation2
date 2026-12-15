@@ -154,6 +154,7 @@ class Shell {
     this.tokensCard = new TokensCard(this);
     this.backupCard = new BackupCard(this);
     this.updateCard = new UpdateCard(this, this.live);
+    this.networkCard = new NetworkCard(this.live);
     this.login = new LoginView((user) => this.enter(user));
     Api.onUnauthorized = () => this.start();
     Api.onReachable = (ok) => { if (!ok) this.#link('offline'); };
@@ -269,6 +270,7 @@ class Shell {
     if (tab === 'dashboard') this.dashboard.render();
     if (tab === 'settings' && this.can('users.manage')) this.usersCard.load();
     if (tab === 'settings' && this.can('tokens.manage')) this.tokensCard.load();
+    if (tab === 'settings' && this.can('config.write')) this.networkCard.load();
     if (tab === 'settings') this.updateCard.render();
     if (tab === 'settings') {
       this.devicesCard.render();

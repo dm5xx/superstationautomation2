@@ -1,0 +1,21 @@
+# SuperStationAutomation² in Docker. Put this file and update.sh in one folder and run ./update.sh: it writes the
+# latest release tag (SSA_VERSION) and your time zone (TZ) into .env, builds the image from GitHub and starts it.
+# Host network: the device discovery (UDP broadcast 3334, Flex 4992, mDNS) needs it; Linux host required.
+name: ssa2
+services:
+  ssa:
+    build:
+      context: https://github.com/dm5xx/superstationautomation2.git#${SSA_VERSION:?run ./update.sh or set SSA_VERSION in .env}
+      dockerfile: docker/Dockerfile
+    image: superstationautomation2:${SSA_VERSION}
+    container_name: ssa2
+    network_mode: host
+    restart: unless-stopped
+    environment:
+      TZ: ${TZ:-UTC}
+      PORT: ${SSA_PORT:-3000}
+    volumes:
+      - ssa-data:/data
+
+volumes:
+  ssa-data:

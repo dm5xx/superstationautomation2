@@ -26,7 +26,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
 
 ### src/app/
 
-- **App.js (116)**
+- **App.js (129)**
 
 ### src/core/
 
@@ -38,6 +38,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
   classes: `DiscoveryService`
 - **Health.js (17)**
   classes: `Health`
+- **NetworkSettings.js (37)**
 - **SnapshotService.js (148)**
   classes: `SnapshotService`
 - **UpdateChecker.js (118)**
@@ -87,7 +88,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
 
 ### src/core/model/
 
-- **ConfigValidator.js (267)**
+- **ConfigValidator.js (274)**
   classes: `ConfigValidator`
 - **Issues.js (98)**
   classes: `ValidationError, Issues`
@@ -113,12 +114,17 @@ Types and public methods per header, line counts, constants and UI functions. Op
 - **Router.js (56)**
   classes: `HttpError, Router`
 - **StationRoutes.js (45)**
-- **SystemRoutes.js (79)**
+- **SystemRoutes.js (81)**
+
+### electron/
+
+- **main.js (140)**
 
 ### test/
 
 - **api.test.js (171)**
 - **dc3-sim.test.js (123)**
+- **delivery.test.js (76)**
 - **exec.test.js (290)**
 - **fixtures.js (171)**
 - **flex-sim.test.js (132)**
@@ -133,20 +139,21 @@ Types and public methods per header, line counts, constants and UI functions. Op
 ### web-tests/
 
 - **serve.js (46)**
-- **ui.spec.js (541)**
+- **ui.spec.js (557)**
 
 ### tools/
 
 - gen_context.py (155)
+- **release.js (73)**
 
 ### public/
 
-- **index.html (197)**
-- style.css (270)
+- **index.html (204)**
+- style.css (271)
 
 ### public/js/
 
-- **app.js (285)**
+- **app.js (287)**
   classes: `LoginView, PasswordDialog, UsersCard, Shell`
 - **core.js (142)**
   classes: `ApiError`
@@ -166,5 +173,5 @@ Types and public methods per header, line counts, constants and UI functions. Op
   classes: `DevicesCard, GroupsCard, ButtonsCard`
 - **snapshots.js (154)**
   classes: `SnapshotView`
-- **system.js (330)**
-  classes: `DiscoveryDialog, TokensCard, BackupCard, UpdateCard`
+- **system.js (380)**
+  classes: `DiscoveryDialog, TokensCard, BackupCard, UpdateCard, NetworkCard`

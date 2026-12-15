@@ -268,3 +268,4 @@ dialog.ovr h2{color:var(--orange)}
 .twin{margin-top:6px}
 .twin input[type=time]{width:110px}
 .tok{user-select:all}
+input.narrow{width:90px}

@@ -66,8 +66,24 @@ Plan: `plan-ssa2.md`. Phase 0 done (../station-sim, tag v0.1.0).
   no port) and are marked "port not confirmed"; restore refused while a live chain runs; a token use writes
   tokens.json (lastUsedAt); token changes are not logged in the run log, restores are.
 
-## Phase 6 - Delivery (Electron + updater, Docker + update.sh, npm run release, docs): NEXT (plan-ssa2.md phase 6)
-- Docker: set TZ for the token time windows (server local time); the repo is public since 2026-12-15; the update check needs a first release (releases/latest 404 until then).
+## Phase 6 - Delivery (Electron + updater, Docker + update.sh, npm run release, docs): IN PROGRESS (plan-ssa2.md phase 6)
+- User decisions 2026-12-15 (phase 6):
+  - LAN access: admin checkbox in Settings (stored in config), Electron binds 127.0.0.1 or 0.0.0.0; port fixed 3000
+    but editable there; applies after app restart (UI says so).
+  - Closing the Electron window quits app + server (no tray).
+  - `npm run release -- patch|minor|major`: tests, bump, commit + tag, push, NSIS build, PUBLISHED GitHub release via
+    gh (installer + latest.yml).
+  - Docker: install Docker Desktop here and test; if it fails, use WSL2.
+- Done (committed + pushed): settings.network + core/NetworkSettings + GET /api/network + Settings "Network" card;
+  electron/main.js, electron-builder config, build/icon.png; tools/release.js; docker/{Dockerfile, compose.yml,
+  update.sh}, .dockerignore, .gitattributes; docs/INSTALL.md, README. npm test 78 green, npm run test:ui 26 green.
+  Verified: `npm run app` serves on 3000; `npm run dist` builds the installer; Docker image runs (health, TZ, SIGTERM).
+- Open: docker compose build from the Git URL (master) + update.sh; first release (needs user OK: public);
+  manual: install the installer, update n -> n+1 through a test release.
+- Own choices (tell the user, revert on request): Electron ignores PORT/SSA_HOST of the desktop env; port busy ->
+  free local port + warning; the Electron updater uses the same switch as the update notice and checks daily;
+  per-user one-click installer (no admin); uninstall keeps the data; Docker fixes LAN + port by env (SSA_PORT in
+  .env), TZ from the host on the first update.sh run, default UTC; network settings optional in config (no schema bump).
 
 ## Decisions since the plan
 - 2026-12-15 (phase 3): NO legacy import of old SSA files (user: not backwards compatible) - drops plan item

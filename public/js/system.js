@@ -1,6 +1,7 @@
 'use strict';
 // Settings, phase 5: "Find devices" (discovery scan), API tokens for /execute (admin), backup/restore (admin) and
-// the update notice (state from /live "update", switch in config.settings.updateCheck).
+// the update notice (state from /live "update", switch in config.settings.updateCheck); phase 6: Network card
+// (config.settings.network {lan, port}, applied at the next start of SSA²).
 
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const DAY_NUM = [1, 2, 3, 4, 5, 6, 0]; // JS getDay(): 0 = Sunday
@@ -325,6 +326,55 @@ class UpdateCard {
       Toast.show(e.message, 'err');
     } finally {
       $('updNow').disabled = false;
+    }
+  }
+}
+
+/** Network card (admin): LAN access and port, stored in config.settings.network, used at the next start. */
+class NetworkCard {
+  constructor(live) {
+    this.live = live;
+    this.state = null;
+    $('netSave').addEventListener('click', () => this.#save());
+    live.on('config', () => { if (this.state) this.load(); });
+  }
+
+  async load() {
+    try {
+      this.state = await Api.get('/api/network');
+      this.render();
+    } catch (e) {
+      $('netState').textContent = e.message;
+    }
+  }
+
+  render() {
+    const s = this.state;
+    $('netLan').checked = s.lan;
+    $('netPort').value = s.port;
+    $('netLan').disabled = s.fixed.host;
+    $('netPort').disabled = s.fixed.port;
+    const where = s.active.host === '0.0.0.0' ? 'all network interfaces (LAN)' : s.active.host === '127.0.0.1' ? 'this computer only' : s.active.host;
+    const parts = [`In use: port ${s.active.port}, ${where}.`];
+    if (s.fixed.host || s.fixed.port) parts.push('Set by the environment (SSA_HOST / PORT, e.g. Docker): change it there.');
+    if (s.restartNeeded) parts.push('Saved; restart SSA² to apply.');
+    $('netState').textContent = parts.join(' ');
+    $('netState').className = `l ${s.restartNeeded ? 'warn' : ''}`;
+  }
+
+  async #save() {
+    const port = Number($('netPort').value);
+    if (!Number.isInteger(port) || port < 1 || port > 65535) {
+      Toast.show('Port must be a number from 1 to 65535.', 'err');
+      return;
+    }
+    try {
+      const lan = $('netLan').checked;
+      await mutateConfig(this.live, (c) => { c.settings = { ...(c.settings || {}), network: { lan, port } }; });
+      await this.load();
+      Toast.show(this.state.restartNeeded ? 'Saved. Restart SSA² to apply.' : 'Saved.');
+    } catch (e) {
+      Toast.show(e.message, 'err', 7000);
     }
   }
 }
