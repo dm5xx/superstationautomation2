@@ -83,8 +83,8 @@ Plan: `plan-ssa2.md`. Phase 0 done (../station-sim, tag v0.1.0).
 - Release v0.1.1 PUBLISHED 2026-12-15 (user OK) via `npm run release -- patch`: exe, blockmap, latest.yml;
   releases/latest = v0.1.1. (First try failed before commit: shell split "Release vX"; fixed in tools/release.js.)
 - 2026-12-15: user installed v0.1.1; release v0.1.2 PUBLISHED (exe, blockmap, latest.yml) for the n -> n+1 test.
-- Open (manual, user): install SSA2-Setup-0.1.1.exe, then release v0.1.2 and check the in-app update n -> n+1;
-  `./update.sh` on a Linux Docker host. Then phase 6 is DONE; next phase 7 (knowledge).
+- VERIFIED 2026-12-15 (user): in-app update v0.1.1 -> v0.1.2 worked (Electron updater, unsigned NSIS).
+- Open (manual, user): `./update.sh` on a Linux Docker host. Then phase 6 is DONE.
 - Own choices (tell the user, revert on request): Electron ignores PORT/SSA_HOST of the desktop env; port busy ->
   free local port + warning; the Electron updater uses the same switch as the update notice and checks daily;
   per-user one-click installer (no admin); uninstall keeps the data; Docker fixes LAN + port by env (SSA_PORT in
