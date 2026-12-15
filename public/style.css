@@ -239,3 +239,21 @@ button.x.t{padding:2px 8px;font-size:12px}
 .testres{margin-top:12px}
 .testres .steps{padding:8px 0 0}
 dialog .savebar{margin:16px -20px -20px;border-radius:0 0 10px 10px}
+/* ---- phase 3: bank view, snapshots, override dialog ---- */
+.devblock{margin-bottom:22px}
+.devblock h2{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 8px}
+.devblock .addr{margin-left:auto;font-size:12px;font-weight:400}
+.b.txs{display:inline-flex;align-items:center;gap:6px}
+.b.txs.tx{color:var(--red);border-color:var(--red)}
+.b.txs.hold{color:var(--orange);border-color:var(--orange)}
+.b.txs.unknown{color:var(--gold);border-color:var(--gold)}
+.b.busy{color:var(--blue);border-color:var(--blue)}
+.devblock .bank{margin-bottom:8px}
+#bankHint{margin:0 0 12px}
+.snappick{gap:14px;margin:6px 0}
+.chk.warn{color:var(--orange)}
+.snapvals td{background:#15171a}
+dialog.ovr{max-width:520px;border-color:var(--orange)}
+dialog.ovr h2{color:var(--orange)}
+.run summary .ovr{margin-left:auto;padding:3px 12px}
+.run summary .ovr + .stop{margin-left:0}

@@ -161,12 +161,23 @@ class Dashboard {
         try { await Api.post(`/api/runs/${encodeURIComponent(run.id)}/cancel`); } catch (err) { Toast.show(err.message, 'err'); }
       });
     }
+    const w = run.waiting;
+    const ovr = !run.final && w && w.txState === 'unknown' && this.shell.can('tx.override')
+      ? el('button', { className: 'x d ovr', textContent: 'Override…', title: 'Switch although the TX state is unknown' }) : null;
+    if (ovr) {
+      ovr.addEventListener('click', async (e) => {
+        e.preventDefault();
+        const name = this.live.deviceName(w.deviceId);
+        if (!(await OverrideDialog.ask(name, `"${run.title}" switches ${name} for the rest of this run`))) return;
+        try { await Api.post(`/api/runs/${encodeURIComponent(run.id)}/override`, { deviceId: w.deviceId }); } catch (err) { Toast.show(err.message, 'err'); }
+      });
+    }
     const sum = el('summary', {},
       el('b', { textContent: run.title }),
       run.dryRun ? el('span', { className: 'b sim', textContent: 'TEST' }) : null,
       el('span', { className: `rs ${RunView.stateClass(run)}`, textContent: RunView.stateText(run, this.live) }),
       el('span', { className: 'l', textContent: `${fmtTime(run.startedAt)}${run.user ? ` · ${run.user}` : ''}${run.reason ? ` · ${run.reason}` : ''}` }),
-      stop);
+      ovr, stop);
     const d = el('details', { className: `run ${RunView.stateClass(run)}`, open }, sum,
       run.warnings.length ? el('ul', { className: 'warns' }, ...run.warnings.map((w) => el('li', { textContent: w }))) : null,
       RunView.steps(run));

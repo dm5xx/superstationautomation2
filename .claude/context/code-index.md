@@ -115,22 +115,26 @@ Types and public methods per header, line counts, constants and UI functions. Op
 
 ### public/
 
-- **index.html (138)**
-- style.css (241)
+- **index.html (162)**
+- style.css (259)
 
 ### public/js/
 
-- **app.js (258)**
+- **app.js (262)**
   classes: `LoginView, PasswordDialog, UsersCard, Shell`
-- **core.js (115)**
+- **core.js (142)**
   classes: `ApiError`
-- **dashboard.js (177)**
+- **dashboard.js (188)**
   classes: `Dashboard`
+- **devices.js (126)**
+  classes: `BankView`
 - **editor.js (532)**
   classes: `ButtonEditor`
 - **live.js (148)**
   classes: `Live`
-- **log.js (43)**
+- **log.js (45)**
   classes: `LogView`
 - **settings.js (245)**
   classes: `DevicesCard, GroupsCard, ButtonsCard`
+- **snapshots.js (154)**
+  classes: `SnapshotView`

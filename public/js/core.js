@@ -22,6 +22,7 @@ class ApiError extends Error {
     this.status = status;
     this.issues = issues;
     this.short = (data && data.error) || `HTTP ${status}`;
+    this.data = data || {}; // e.g. code/state of a refused switch (409)
   }
 }
 
@@ -113,3 +114,29 @@ function field(label, input) {
 }
 
 const fmtTime = (t) => new Date(t).toLocaleTimeString();
+
+/**
+ * Safety prompt before switching a device whose TX state is unknown (PTT source set, not connected; TX rule 3).
+ * @returns {Promise<boolean>} true only when the user explicitly chose "Switch anyway"
+ */
+const OverrideDialog = {
+  ask(deviceName, what) {
+    return new Promise((resolve) => {
+      const ok = el('button', { className: 'x d', value: 'ok', textContent: 'Switch anyway' });
+      const cancel = el('button', { className: 'x p', value: 'cancel', textContent: 'Cancel', autofocus: true });
+      const form = el('form', { method: 'dialog' },
+        el('h2', { textContent: 'TX state unknown' }),
+        el('p', { textContent: `${deviceName}: the PTT input is configured, but its connection is down. SSA² cannot see whether the station transmits.` }),
+        el('p', { className: 'warn', textContent: 'Switching relays while transmitting (hot switching) can destroy them. Continue only when you are sure that nothing transmits on this device.' }),
+        el('p', { className: 'l', textContent: `${what}. Your decision is written to the log.` }),
+        el('div', { className: 'row' }, cancel, ok));
+      const dlg = el('dialog', { className: 'ovr', id: 'ovrDialog' }, form);
+      dlg.addEventListener('close', () => {
+        resolve(dlg.returnValue === 'ok');
+        dlg.remove();
+      });
+      document.body.append(dlg);
+      dlg.showModal();
+    });
+  },
+};

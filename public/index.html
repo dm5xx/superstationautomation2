@@ -13,6 +13,8 @@
 <script src="js/settings.js" defer></script>
 <script src="js/editor.js" defer></script>
 <script src="js/log.js" defer></script>
+<script src="js/devices.js" defer></script>
+<script src="js/snapshots.js" defer></script>
 <script src="js/app.js" defer></script>
 </head>
 <body>
@@ -60,10 +62,32 @@
     <div class="card" id="dashEmpty" hidden><h2>Dashboard</h2><p class="l">No buttons yet. An admin creates devices and buttons under Settings.</p></div>
   </section>
   <section id="tab-devices">
-    <div class="card"><h2>Devices</h2><p class="todo">Bank view per device follows in phase 3.</p></div>
+    <p class="l" id="bankHint">One click switches one relay. While a device transmits (or is in TX hold) clicks are refused.</p>
+    <div class="card" id="bankEmpty" hidden><h2>Devices</h2><p class="l">No devices yet. An admin adds them under Settings.</p></div>
+    <div id="bankList"></div>
   </section>
   <section id="tab-snapshots">
-    <div class="card"><h2>Snapshots</h2><p class="todo">Saving and loading station states follows in phase 3.</p></div>
+    <div class="card" id="snapSave">
+      <h2>Save the current state</h2>
+      <p class="l">Stores the value of every bank of the chosen devices. Every chosen device must be online and report its status.</p>
+      <form id="snapForm">
+        <div class="chips snappick" id="snapPick"></div>
+        <p class="l" id="snapNoDev" hidden>No devices yet.</p>
+        <div class="row">
+          <input id="snapName" class="gname" placeholder="Name, e.g. cqww2025cw" pattern="[A-Za-z0-9_\-]{1,60}" title="1-60 letters, digits, _ or -" required autocomplete="off">
+          <button class="x p">Save snapshot</button>
+        </div>
+      </form>
+      <div class="msg err" id="snapMsg"></div>
+    </div>
+    <div class="card">
+      <h2>Snapshots</h2>
+      <p class="l" id="snapEmpty" hidden>No snapshots yet.</p>
+      <table>
+        <thead><tr><th>Name</th><th>Devices</th><th>Banks</th><th>Saved</th><th class="w1"></th><th class="w1"></th><th class="w1"></th></tr></thead>
+        <tbody id="snapRows"></tbody>
+      </table>
+    </div>
   </section>
   <section id="tab-flex">
     <div class="card"><h2>FlexRadio</h2><p class="todo">Status, frequency rules and interlock follow in phase 4.</p></div>
@@ -106,7 +130,7 @@
       </form>
       <div class="msg" id="userMsg"></div>
     </div>
-    <div class="card"><h2>Import, backup, update</h2><p class="todo">Follow in phases 3 to 5.</p></div>
+    <div class="card"><h2>Backup, update</h2><p class="todo">Follow in phase 5.</p></div>
   </section>
   <section id="tab-log">
     <div class="card">

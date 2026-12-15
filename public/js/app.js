@@ -147,6 +147,8 @@ class Shell {
     this.groupsCard = new GroupsCard(this.live);
     this.buttonsCard = new ButtonsCard(this.live, this.editor);
     this.logView = new LogView();
+    this.bankView = new BankView(this, this.live);
+    this.snapshotView = new SnapshotView(this, this.live);
     this.login = new LoginView((user) => this.enter(user));
     Api.onUnauthorized = () => this.start();
     Api.onReachable = (ok) => { if (!ok) this.#link('offline'); };
@@ -252,6 +254,8 @@ class Shell {
       this.buttonsCard.render();
     }
     if (tab === 'log') this.logView.show();
+    if (tab === 'devices') this.bankView.show(); else this.bankView.hide();
+    if (tab === 'snapshots') this.snapshotView.show(); else this.snapshotView.hide();
   }
 }
 
