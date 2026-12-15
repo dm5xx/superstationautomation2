@@ -108,7 +108,7 @@ class SnapshotService {
         skipped.push(`${d.name || d.deviceId} (device no longer exists)`);
         continue;
       }
-      if (d.banks.length > dev.banks) skipped.push(`${dev.name} banks ${dev.banks}-${d.banks.length - 1} (device has ${dev.banks} banks now)`);
+      if (d.banks.length > dev.banks) skipped.push(`${dev.name}: banks above ${dev.banks - 1} (the device has ${dev.banks} now)`);
       d.banks.slice(0, dev.banks).forEach((value, bank) => {
         steps.push({ type: 'dc3', deviceId: dev.id, action: 'bank', bank, value, delayMs: BANK_DELAY_MS });
       });

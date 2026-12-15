@@ -94,12 +94,14 @@ Types and public methods per header, line counts, constants and UI functions. Op
 
 ### test/
 
-- **api.test.js (122)**
+- **api.test.js (160)**
 - **dc3-sim.test.js (123)**
-- **exec.test.js (333)**
+- **exec.test.js (290)**
 - **fixtures.js (153)**
+- **harness.js (51)**
 - **health.test.js (11)**
 - **model.test.js (120)**
+- **station.test.js (162)**
 - **store-auth.test.js (146)**
 
 ### web-tests/

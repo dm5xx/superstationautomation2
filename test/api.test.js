@@ -120,3 +120,41 @@ test('request hygiene: JSON only, size limit, unknown routes, static files only 
   assert.strictEqual(status, 404);
   assert.strictEqual((await c.call('GET', '/api/health')).data.name, 'superstationautomation2');
 });
+
+test('phase 3 API: bank switch with 409 codes, snapshots save/list/load/delete, operator rights', async (t) => {
+  const { fakeConnection } = require('./fixtures');
+  const conns = {};
+  const app = await createApp({ dataDir: tempDir(t), log: () => {}, createConnection: (d) => { conns[d.id] = fakeConnection(d); return conns[d.id]; } });
+  const port = await app.listen(0);
+  t.after(() => app.close());
+  const a = client(`http://127.0.0.1:${port}`);
+  await a.call('POST', '/api/auth/setup', { name: 'admin', password: 'secret123' });
+  const { data } = await a.call('GET', '/api/config');
+  const cfg = { ...data.config, devices: [{ id: 'rem', name: 'REM', kind: 'dc3', host: 'h', port: 59, transport: 'ws', banks: 2, txSource: 'ptt', holdMs: 0 }] };
+  assert.strictEqual((await a.call('PUT', '/api/config', { revision: data.revision, config: cfg })).status, 200);
+  await a.call('POST', '/api/users', { name: 'op', password: 'secret123', role: 'operator' });
+  const o = client(`http://127.0.0.1:${port}`);
+  await o.call('POST', '/api/auth/login', { name: 'op', password: 'secret123' });
+
+  let r = await o.call('POST', '/api/devices/rem/switch', { bank: 1, pin: 2, on: true });
+  assert.strictEqual(r.status, 200);
+  assert.deepStrictEqual(r.data.status.values, [0, 4]);
+  conns.rem.ptt(0, true);
+  r = await o.call('POST', '/api/devices/rem/switch', { bank: 1, pin: 2, on: false });
+  assert.deepStrictEqual([r.status, r.data.code, r.data.state], [409, 'tx', 'tx']);
+  conns.rem.ptt(0, false);
+  r = await o.call('POST', '/api/devices/rem/switch', { bank: 5, pin: 2, on: false });
+  assert.strictEqual(r.status, 400);
+
+  r = await o.call('POST', '/api/snapshots', { name: 'cq', devices: ['rem'] });
+  assert.strictEqual(r.status, 200);
+  assert.strictEqual((await o.call('POST', '/api/snapshots', { name: 'cq', devices: ['rem'] })).data.code, 'exists');
+  assert.deepStrictEqual((await o.call('GET', '/api/snapshots')).data.snapshots.map((s) => s.name), ['cq']);
+  r = await o.call('POST', '/api/snapshots/cq/load');
+  assert.strictEqual(r.status, 200);
+  assert.strictEqual(r.data.run.title, 'Snapshot cq');
+  assert.strictEqual((await o.call('GET', '/api/snapshots/nope')).status, 404);
+  r = await o.call('POST', '/api/runs/nope/override', { deviceId: 'rem' });
+  assert.strictEqual(r.status, 404);
+  assert.strictEqual((await o.call('DELETE', '/api/snapshots/cq')).status, 204);
+});

@@ -21,7 +21,7 @@ Plan: `plan-ssa2.md`. Phase 0 done (../station-sim, tag v0.1.0).
 Design (decisions 2026-12-15 below): SnapshotService (core) save/list/get/delete/load; load = engine run of
 synthetic bank steps; TxGuard.switch option mayOverride(); engine.override(runId, deviceId); bank view
 POST /api/devices/:id/switch (refused at once when not idle, unknown -> override flag); UI tabs Devices + Snapshots.
-Sub-steps: [x] core snapshot+override (BankSwitcher, SnapshotService, RefusedError, engine.override/runAdHoc/runOn, TxGuard mayOverride/wake, perm tx.override)  [x] routes (StationRoutes)  [ ] unit tests  [ ] UI bank view  [ ] UI snapshots
+Sub-steps: [x] core snapshot+override (BankSwitcher, SnapshotService, RefusedError, engine.override/runAdHoc/runOn, TxGuard mayOverride/wake, perm tx.override)  [x] routes (StationRoutes)  [x] unit tests (test/station.test.js, harness.js, api phase-3 test; npm test 51 green)  [ ] UI bank view  [ ] UI snapshots
 [ ] override dialog  [ ] UI tests  [ ] docs/gen_context  [ ] commit+push
 
 ## Decisions since the plan

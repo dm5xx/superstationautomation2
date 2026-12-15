@@ -6,16 +6,8 @@ const { pinCommand, bankCommand, applied, parseStatus } = require('../src/core/e
 const { ConditionEvaluator, jsonPath } = require('../src/core/exec/ConditionEvaluator');
 const { ChainPlanner } = require('../src/core/exec/ChainPlanner');
 const { ChainRunner, ChainAbort } = require('../src/core/exec/ChainRunner');
-const { DeviceRegistry } = require('../src/core/exec/DeviceRegistry');
-const { TxGuard } = require('../src/core/exec/TxGuard');
-const { StepExecutor } = require('../src/core/exec/StepExecutor');
-const { ExecutionEngine } = require('../src/core/exec/ExecutionEngine');
-const { validConfig, fakeClock, fakeTimer, fakeConnection, flush } = require('./fixtures');
-
-const dev = (id, extra = {}) => ({ id, name: id.toUpperCase(), kind: 'dc3', host: 'h', port: 1, transport: 'ws', banks: 2, txSource: 'ptt', holdMs: 1000, ...extra });
-const pin = (deviceId, bank, p, on, delayMs = 0) => ({ type: 'dc3', deviceId, action: 'pin', bank, pin: p, on, delayMs });
-const bankStep = (deviceId, bank, value, delayMs = 0) => ({ type: 'dc3', deviceId, action: 'bank', bank, value, delayMs });
-const btn = (id, steps, errorSteps = []) => ({ id, title: id, alt: '', style: { accent: '#32cd32', bg: '#24272d', fg: '#ffffff' }, steps, errorSteps });
+const { validConfig, fakeClock, fakeTimer, flush } = require('./fixtures');
+const { dev, pin, bankStep, btn, guardHarness, engineHarness } = require('./harness');
 
 // ---- commands and texts ----
 
@@ -159,16 +151,6 @@ test('ChainRunner: dry run skips delays, fire-and-forget and "skip in test", and
 
 // ---- TxGuard ----
 
-function guardHarness(devices) {
-  const clock = fakeClock();
-  const timer = fakeTimer(clock);
-  const conns = {};
-  const registry = new DeviceRegistry({ createConnection: (d) => { conns[d.id] = fakeConnection(d); return conns[d.id]; } });
-  const guard = new TxGuard({ clock, timer, devices: registry });
-  guard.configure(devices);
-  registry.configure(devices);
-  return { clock, timer, conns, registry, guard };
-}
 
 test('TxGuard: tx blocks the whole device, hold after the last PTT, unknown without link, none is always idle', async () => {
   const h = guardHarness([dev('a', { holdMs: 1000 }), dev('n', { txSource: 'none' })]);
@@ -215,31 +197,6 @@ test('TxGuard: no command reaches the device during tx, hold or unknown; it is s
 
 // ---- ExecutionEngine ----
 
-function engineHarness(devices, buttons) {
-  const h = guardHarness(devices);
-  const cfg = { schemaVersion: 1, devices, flexRadios: [], buttons, groups: [] };
-  const http = {
-    calls: [], answers: {},
-    async request(r) {
-      this.calls.push(`${r.method} ${r.url}`);
-      const a = this.answers[r.url];
-      if (!a) throw new Error(`${r.url} not reachable`);
-      return { ms: 1, text: '', ...a };
-    },
-  };
-  const executor = new StepExecutor({ guard: h.guard, devices: h.registry, http });
-  const log = [];
-  const engine = new ExecutionEngine({ config: { get: () => structuredClone(cfg) }, executor, timer: h.timer, clock: h.clock, guard: h.guard, log: { append: async (e) => { log.push(e); } } });
-  const warnings = [];
-  engine.on('warning', (w) => warnings.push(w));
-  const finished = new Map();
-  engine.on('run', (r) => { if (r.final) finished.set(r.id, r); });
-  const result = async (id, ms = 10000) => {
-    await h.timer.advance(ms);
-    return finished.get(id);
-  };
-  return { ...h, cfg, http, engine, log, warnings, result };
-}
 
 test('engine: a failing step aborts, rolls back the touched banks to their old values, then runs the error chain', async () => {
   const h = engineHarness([dev('a'), dev('b')], [btn('x', [
