@@ -89,6 +89,12 @@ Plan: `plan-ssa2.md`. Phase 0 done (../station-sim, tag v0.1.0).
   per-user one-click installer (no admin); uninstall keeps the data; Docker fixes LAN + port by env (SSA_PORT in
   .env), TZ from the host on the first update.sh run, default UTC; network settings optional in config (no schema bump).
 
+## Phase 7 - Knowledge: DONE 2026-12-15 (~/knowledge 7c90399, pushed)
+- proto/flexradio-smartsdr-api.md: section "Ethernet (software) interlock" (AMP vs ANT, ready/not_ready, warning
+  0x31000003, errors, SSA2 usage; survival across disconnect marked unverified). proto/qro-cz-devices.md: IsPTT
+  usage in SSA2 (push only on change, reconnect limit).
+- Remaining for the whole plan: manual phase 6 checks (user) + manual Flex check on a real radio (plan "Verifikation").
+
 ## Decisions since the plan
 - 2026-12-15 (phase 3): NO legacy import of old SSA files (user: not backwards compatible) - drops plan item
   "Import der alten JSON-Dateien" / LegacyImporter.
