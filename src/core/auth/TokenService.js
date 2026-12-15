@@ -26,6 +26,7 @@ const minutes = (hhmm) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3));
  * API tokens for GET /execute (StreamDeck & co). Stored in PLAIN text in tokens.json so the admin can look them up
  * again (user decision 2026-12-15: rudimentary protection only). Each token:
  * {id, name, token, enabled, validFrom, validUntil (ISO or null), windows:[{days:[0-6, 0 = Sunday], from, to 'HH:MM'}],
+ * clone (v2, phase 10: the token may also read and replace the whole station for "Clone to/from another SSA²"),
  * createdAt, lastUsedAt, lastUsedIp}. Usage windows are in the server's local time; from > to runs over midnight
  * (the day is the day it starts). No windows = any time.
  */
@@ -90,9 +91,10 @@ class TokenService {
    * expired / outside its usage times (the message says which).
    * @returns {Promise<{id:string, name:string}>}
    */
-  async use(text, ip = '') {
+  async use(text, ip = '', { clone = false } = {}) {
     const t = this.#byText(text);
     if (!t) throw new TokenError('unknown token', 401);
+    if (clone && !t.clone) throw new TokenError(`token "${t.name}" has no clone right`, 403);
     const why = this.refusal(t, this.clock.now());
     if (why) throw new TokenError(`token "${t.name}" ${why}`, 403);
     t.lastUsedAt = new Date(this.clock.now()).toISOString();
@@ -145,8 +147,10 @@ class TokenService {
       is.add('name', `"${input.name}" is used already`);
     }
     is.throwIfAny();
+    if (input.clone !== undefined && typeof input.clone !== 'boolean') is.add('clone', 'must be true or false');
+    is.throwIfAny();
     return {
-      name: input.name.trim(), enabled: input.enabled, validFrom: input.validFrom || null,
+      name: input.name.trim(), enabled: input.enabled, clone: input.clone === true, validFrom: input.validFrom || null,
       validUntil: input.validUntil || null, windows: input.windows.map((w) => ({ days: [...new Set(w.days)].sort(), from: w.from, to: w.to })),
     };
   }
@@ -189,6 +193,7 @@ class TokenService {
       if (!is.object(t, p)) return;
       is.string(t.id, `${p}.id`, { pattern: ID });
       is.string(t.token, `${p}.token`, { pattern: TOKEN });
+      is.bool(t.clone, `${p}.clone`);
       TokenService.checkFields(is, t, `${p}.`);
     });
     is.unique(doc.tokens, 'id', 'tokens');

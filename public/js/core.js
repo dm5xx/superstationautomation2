@@ -55,6 +55,19 @@ const Api = {
   del: (p) => Api.call('DELETE', p),
 };
 
+/** Copies `text` and says so on `btn`; without a clipboard (plain http from another host) selects `span` instead. */
+async function copyText(text, btn, span) {
+  const label = btn.textContent;
+  try {
+    await navigator.clipboard.writeText(text);
+    btn.textContent = 'Copied';
+  } catch {
+    getSelection().selectAllChildren(span);
+    btn.textContent = 'Ctrl+C';
+  }
+  setTimeout(() => { btn.textContent = label; }, 1500);
+}
+
 const Toast = {
   show(text, kind = 'ok', ms = 4000) {
     const t = el('div', { className: `toast ${kind}`, textContent: text });

@@ -2,7 +2,8 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 
-const NAME = /^[A-Za-z0-9_-]+(\/[A-Za-z0-9_-]+)*\.json$/;
+// segments may hold dots (backups/pre-update-0.1.2-0.2.0-...json) but never start with one (no ., .., hidden files)
+const NAME = /^[A-Za-z0-9_-][A-Za-z0-9_.-]*(\/[A-Za-z0-9_-][A-Za-z0-9_.-]*)*\.json$/;
 const RETRY_CODES = new Set(['EPERM', 'EBUSY', 'EACCES']); // Windows: target briefly held by a scanner/indexer
 
 /**

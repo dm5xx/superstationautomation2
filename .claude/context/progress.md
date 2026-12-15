@@ -181,6 +181,42 @@ Plan: `plan-ssa2.md`. Phase 0 done (../station-sim, tag v0.1.0).
   everybody; the webhook test sends event "test"; deleting a button used by a device chain or Flex rule is refused
   in the UI with the list of users.
 
+## Phase 10 - Export/import/reset/clone, update safety, audit log: DONE 2026-12-15 (committed + pushed)
+- User decisions 2026-12-15 (phase 10):
+  - Failed migration / data newer than the software: server starts in RECOVERY MODE: one page with the error and the
+    list of data/backups (matching pre-update backup marked); restore needs an admin login (users of the backup, or
+    the current users.json if readable). No devices, no chains run.
+  - Clone auth: API tokens get a "clone" right (checkbox); only such a token can read/replace the whole station via
+    the API; /execute tokens unchanged.
+  - Audit log: own files audit/YYYY-MM.jsonl, kept 12 months, own view in Settings (admin); entries = time, user,
+    action, readable summary (no full before/after).
+  - Reset "devices + network" also empties chains, groups and snapshots (dialog says so; mandatory backup first).
+  - Import devices+network = MERGE: same name -> rename/replace; Flex rules / offline/online chains pointing at
+    buttons missing here are dropped/set to none (listed in the preview); network setting only when ticked.
+  - Import chain setup: dialog offers "Add to existing" (same names rename/replace per item) or "Replace all chains"
+    (backup first).
+  - data/backups retention: pre-update last 5, every other kind last 10; Settings > Backup lists them with
+    Download / Restore / Delete.
+- Done: core/backup/{BackupFormat, BackupStore, DataUpgrade, RecoveryService, TransferService, ResetService,
+  CloneService}, core/AuditTrail, app/RecoveryApp, server/{RecoveryRoutes, DataRoutes}, tokens v2 (clone), meta.json,
+  JsonlRunLog period month, UpdateChecker.install (SSA_DOCKER=1 in the Dockerfile); UI public/recovery.html +
+  js/recovery.js, js/data.js, export buttons (buttons, snapshots), token clone checkbox; manual chapter
+  backup-and-data.md + 8 screenshots; INSTALL.md Docker notes (architecture.md "Phase 10").
+- Tests: npm test 128 green (backup/audit/transfer tests, fixtures-data per old schema); npm run test:ui 35 green
+  (main 27, demo 8); npm run manual 4 green.
+- Own choices (tell the user, revert on request): backup names carry a UTC stamp after the label
+  (pre-update-<old>-<new>-YYYYMMDD-HHMMSS-mmm.json, never overwritten); a version change alone (also a downgrade with
+  the same schemas) makes a pre-update backup and is allowed, only newer SCHEMAS are refused; data without meta.json
+  counts as version "unknown"; recovery restores only backups in data/backups (no upload; copy a file there);
+  recovery preview shows a user count, not names; clone tokens also work for /execute; a clone pull/push replaces
+  users + tokens too (whole station); remote errors come back as 502 (409 when the other side is busy);
+  import suggestions only by same id / same name (never "the only device that fits"); an import is checked fully
+  before the pre-import backup is made; renamed copies "Name (2)", snapshots "name_2"; imported simulated devices get
+  new simulator ports; same-name replace keeps the existing id; reset "chains" also clears Flex rules and device
+  offline/online chains; factory reset keeps run log, audit log and backups; reset/import/clone refused while a chain
+  runs; audit entries never contain values (URLs, hosts), max 30 lines; JsonlRunLog now keeps keepDays files in all
+  (before: one more); Settings > Backup lists automatic backups, Delete is audited.
+
 ## Decisions since the plan
 - 2026-12-15 (phase 3): NO legacy import of old SSA files (user: not backwards compatible) - drops plan item
   "Import der alten JSON-Dateien" / LegacyImporter.

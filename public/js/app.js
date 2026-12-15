@@ -157,6 +157,11 @@ class Shell {
     this.networkCard = new NetworkCard(this.live);
     this.simulatorCard = new SimulatorCard(this, this.live);
     this.notifyCard = new NotifyCard(this.live);
+    this.backupList = new BackupList(this);
+    this.transferCard = new TransferCard(this);
+    this.cloneCard = new CloneCard(this);
+    this.resetCard = new ResetCard(this);
+    this.auditCard = new AuditCard();
     this.login = new LoginView((user, firstRun) => this.enter(user, firstRun));
     Api.onUnauthorized = () => this.start();
     Api.onReachable = (ok) => { if (!ok) this.#link('offline'); };
@@ -191,6 +196,7 @@ class Shell {
     let state;
     try {
       state = await Api.get('/api/auth/state');
+      if (state.recovery) { location.replace('/recovery.html'); return; } // phase 10: data cannot be used
     } catch (e) {
       $('login').hidden = false;
       $('loginMsg').textContent = e.message;
@@ -276,6 +282,8 @@ class Shell {
     if (tab === 'settings' && this.can('tokens.manage')) this.tokensCard.load();
     if (tab === 'settings' && this.can('config.write')) this.networkCard.load();
     if (tab === 'settings' && this.can('config.write')) this.notifyCard.load();
+    if (tab === 'settings' && this.can('backup.manage')) this.backupList.load();
+    if (tab === 'settings' && this.can('audit.read')) this.auditCard.load();
     if (tab === 'settings') this.updateCard.render();
     if (tab === 'settings') this.simulatorCard.render();
     if (tab === 'settings') {

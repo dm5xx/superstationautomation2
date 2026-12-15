@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,">
+<title>SuperStationAutomation² – Recovery</title>
+<link rel="stylesheet" href="style.css">
+<script src="js/core.js" defer></script>
+<script src="js/recovery.js" defer></script>
+</head>
+<body>
+<div id="recovery">
+  <div class="card">
+    <img src="logo.svg" alt="SuperStationAutomation² – NG Automation">
+    <h2>Recovery mode</h2>
+    <p class="l">SSA² could not start with its saved data. Nothing was changed and no device is switched.
+      Pick a backup below and restore it, or install the SSA² version that wrote the data.</p>
+    <div class="msg err" id="recError"></div>
+    <ul id="recIssues" class="l"></ul>
+    <p class="l" id="recVersion"></p>
+  </div>
+  <div class="card">
+    <h3>Backups in the data folder</h3>
+    <table id="recList"><thead><tr><th>Backup</th><th>Kind</th><th>Created</th><th></th></tr></thead><tbody></tbody></table>
+    <p class="l" id="recNone" hidden>No backup found. Copy an SSA² backup file into the folder <code>backups</code> of the
+      data directory and reload this page.</p>
+  </div>
+  <div class="card" id="recRestore" hidden>
+    <h3>Restore <span id="recName"></span></h3>
+    <p class="l" id="recSummary"></p>
+    <p class="l">Log in with an admin of this backup or of the current data. Your current data is kept as a backup
+      first.</p>
+    <form id="recForm" class="form">
+      <label for="recUser">Admin name</label><input id="recUser" autocomplete="username" required>
+      <label for="recPass">Password</label><input id="recPass" type="password" autocomplete="current-password" required>
+      <span></span><button class="x p" id="recBtn">Restore and start</button>
+    </form>
+    <div class="msg" id="recMsg"></div>
+  </div>
+</div>
+<div id="toasts"></div>
+</body>
+</html>

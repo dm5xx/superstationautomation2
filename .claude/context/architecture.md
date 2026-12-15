@@ -1,6 +1,6 @@
 # Architecture (hand-written, updated per phase)
 
-Target design and rules: `plan-ssa2.md` (binding). This file describes what exists. State: phases 1-9 done (see sections per phase below) (phase 3: bank view, snapshots, TX override; no legacy import; phase 4: FlexRadio; phase 5:
+Target design and rules: `plan-ssa2.md` (binding). This file describes what exists. State: phases 1-10 done (see sections per phase below) (phase 3: bank view, snapshots, TX override; no legacy import; phase 4: FlexRadio; phase 5:
 discovery, backup/restore, API tokens + /execute, update notice).
 
 ## Layers (dependency inversion)
@@ -34,9 +34,11 @@ Core never requires adapters or server. node:crypto is only used in adapters.
 - `users.json` {schemaVersion:1, users:[{name, role, hash, createdAt}]}; hash = `scrypt$N$r$p$salt$key`.
 - `snapshots/<name>.json` {schemaVersion:1, name, createdAt, createdBy, devices:[{deviceId, name, banks:[values]}]};
   names `[A-Za-z0-9_-]{1,60}`, unique case-insensitively (Windows). `log/*.jsonl` (phase 2).
-- `tokens.json` {schemaVersion:1, tokens:[{id, name, token (PLAIN, user decision), enabled, validFrom, validUntil (ISO|null),
+- `tokens.json` {schemaVersion:2, tokens:[{id, name, token (PLAIN, user decision), enabled, clone (v2), validFrom, validUntil (ISO|null),
   windows:[{days 0-6 (0=Sun), from, to 'HH:MM'}], createdAt, lastUsedAt, lastUsedIp}]}. Owned by TokenService.
-- JsonFileStore: names `a/b.json` only (no ..), temp file + fsync + rename, retry on Windows EPERM/EBUSY,
+- `meta.json` {schemaVersion:1, appVersion, startedAt} (phase 10): the version that last ran on the data.
+- `backups/<kind>-[<label>-]<UTC stamp>.json` (phase 10): full backups made by SSA² itself; `audit/YYYY-MM.jsonl`.
+- JsonFileStore: names `a/b.json` (segments may contain dots, never start with one), temp file + fsync + rename, retry on Windows EPERM/EBUSY,
   writes per file serialized.
 - Migrations: `steps[n]` turns v n into n+1; newer schemaVersion than the software is refused.
 
@@ -192,6 +194,47 @@ FlexConnection (TCP 4992) -> FlexRegistry (info: online, usable, interlock, ssaR
 - UI: live.linkState(id) (badge class/text/title: online · N ms, HTTP fallback, connecting, offline) used in the
   header, Settings > Devices and the bank view; device form "Connection watch"; js/notify.js NotifyCard (Settings >
   Notifications, loaded on the settings tab); ButtonsCard.remove refuses buttons used by device chains or rules.
+
+## Phase 10: backups, update safety, recovery, export/import, reset, clone, audit (decisions in progress.md)
+```
+createApp -> DataUpgrade.run() --ok--> createStation (as before)
+                 \--StartupError--> createRecoveryApp (recovery page only) --restore--> createApp again, same address
+```
+- core/backup/BackupFormat: backup document (envelope, prepareBackup = migrate + validate every part, summarize,
+  readRaw = files as on disk, writeParts). BackupService (live) uses it; restore keeps a pre-restore backup first,
+  option keepNetwork (clone), audit 'restore'. keep(kind) = export into BackupStore.
+- core/backup/BackupStore: data/backups, names parsed (only own names readable), kinds + retention: pre-update 5,
+  pre-restore/-reset/-factory-reset/-import/-clone 10 each; saves serialized; same ms -> +1 ms.
+- core/backup/DataUpgrade (before any service loads): reads raw files, migrates + validates ALL in memory; newer
+  schema / invalid / unreadable -> StartupError (reason newer|invalid|unreadable, part, issues), nothing written.
+  Version change or pending migration -> pre-update-<old|unknown>-<new> backup of the RAW files, then migrated files,
+  then meta.json. A version downgrade with the same schemas is allowed (backup taken).
+- Recovery (app/RecoveryApp + server/RecoveryRoutes + public/recovery.html, js/recovery.js): public API
+  GET /api/recovery (error, backups, matching = pre-update label "<this version>-..."), POST /api/recovery/preview
+  {name} (user count only), POST /api/recovery/restore {name, user, password} (admin of the backup or of the current
+  users.json, login throttle) -> pre-restore backup, writeParts, meta, audit, restart on 'close' of the answer.
+  /api/auth/state answers {recovery:true}; app.js redirects to /recovery.html. Facade keeps listen/start/close/config.
+- core/AuditTrail: audit/YYYY-MM.jsonl (JsonlRunLog period 'month', keep 12). ConfigService.save/replace take
+  meta {user, action}; listeners get (cfg, rev, {prev, user, action}); describeConfigChange = one line per item
+  (added/removed/changed fields/renamed/order, settings keys; never values), cut at 30 lines. Routes record users,
+  tokens, backups deleted; services record restore, import, reset, clone. Permission audit.read (admin).
+- core/backup/TransferService: export kinds chain|setup|devices|snapshot ({ssaExport:1, kind, schemaVersion, parts,
+  refs}); preview(file, {mode}) -> refs with suggestions (same id, then same name, enough banks), conflicts
+  (type:name lower), dropped; import(file, {mapping, decisions rename|replace, mode merge|replace, network}) builds +
+  validates everything, then pre-import backup, then one config save (or snapshot write). Replace keeps the existing
+  id; rename = "Name (2)" + free id. Old schema files are migrated as a config doc.
+- core/backup/ResetService: chains | devices (+ chains, groups, snapshots, network) | factory (emptyConfig, tokens,
+  snapshots, users -> setup). Always pre-reset / pre-factory-reset backup first; refused while busy.
+- core/backup/CloneService: pull/push with URL + remote API token (clone right, tokens v2). Remote API (public,
+  Bearer + throttle): GET /api/clone/info, GET /api/clone/backup, POST /api/clone/restore (pre-clone, keepNetwork).
+  FetchHttpClient maxText 32 MiB for it.
+- UpdateChecker.install ('docker' via SSA_DOCKER=1 in the image | 'app' Electron | 'server'): UI shows ./update.sh.
+- API (server/DataRoutes): GET /api/backups, GET /api/backups/:name, POST /api/backups/:name/preview|restore,
+  DELETE /api/backups/:name (backup.manage); GET /api/export/:kind?id|name, POST /api/import/preview, POST /api/import
+  (config.write); POST /api/reset {area, confirm:true}; POST /api/clone/pull|push {url, token, apply?}
+  (backup.manage); GET /api/audit, GET /api/audit/:month (audit.read).
+- UI: js/data.js (confirmRestore, BackupList, TransferCard + import dialog, CloneCard, ResetCard, AuditCard);
+  Export buttons in the button list and the snapshot list; token form "Clone" checkbox; core.js copyText().
 
 ## Auth
 - First run: no user -> UI shows setup form, POST /api/auth/setup creates the first admin (once, race-safe).

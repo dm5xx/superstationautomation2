@@ -66,7 +66,7 @@
  *
  * @typedef {object} IHttpClient
  * @property {(req:{method:string, url:string, body?:string, headers?:object, timeoutMs:number,
- *   signal?:AbortSignal}) => Promise<{status:number, text:string, ms:number}>} request
+ *   signal?:AbortSignal, maxText?:number}) => Promise<{status:number, text:string, ms:number}>} request
  *   rejects with a readable Error when the target is not reachable or does not answer in time
  *
  * @typedef {object} IRunLog

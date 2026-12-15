@@ -37,7 +37,7 @@ const DEVICE_LINK_DEFAULTS = Object.freeze({
 });
 const USERS_VERSION = 1;
 const SNAPSHOT_VERSION = 1;
-const TOKENS_VERSION = 1;
+const TOKENS_VERSION = 2;
 
 const configMigrations = new Migrations('config', CONFIG_VERSION, {
   // v2 (phase 4): automatic frequency rules can be switched off per radio; existing radios start with them off
@@ -60,7 +60,10 @@ const configMigrations = new Migrations('config', CONFIG_VERSION, {
 });
 const usersMigrations = new Migrations('users', USERS_VERSION);
 const snapshotMigrations = new Migrations('snapshot', SNAPSHOT_VERSION);
-const tokensMigrations = new Migrations('tokens', TOKENS_VERSION);
+const tokensMigrations = new Migrations('tokens', TOKENS_VERSION, {
+  // v2 (phase 10): a token may carry the clone right; existing tokens do not
+  1: (doc) => ({ ...doc, tokens: (doc.tokens || []).map((t) => ({ clone: false, ...t })) }),
+});
 
 function emptyConfig() {
   return {

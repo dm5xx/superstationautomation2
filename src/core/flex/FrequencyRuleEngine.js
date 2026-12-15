@@ -75,7 +75,7 @@ class FrequencyRuleEngine {
     }
     if (r.rulesEnabled !== enabled) {
       r.rulesEnabled = enabled;
-      await this.config.save(cfg, this.config.revision);
+      await this.config.save(cfg, this.config.revision, { user, action: 'flex-rules' });
       this.#log({ event: 'flex-rules', user, radio: radioId, enabled });
     }
     return { id: radioId, rulesEnabled: enabled };

@@ -58,3 +58,10 @@
 - Device rows contain two `.b` badges with simulated devices (SIM tag): pick the state cell (`td` nth 6).
 - dc3-sim end-to-end failed once under coverage load (run not final within 5 s, not reproduced in 6 runs);
   wait raised to 10 s, until() now names the condition.
+- Phase 10 tests: test/backup.test.js (BackupStore, DataUpgrade with test/fixtures-data/*-v<n>.json = one fixture per
+  old schema version, recovery e2e), test/audit.test.js, test/transfer.test.js (two stations: import, reset, clone).
+  UI: demo.spec.js ends with export/import, reset + restore, clone (pull from itself), factory reset, recovery page
+  (own in-process createApp on a temp dir). New schema version -> add a fixture file + loop entry.
+- createApp({version}) plays updates/downgrades in tests; the real version comes from package.json.
+- ExecutionEngine.busy is a getter: tests fake it with Object.defineProperty(engine, 'busy', {value:1, configurable:true}).
+- serve-demo.js writes config.json without meta.json, so the demo/manual servers start with a pre-update-unknown backup.

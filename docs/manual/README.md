@@ -11,5 +11,7 @@ they always match what you see.
 1. [Getting started](getting-started.md): the first start, your admin account, the demo setup.
 2. [The simulator](simulator.md): try everything without real hardware.
 3. [When a device goes offline](connection-watch.md): connection states, offline/online chains, messages (webhooks).
+4. [Backups, moving and resetting your station](backup-and-data.md): backups, export/import, clone, reset, audit
+   log, the recovery page.
 
 How to install SSA² (Windows app or Docker): see [INSTALL.md](../INSTALL.md).

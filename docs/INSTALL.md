@@ -52,8 +52,11 @@ to `.env` as `TZ`. To update later, run `./update.sh` again. Your data stays in 
   "Set by the environment".
 - **Time zone:** API token time windows use the server's local time. If the time is wrong, set `TZ` in `.env` (for
   example `TZ=Europe/Berlin`) and run `docker compose up -d`.
-- **Update notice:** the UI shows "Version x available" when a newer release exists. To install it, run
-  `./update.sh`. The container cannot update itself.
+- **Update notice:** the UI shows "Version x available" when a newer release exists; Settings > Update then shows
+  the command `./update.sh` (with a Copy button). The container cannot update itself.
+- **Update safety:** before a new version changes the stored data, SSA² saves a backup in `backups/` of the data
+  volume (Settings > Backup > Automatic backups). If the data cannot be used (for example after going back to an
+  older version), SSA² opens a recovery page instead of starting; restore the backup marked "matches" there.
 - **Backup:** use Settings > Backup in the UI (one JSON file). To copy the raw files instead:
   `docker run --rm -v ssa2_ssa-data:/data -v "$PWD":/out alpine tar czf /out/ssa-data.tgz -C /data .`
 - **Logs:** `docker logs ssa2`.

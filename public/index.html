@@ -18,6 +18,7 @@
 <script src="js/flex.js" defer></script>
 <script src="js/system.js" defer></script>
 <script src="js/notify.js" defer></script>
+<script src="js/data.js" defer></script>
 <script src="js/app.js" defer></script>
 </head>
 <body>
@@ -89,7 +90,7 @@
       <h2>Snapshots</h2>
       <p class="l" id="snapEmpty" hidden>No snapshots yet.</p>
       <table>
-        <thead><tr><th>Name</th><th>Devices</th><th>Banks</th><th>Saved</th><th class="w1"></th><th class="w1"></th><th class="w1"></th></tr></thead>
+        <thead><tr><th>Name</th><th>Devices</th><th>Banks</th><th>Saved</th><th class="w1"></th><th class="w1"></th><th class="w1"></th><th class="w1"></th></tr></thead>
         <tbody id="snapRows"></tbody>
       </table>
     </div>
@@ -106,7 +107,7 @@
       <h2>Buttons <button class="x p mini" id="btnAdd">New button</button></h2>
       <p class="l" id="btnEmpty" hidden>No buttons yet.</p>
       <table>
-        <thead><tr><th>Button</th><th>Id</th><th>Steps</th><th>Groups</th><th class="w1"></th><th class="w1"></th><th class="w1"></th></tr></thead>
+        <thead><tr><th>Button</th><th>Id</th><th>Steps</th><th>Groups</th><th class="w1"></th><th class="w1"></th><th class="w1"></th><th class="w1"></th></tr></thead>
         <tbody id="btnRows"></tbody>
       </table>
     </div>
@@ -161,7 +162,7 @@
         <tbody id="whRows"></tbody>
       </table>
     </div>
-    <div class="card" data-perm="backup.manage">
+    <div class="card" data-perm="backup.manage" id="bkCard">
       <h2>Backup</h2>
       <p class="l">One file with the configuration, the users (password hashes), the API tokens (plain text) and the
         snapshots; the log is not included. Keep the file safe. A restore replaces everything and logs everybody out.</p>
@@ -170,6 +171,57 @@
         <button class="x" id="bkRestore">Restore from file ...</button>
         <input type="file" id="bkFile" accept=".json,application/json" hidden>
       </div>
+      <h3>Automatic backups</h3>
+      <p class="l">SSA² saves the data here by itself before every update, restore, import, reset and clone. It keeps the
+        last 5 update backups and the last 10 of every other kind.</p>
+      <p class="l" id="bkEmpty" hidden>No automatic backup yet.</p>
+      <table id="bkTable">
+        <thead><tr><th>Created</th><th>Saved before</th><th>File</th><th class="w1"></th><th class="w1"></th><th class="w1"></th></tr></thead>
+        <tbody id="bkRows"></tbody>
+      </table>
+    </div>
+    <div class="card" data-perm="config.write" id="xferCard">
+      <h2>Export and import</h2>
+      <p class="l">Move parts of your station to another SSA² (or keep them as a file): all chains, or the devices with
+        the network setting. A single chain is exported from the button list, a single snapshot on the Snapshots tab.
+        Importing asks which of your devices a chain should use and what to do with names that exist already.</p>
+      <div class="row">
+        <button class="x" id="xpSetup">Export all chains</button>
+        <button class="x" id="xpDevices">Export devices + network</button>
+        <button class="x p" id="xpImport">Import from file ...</button>
+        <input type="file" id="xpFile" accept=".json,application/json" hidden>
+      </div>
+    </div>
+    <div class="card" data-perm="backup.manage" id="clCard">
+      <h2>Clone to or from another SSA²</h2>
+      <p class="l">Copies the whole station (configuration, users, API tokens, snapshots) between two SSA² over the
+        network. On the other SSA², create an API token with "Clone" ticked and enter it here. The receiving side keeps
+        its network setting and saves a backup first; everybody there is logged out.</p>
+      <div class="form">
+        <label for="clUrl">Other SSA²</label><input id="clUrl" placeholder="http://192.168.1.20:3000" autocomplete="off">
+        <label for="clToken">Its API token</label><input id="clToken" autocomplete="off" spellcheck="false">
+      </div>
+      <div class="row"><button class="x" id="clPull">Pull from there ...</button><button class="x" id="clPush">Push to there ...</button></div>
+    </div>
+    <div class="card" data-perm="backup.manage" id="rsCard">
+      <h2>Reset</h2>
+      <p class="l">Empties a part of the station. A backup is always saved first (see "Automatic backups"), so a reset
+        can be undone with a restore.</p>
+      <div class="row">
+        <button class="x d" id="rsChains">Reset all chains ...</button>
+        <button class="x d" id="rsDevices">Reset devices + network ...</button>
+        <button class="x d" id="rsFactory">Factory reset ...</button>
+      </div>
+    </div>
+    <div class="card" data-perm="audit.read" id="auCard">
+      <h2>Audit log <select id="auMonth" class="gsel wide"></select><button class="x mini" id="auRefresh">Refresh</button></h2>
+      <p class="l">Who changed what: configuration, users, API tokens, restores, imports, resets and clones. Kept for
+        12 months.</p>
+      <p class="l" id="auEmpty" hidden>Nothing recorded yet.</p>
+      <table>
+        <thead><tr><th>Time</th><th>User</th><th>Area</th><th>What</th></tr></thead>
+        <tbody id="auRows"></tbody>
+      </table>
     </div>
     <div class="card" data-perm="config.write" id="netCard">
       <h2>Network</h2>
@@ -190,6 +242,9 @@
       <h2>Update</h2>
       <label class="chk"><input type="checkbox" id="updCheck"> Check once a day for a new release (GitHub, needs internet access)</label>
       <p class="l" id="updState"></p>
+      <p class="l" id="updDocker" hidden>SSA² runs in Docker. To update, run this on the Docker host in the folder with
+        <code>compose.yml</code> (your data stays): <span class="pv br" id="updDockerCmd">./update.sh</span>
+        <button class="x mini" type="button" id="updDockerCopy">Copy</button></p>
       <div class="row"><button class="x" id="updNow">Check now</button></div>
     </div>
   </section>

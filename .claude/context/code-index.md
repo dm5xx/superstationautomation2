@@ -5,19 +5,19 @@ Types and public methods per header, line counts, constants and UI functions. Op
 
 ### src/
 
-- **index.js (32)**
+- **index.js (33)**
 
 ### src/adapters/
 
 - **Dc3Connection.js (301)**
   classes: `Dc3Connection`
-- **FetchHttpClient.js (30)**
+- **FetchHttpClient.js (31)**
   classes: `FetchHttpClient`
 - **FlexConnection.js (209)**
   classes: `FlexConnection`
-- **JsonFileStore.js (91)**
+- **JsonFileStore.js (92)**
   classes: `JsonFileStore`
-- **JsonlRunLog.js (79)**
+- **JsonlRunLog.js (92)**
   classes: `JsonlRunLog`
 - **ScryptHasher.js (37)**
   classes: `ScryptHasher`
@@ -28,13 +28,16 @@ Types and public methods per header, line counts, constants and UI functions. Op
 
 ### src/app/
 
-- **App.js (150)**
+- **App.js (190)**
+- **RecoveryApp.js (77)**
 
 ### src/core/
 
-- **BackupService.js (112)**
+- **AuditTrail.js (79)**
+  classes: `AuditTrail`
+- **BackupService.js (86)**
   classes: `BackupService`
-- **ConfigService.js (88)**
+- **ConfigService.js (87)**
   classes: `ConflictError, ConfigService`
 - **DiscoveryService.js (85)**
   classes: `DiscoveryService`
@@ -43,7 +46,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
 - **NetworkSettings.js (37)**
 - **SnapshotService.js (148)**
   classes: `SnapshotService`
-- **UpdateChecker.js (118)**
+- **UpdateChecker.js (119)**
   classes: `UpdateChecker`
 - **WebhookNotifier.js (134)**
   classes: `WebhookNotifier`
@@ -54,10 +57,26 @@ Types and public methods per header, line counts, constants and UI functions. Op
 - **Roles.js (24)**
 - **SessionManager.js (101)**
   classes: `SessionManager, LoginThrottle`
-- **TokenService.js (216)**
+- **TokenService.js (221)**
   classes: `TokenError, TokenService`
 - **UserService.js (187)**
   classes: `AuthError, UserService`
+
+### src/core/backup/
+
+- **BackupFormat.js (137)**
+- **BackupStore.js (104)**
+  classes: `BackupNotFound, BackupStore`
+- **CloneService.js (95)**
+  classes: `CloneError, CloneService`
+- **DataUpgrade.js (107)**
+  classes: `StartupError, DataUpgrade`
+- **RecoveryService.js (90)**
+  classes: `RecoveryAuthError, RecoveryService`
+- **ResetService.js (54)**
+  classes: `ResetService`
+- **TransferService.js (504)**
+  classes: `TransferService`
 
 ### src/core/exec/
 
@@ -99,7 +118,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
 - **Issues.js (98)**
   classes: `ValidationError, Issues`
 - **Limits.js (23)**
-- **Migrations.js (75)**
+- **Migrations.js (78)**
   classes: `Migrations`
 - **SnapshotValidator.js (39)**
   classes: `SnapshotValidator`
@@ -117,7 +136,8 @@ Types and public methods per header, line counts, constants and UI functions. Op
 
 ### src/server/
 
-- **ApiRoutes.js (88)**
+- **ApiRoutes.js (99)**
+- **DataRoutes.js (129)**
 - **ExecRoutes.js (52)**
 - **FlexRoutes.js (22)**
 - **HttpServer.js (183)**
@@ -125,11 +145,12 @@ Types and public methods per header, line counts, constants and UI functions. Op
 - **LiveHub.js (120)**
   classes: `LiveHub`
 - **NotifyRoutes.js (28)**
+- **RecoveryRoutes.js (44)**
 - **Router.js (56)**
   classes: `HttpError, Router`
-- **SimulatorRoutes.js (24)**
+- **SimulatorRoutes.js (25)**
 - **StationRoutes.js (45)**
-- **SystemRoutes.js (81)**
+- **SystemRoutes.js (101)**
 
 ### electron/
 
@@ -138,6 +159,8 @@ Types and public methods per header, line counts, constants and UI functions. Op
 ### test/
 
 - **api.test.js (171)**
+- **audit.test.js (128)**
+- **backup.test.js (257)**
 - **dc3-link.test.js (140)**
 - **dc3-sim.test.js (123)**
 - **delivery.test.js (94)**
@@ -151,14 +174,15 @@ Types and public methods per header, line counts, constants and UI functions. Op
 - **model.test.js (217)**
 - **sim.test.js (252)**
 - **station.test.js (162)**
-- **store-auth.test.js (146)**
+- **store-auth.test.js (148)**
 - **system.test.js (320)**
+- **transfer.test.js (317)**
 - **watch.test.js (238)**
 
 ### web-tests/
 
-- **demo.spec.js (77)**
-- **manual.spec.js (73)**
+- **demo.spec.js (199)**
+- **manual.spec.js (133)**
 - **serve-demo.js (17)**
 - **serve.js (48)**
 - **ui.spec.js (597)**
@@ -171,17 +195,20 @@ Types and public methods per header, line counts, constants and UI functions. Op
 
 ### public/
 
-- **index.html (223)**
-- style.css (278)
+- **index.html (278)**
+- **recovery.html (44)**
+- style.css (289)
 
 ### public/js/
 
-- **app.js (293)**
+- **app.js (301)**
   classes: `LoginView, PasswordDialog, UsersCard, Shell`
-- **core.js (145)**
+- **core.js (158)**
   classes: `ApiError`
 - **dashboard.js (188)**
   classes: `Dashboard`
+- **data.js (320)**
+  classes: `BackupList, TransferCard, CloneCard, ResetCard, AuditCard`
 - **devices.js (128)**
   classes: `BankView`
 - **editor.js (540)**
@@ -194,9 +221,11 @@ Types and public methods per header, line counts, constants and UI functions. Op
   classes: `LogView`
 - **notify.js (118)**
   classes: `NotifyCard`
-- **settings.js (293)**
+- **recovery.js (80)**
+  classes: `RecoveryPage`
+- **settings.js (295)**
   classes: `DevicesCard, GroupsCard, ButtonsCard`
-- **snapshots.js (154)**
+- **snapshots.js (156)**
   classes: `SnapshotView`
-- **system.js (445)**
+- **system.js (427)**
   classes: `DiscoveryDialog, TokensCard, BackupCard, UpdateCard, NetworkCard, SimulatorCard`

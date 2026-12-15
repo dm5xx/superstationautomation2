@@ -27,9 +27,10 @@ class UpdateChecker extends EventEmitter {
    * @param {{http:import('./ports').IHttpClient, clock:import('./ports').IClock, timer:import('./ports').ITimer,
    *          config:{get:()=>object, onChange:(fn)=>void}, current:string, url:string|null, onError?:(m:string)=>void}} deps
    */
-  constructor({ http, clock, timer, config, current, url, onError = () => {} }) {
+  /** `install`: how this SSA² was installed ('docker' | 'app' | 'server'); the UI shows the matching update way. */
+  constructor({ http, clock, timer, config, current, url, install = 'server', onError = () => {} }) {
     super();
-    Object.assign(this, { http, clock, timer, config, current, url, onError });
+    Object.assign(this, { http, clock, timer, config, current, url, install, onError });
     this.result = { latest: null, url: null, checkedAt: null, error: null };
     this.loop = null;
     this.checking = null;
@@ -45,7 +46,7 @@ class UpdateChecker extends EventEmitter {
     const cur = parseVersion(this.current);
     const lat = parseVersion(this.result.latest);
     return {
-      enabled: this.enabled, available: Boolean(this.url), current: this.current, ...this.result,
+      enabled: this.enabled, available: Boolean(this.url), current: this.current, install: this.install, ...this.result,
       newer: Boolean(this.enabled && cur && lat && compareVersions(lat, cur) > 0),
     };
   }

@@ -27,7 +27,7 @@ function logger(file) {
 
 async function startServer(log) {
   const dataDir = path.join(app.getPath('userData'), 'data');
-  ssa = await createApp({ dataDir, log, releaseUrl: GITHUB_LATEST, scanner: new UdpDiscovery() });
+  ssa = await createApp({ dataDir, log, releaseUrl: GITHUB_LATEST, scanner: new UdpDiscovery(), install: 'app' });
   // the environment of a desktop session is not ours to read (a stray PORT would move the server): settings only
   try {
     return await ssa.start({});
@@ -97,7 +97,7 @@ function startUpdater(log) {
     if (response === 0) autoUpdater.quitAndInstall();
   });
   const check = () => {
-    const s = ssa && ssa.config.get().settings;
+    const s = ssa && ssa.config && ssa.config.get().settings; // no config in recovery mode
     if (s && s.updateCheck) autoUpdater.checkForUpdates().catch((e) => log(`updater: ${e.message}`));
   };
   check();

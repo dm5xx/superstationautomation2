@@ -9,14 +9,15 @@ class FetchHttpClient {
     this.clock = clock;
   }
 
-  async request({ method, url, body, headers, timeoutMs, signal }) {
+  /** `maxText`: answers longer than this are cut (default 1 MiB; clone transfers raise it). */
+  async request({ method, url, body, headers, timeoutMs, signal, maxText = MAX_TEXT }) {
     const t0 = this.clock.now();
     const timeout = AbortSignal.timeout(timeoutMs);
     const combined = signal ? AbortSignal.any([timeout, signal]) : timeout;
     try {
-      const res = await fetch(url, { method, body: method === 'POST' ? body : undefined, headers, signal: combined, redirect: 'follow' });
+      const res = await fetch(url, { method, body: method === 'POST' || method === 'PUT' ? body : undefined, headers, signal: combined, redirect: 'follow' });
       let text = method === 'HEAD' ? '' : await res.text();
-      if (text.length > MAX_TEXT) text = text.slice(0, MAX_TEXT);
+      if (text.length > maxText) text = text.slice(0, maxText);
       return { status: res.status, text, ms: this.clock.now() - t0 };
     } catch (e) {
       if (signal && signal.aborted) throw signal.reason;

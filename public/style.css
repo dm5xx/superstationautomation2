@@ -276,3 +276,14 @@ input[readonly]:not(.pv){opacity:.7}
 .form .full{grid-column:1/-1}
 .fsec{margin:12px 0 0}
 .evts{display:flex;flex-wrap:wrap;gap:4px 16px}
+/* recovery page (phase 10) */
+#recovery{max-width:900px;margin:40px auto;padding:0 20px}
+#recovery .card:first-child{border-top:2px solid var(--orange)}
+#recovery img{width:100%;max-width:420px;height:auto;margin-bottom:12px}
+#recovery td .b{margin-left:8px}
+.b.match{color:var(--lime);border-color:var(--lime)}
+/* phase 10: data (backups, import, audit) */
+.b.clone{color:var(--orange);border-color:var(--orange);font-size:10px;font-weight:700;margin-left:8px}
+dialog.import h3.full{margin:12px 0 0}
+.aulines{margin:4px 0 0;padding-left:18px}
+#bkRows .pv{font-size:12px}

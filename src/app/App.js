@@ -22,6 +22,14 @@ const { resolveListen, networkState } = require('../core/NetworkSettings');
 const { SimulatorService } = require('../core/sim/SimulatorService');
 const { DeviceWatch } = require('../core/exec/DeviceWatch');
 const { WebhookNotifier } = require('../core/WebhookNotifier');
+const { BackupStore } = require('../core/backup/BackupStore');
+const { DataUpgrade, StartupError } = require('../core/backup/DataUpgrade');
+const { createRecoveryApp } = require('./RecoveryApp');
+const { AuditTrail } = require('../core/AuditTrail');
+const { TransferService } = require('../core/backup/TransferService');
+const { ResetService } = require('../core/backup/ResetService');
+const { CloneService } = require('../core/backup/CloneService');
+const { addDataRoutes } = require('../server/DataRoutes');
 const { JsonFileStore } = require('../adapters/JsonFileStore');
 const { ScryptHasher, cryptoRandom } = require('../adapters/ScryptHasher');
 const { Dc3Connection } = require('../adapters/Dc3Connection');
@@ -51,16 +59,42 @@ const SHARED_FILES = { '/shared/StepText.js': path.join(__dirname, '..', 'core',
  * "latest release" API URL for the update notice (null = no checks, the default for tests; src/index.js passes it).
  * `scanner`: IDiscovery for "Find devices" (default UdpDiscovery on 3334/4992/mDNS).
  * `createSimProcess`: ISimProcess of the built-in simulator (default: station-sim as a child process, data dir sim/).
+ * `install`: 'docker' | 'app' | 'server' (update notice). `version`: software version (default package.json; tests use it to play updates and downgrades).
+ * Data that cannot be used (newer schema, failed migration, broken file) -> recovery app instead (RecoveryApp.js).
  */
-async function createApp({
-  dataDir, clock = systemClock, timer = systemTimer, publicDir = PUBLIC_DIR, log = (m) => console.error(m),
+const auditLog = (dataDir, clock) => new JsonlRunLog(path.join(dataDir, 'audit'), { period: 'month', keepDays: 12, clock });
+
+async function createApp(opts = {}) {
+  if (!opts.dataDir) throw new Error('dataDir is required');
+  const clock = opts.clock || systemClock;
+  const log = opts.log || ((m) => console.error(m));
+  const store = new JsonFileStore(opts.dataDir);
+  const backups = new BackupStore({ store, clock });
+  const app = { name: pkg.name, version: opts.version || pkg.version };
+  let upgrade;
+  try {
+    // update safety (phase 10): migrate in memory, back up, then write; any doubt -> recovery mode
+    upgrade = await new DataUpgrade({ store, backups, clock, app }).run();
+  } catch (e) {
+    if (!(e instanceof StartupError)) throw e;
+    log(`SSA² cannot start on its data (${e.message}): recovery mode`);
+    return createRecoveryApp({
+      opts, store, backups, error: e, app, audit: new AuditTrail({ log: auditLog(opts.dataDir, clock), clock, onLogError: () => {} }), publicDir: opts.publicDir || PUBLIC_DIR, sharedFiles: SHARED_FILES,
+      restart: () => createApp(opts),
+    });
+  }
+  if (upgrade.backup) log(`data of ${upgrade.from || 'an older version'} saved as backups/${upgrade.backup}`);
+  return createStation({ ...opts, store, backups, appInfo: app, upgrade });
+}
+
+async function createStation({
+  dataDir, store, backups, appInfo, upgrade, clock = systemClock, timer = systemTimer, publicDir = PUBLIC_DIR,
+  log = (m) => console.error(m),
   createConnection = (device) => new Dc3Connection(device, { log }),
   createRadio = (radio) => new FlexConnection(radio, { log }),
-  releaseUrl = null, scanner = new UdpDiscovery(), createSimProcess = null,
-} = {}) {
-  if (!dataDir) throw new Error('dataDir is required');
+  releaseUrl = null, scanner = new UdpDiscovery(), createSimProcess = null, install = 'server',
+}) {
   const newSimProcess = createSimProcess || (() => new SimProcess({ dir: path.join(dataDir, 'sim') }));
-  const store = new JsonFileStore(dataDir);
   const config = new ConfigService(store);
   const users = new UserService(store, new ScryptHasher(), clock);
   await config.load();
@@ -71,7 +105,7 @@ async function createApp({
   users.onChange((event, name) => (event === 'replaced' ? sessions.destroyAll() : sessions.destroyUser(name)));
   const throttle = new LoginThrottle(clock);
   const tokenThrottle = new LoginThrottle(clock); // wrong /execute tokens per IP
-  const health = new Health(pkg.name, pkg.version, () => clock.now());
+  const health = new Health(appInfo.name, appInfo.version, () => clock.now());
 
   // execution: registries (connections) -> guard (TX rules, interlock) -> executor (steps) -> engine (runs)
   const onLogError = (e) => log(`run log: ${e.message}`);
@@ -81,7 +115,9 @@ async function createApp({
   const guard = new TxGuard({ clock, timer, devices, radios, interlocks });
   const runLog = new JsonlRunLog(path.join(dataDir, 'log'), { clock });
   const http = new FetchHttpClient(clock);
-  const appInfo = { name: pkg.name, version: pkg.version };
+  // config audit log (phase 10): audit/YYYY-MM.jsonl, 12 months, follows every config save
+  const audit = new AuditTrail({ log: auditLog(dataDir, clock), clock, onLogError: (e) => log(`audit log: ${e.message}`) });
+  audit.watch(config);
   const notifier = new WebhookNotifier({ config, http, clock, timer, app: appInfo, onError: log });
   // every writer logs through this tap: the notifier sees each entry (webhooks), the file gets it
   const eventLog = { append: (entry) => { notifier.observe(entry); return runLog.append(entry); } };
@@ -101,28 +137,32 @@ async function createApp({
     radios.configure(cfg.flexRadios);
     rules.configure(cfg.flexRadios);
   };
-  const backup = new BackupService({ store, config, users, tokens, engine, clock, app: appInfo, log: eventLog, onLogError });
+  const backup = new BackupService({ store, config, users, tokens, engine, clock, app: appInfo, backups, log: eventLog, audit, onLogError });
+  const transfer = new TransferService({ config, store, backup, engine, clock, app: appInfo, audit });
+  const reset = new ResetService({ config, users, tokens, store, backup, engine, audit });
+  const clone = new CloneService({ http, backup, audit });
   const discovery = new DiscoveryService({ scanner, http, config });
-  const updates = new UpdateChecker({ http, clock, timer, config, current: pkg.version, url: releaseUrl, onError: log });
+  const updates = new UpdateChecker({ http, clock, timer, config, current: appInfo.version, url: releaseUrl, install, onError: log });
   applyDevices(config.get());
   config.onChange((cfg) => applyDevices(cfg));
 
-  const router = buildApiRoutes({ health, users, sessions, throttle, config });
+  const router = buildApiRoutes({ health, users, sessions, throttle, config, audit });
   addExecRoutes(router, { devices, guard, engine, config, runLog });
   addStationRoutes(router, { switcher, engine, snapshots });
   addFlexRoutes(router, { radios, rules });
   // address in use (set by start/listen); the Settings "Network" card compares it with the stored settings
   const listening = { host: null, port: null, requestedPort: null, env: {} };
   const network = () => networkState(config.get().settings, listening);
-  addSystemRoutes(router, { tokens, engine, throttle: tokenThrottle, backup, discovery, updates, clock, network });
+  addSystemRoutes(router, { tokens, engine, throttle: tokenThrottle, backup, discovery, updates, clock, network, audit });
   addSimulatorRoutes(router, { simulator, config });
   addNotifyRoutes(router, { notifier, watch, devices });
+  addDataRoutes(router, { backups, backup, transfer, reset, clone, tokens, throttle: new LoginThrottle(clock), audit });
   const server = new HttpServer({ router, publicDir, sessions, users, sharedFiles: SHARED_FILES, log });
   const live = new LiveHub({ httpServer: server, devices, radios, rules, guard, engine, config, updates, simulator, watch, log });
   updates.start();
   return {
     config, users, sessions, server, devices, radios, interlocks, rules, guard, engine, runLog, switcher, snapshots,
-    tokens, backup, discovery, updates, simulator, watch, notifier,
+    tokens, backup, backups, audit, transfer, reset, clone, discovery, updates, simulator, watch, notifier, upgrade, recovery: false,
     async listen(port, host = '127.0.0.1', env = {}) {
       const actual = await server.listen(port, host);
       Object.assign(listening, { host, port: actual, requestedPort: port, env: { SSA_HOST: env.SSA_HOST, PORT: env.PORT } });

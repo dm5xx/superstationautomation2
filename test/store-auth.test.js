@@ -29,9 +29,11 @@ test('JsonFileStore: read missing, write, list, remove, no temp files left', asy
 test('JsonFileStore refuses names outside the data dir and reports broken JSON', async (t) => {
   const dir = tempDir(t);
   const s = new JsonFileStore(dir);
-  for (const bad of ['../x.json', 'a/../../x.json', '/abs.json', 'x.txt', 'a\\b.json']) {
+  for (const bad of ['../x.json', 'a/../../x.json', '/abs.json', 'x.txt', 'a\\b.json', '.hidden.json', 'a/.x.json', '../.json']) {
     await assert.rejects(s.read(bad), /invalid document name/, bad);
   }
+  await s.write('backups/pre-update-0.1.2-0.2.0.json', { a: 1 });
+  assert.deepStrictEqual(await s.read('backups/pre-update-0.1.2-0.2.0.json'), { a: 1 });
   fs.writeFileSync(path.join(dir, 'config.json'), '{broken');
   await assert.rejects(s.read('config.json'), /config.json is not valid JSON/);
 });

@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "users": [
+    {
+      "name": "admin",
+      "role": "admin",
+      "hash": "fake$geheim123",
+      "createdAt": "2026-12-01T10:00:00.000Z"
+    },
+    {
+      "name": "op",
+      "role": "operator",
+      "hash": "fake$bediener1",
+      "createdAt": "2026-12-01T10:00:00.000Z"
+    }
+  ]
+}

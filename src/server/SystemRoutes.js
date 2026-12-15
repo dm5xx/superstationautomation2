@@ -7,7 +7,7 @@ const MAX_BACKUP = 32 * 1024 * 1024;
  * Phase 5: GET /execute (API token, StreamDeck & co), token management, backup / restore, device discovery and the
  * update notice. Token texts are stored and shown in plain text (user decision 2026-12-15).
  */
-function addSystemRoutes(r, { tokens, engine, throttle, backup, discovery, updates, clock, network }) {
+function addSystemRoutes(r, { tokens, engine, throttle, backup, discovery, updates, clock, network, audit }) {
   const tokenOf = (ctx) => {
     const auth = ctx.req.headers.authorization || '';
     const m = /^Bearer\s+(\S+)$/i.exec(auth);
@@ -46,9 +46,29 @@ function addSystemRoutes(r, { tokens, engine, throttle, backup, discovery, updat
   };
 
   r.get('/api/tokens', { perm: 'tokens.manage' }, () => ({ tokens: tokens.list(), server: serverTime() }));
-  r.post('/api/tokens', { perm: 'tokens.manage' }, (ctx) => tokens.create(ctx.body || {}));
-  r.put('/api/tokens/:id', { perm: 'tokens.manage' }, (ctx) => tokens.update(ctx.params.id, ctx.body || {}));
-  r.delete('/api/tokens/:id', { perm: 'tokens.manage' }, async (ctx) => { await tokens.remove(ctx.params.id); });
+  r.post('/api/tokens', { perm: 'tokens.manage' }, async (ctx) => {
+    const t = await tokens.create(ctx.body || {});
+    audit.record({ user: ctx.user.name, action: 'tokens', text: `API token "${t.name}" added` });
+    return t;
+  });
+  r.put('/api/tokens/:id', { perm: 'tokens.manage' }, async (ctx) => {
+    const before = tokens.list().find((x) => x.id === ctx.params.id);
+    const t = await tokens.update(ctx.params.id, ctx.body || {});
+    const what = [];
+    if (before && before.name !== t.name) what.push(`renamed from "${before.name}"`);
+    if (before && before.enabled !== t.enabled) what.push(t.enabled ? 'switched on' : 'switched off');
+    if (ctx.body && ctx.body.regenerate === true) what.push('new token text');
+    if (before && (before.validFrom !== t.validFrom || before.validUntil !== t.validUntil)) what.push('validity');
+    if (before && JSON.stringify(before.windows) !== JSON.stringify(t.windows)) what.push('usage times');
+    if (before && before.clone !== t.clone) what.push(t.clone ? 'clone right on' : 'clone right off');
+    audit.record({ user: ctx.user.name, action: 'tokens', text: `API token "${t.name}" changed${what.length ? `: ${what.join(', ')}` : ''}` });
+    return t;
+  });
+  r.delete('/api/tokens/:id', { perm: 'tokens.manage' }, async (ctx) => {
+    const before = tokens.list().find((x) => x.id === ctx.params.id);
+    await tokens.remove(ctx.params.id);
+    audit.record({ user: ctx.user.name, action: 'tokens', text: `API token "${before ? before.name : ctx.params.id}" removed` });
+  });
 
   r.get('/api/backup', { perm: 'backup.manage' }, async (ctx) => {
     const doc = await backup.export({ user: ctx.user.name });

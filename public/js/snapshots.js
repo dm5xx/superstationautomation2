@@ -57,6 +57,7 @@ class SnapshotView {
     $('snapEmpty').hidden = list.length > 0;
     const mayLoad = this.shell.can('snapshot.load');
     const mayDelete = this.shell.can('snapshot.save');
+    const mayExport = this.shell.can('config.write'); // export / import are admin work (phase 10)
     $('snapRows').replaceChildren(...list.flatMap((s) => {
       const btn = (text, cls, fn, title = '') => {
         const b = el('button', { className: `x ${cls}`, textContent: text, title });
@@ -72,9 +73,10 @@ class SnapshotView {
         el('td', { className: 'l', textContent: `${new Date(s.createdAt).toLocaleString()}${s.createdBy ? ` · ${s.createdBy}` : ''}` }),
         el('td', { className: 'w1' }, mayLoad ? btn('Test', '', () => this.#load(s, true), 'Dry run: checks every device and bank, switches nothing') : null),
         el('td', { className: 'w1' }, mayLoad ? btn('Load', 'p', () => this.#load(s, false)) : null),
+        el('td', { className: 'w1' }, mayExport ? btn('Export', '', () => { location.href = `/api/export/snapshot?name=${encodeURIComponent(s.name)}`; }, 'Save as a file (import it in another SSA²)') : null),
         el('td', { className: 'w1' }, mayDelete ? btn('Delete', 'd', () => this.#remove(s)) : null));
       row.dataset.snapshot = s.name;
-      const more = el('tr', { className: 'snapvals', hidden: !this.details.has(s.name) }, el('td', { colSpan: 7 }, this.#values(s.name)));
+      const more = el('tr', { className: 'snapvals', hidden: !this.details.has(s.name) }, el('td', { colSpan: 8 }, this.#values(s.name)));
       name.addEventListener('click', () => this.#toggleDetails(s.name, more));
       return [row, more];
     }));

@@ -258,12 +258,14 @@ class ButtonsCard {
       edit.addEventListener('click', () => this.editor.open(b));
       const dup = el('button', { className: 'x', textContent: 'Copy' });
       dup.addEventListener('click', () => this.editor.open({ ...clone(b), id: '', title: `${b.title} copy` }));
+      const exp = el('button', { className: 'x', textContent: 'Export', title: 'Save this chain as a file (import it in another SSA²)' });
+      exp.addEventListener('click', () => { location.href = `/api/export/chain?id=${encodeURIComponent(b.id)}`; });
       const del = el('button', { className: 'x d', textContent: 'Delete' });
       del.addEventListener('click', () => this.remove(b));
       const row = el('tr', {}, el('td', {}, prev), el('td', { className: 'pv', textContent: b.id }),
         el('td', { textContent: `${b.steps.length}${b.errorSteps.length ? ` + ${b.errorSteps.length} error` : ''}` }),
         el('td', { className: 'l', textContent: groups || '–' }),
-        el('td', { className: 'w1' }, edit), el('td', { className: 'w1' }, dup), el('td', { className: 'w1' }, del));
+        el('td', { className: 'w1' }, edit), el('td', { className: 'w1' }, dup), el('td', { className: 'w1' }, exp), el('td', { className: 'w1' }, del));
       row.dataset.button = b.id;
       return row;
     }));

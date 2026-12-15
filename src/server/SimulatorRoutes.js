@@ -10,12 +10,13 @@ const { nextSimPort } = require('../core/sim/SimSpec');
  */
 function addSimulatorRoutes(r, { simulator, config }) {
   r.get('/api/simulator', { perm: 'config.read' }, () => ({ ...simulator.state(), nextPort: nextSimPort(config.get()) }));
-  r.post('/api/simulator/demo', { perm: 'config.write' }, async () => {
+  r.post('/api/simulator/demo', { perm: 'config.write' }, async (ctx) => {
     const cfg = config.get();
     if (!isEmptyStation(cfg)) {
       throw new HttpError(409, 'the demo setup is only offered for an empty station (no devices, radios, buttons or groups)', { code: 'not_empty' });
     }
-    const revision = await config.save({ ...cfg, ...demoConfig(cfg.settings.simulator.controlPort) }, config.revision);
+    const revision = await config.save({ ...cfg, ...demoConfig(cfg.settings.simulator.controlPort) }, config.revision,
+      { user: ctx.user.name, action: 'demo' });
     return { revision };
   });
   return r;

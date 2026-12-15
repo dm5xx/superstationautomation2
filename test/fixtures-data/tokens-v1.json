@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "tokens": [
+    {
+      "id": "t1",
+      "name": "StreamDeck",
+      "token": "tok-streamdeck-0001-abcdefghijklmnop",
+      "enabled": true,
+      "validFrom": null,
+      "validUntil": null,
+      "windows": [],
+      "createdAt": "2026-12-01T10:00:00.000Z",
+      "lastUsedAt": null,
+      "lastUsedIp": null
+    }
+  ]
+}

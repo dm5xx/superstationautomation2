@@ -49,36 +49,35 @@ class ConfigService {
     return structuredClone(this.config);
   }
 
-  /** Validates and stores `next`; `baseRevision` must be the revision the caller has read. */
-  async save(next, baseRevision) {
+  /**
+   * Validates and stores `next`; `baseRevision` must be the revision the caller has read.
+   * `meta` {user, action} goes to the listeners (audit log, phase 10).
+   */
+  async save(next, baseRevision, meta = {}) {
     if (baseRevision !== this.revision) throw new ConflictError(this.revision);
     const doc = { ...structuredClone(next), schemaVersion: this.migrations.current };
     this.validator.assertValid(doc);
+    return this.#store(doc, meta);
+  }
+
+  /** Replaces the configuration regardless of the revision (backup restore, import, reset); `doc` must be
+   * migrated already (backup/BackupFormat.prepareConfig). */
+  async replace(doc, meta = {}) {
+    this.validator.assertValid(doc);
+    return this.#store(structuredClone(doc), meta);
+  }
+
+  async #store(doc, meta) {
     await this.store.write(FILE, doc);
+    const prev = this.config;
     this.config = doc;
     this.revision += 1;
-    for (const fn of this.listeners) fn(this.get(), this.revision);
+    const info = { prev: structuredClone(prev), user: meta.user || null, action: meta.action || 'config' };
+    for (const fn of this.listeners) fn(this.get(), this.revision, info);
     return this.revision;
   }
 
-  /** Migrates and validates a configuration from elsewhere (backup); throws without changing anything. */
-  prepare(raw) {
-    const { doc } = this.migrations.run(raw);
-    const issues = this.validator.validate(doc);
-    if (issues.length) throw new ValidationError(issues.map((i) => ({ ...i, path: `config ${i.path}` })));
-    return doc;
-  }
-
-  /** Replaces the configuration regardless of the revision (backup restore); `doc` comes from prepare(). */
-  async replace(doc) {
-    this.validator.assertValid(doc);
-    await this.store.write(FILE, doc);
-    this.config = structuredClone(doc);
-    this.revision += 1;
-    for (const fn of this.listeners) fn(this.get(), this.revision);
-    return this.revision;
-  }
-
+  /** fn(config, revision, {prev, user, action}) after every save / replace. */
   onChange(fn) {
     this.listeners.add(fn);
     return () => this.listeners.delete(fn);

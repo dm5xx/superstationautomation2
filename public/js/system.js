@@ -120,7 +120,7 @@ class TokensCard {
     $('tokEmpty').hidden = this.tokens.length > 0;
     $('tokRows').replaceChildren(...this.tokens.map((t) => {
       const copy = el('button', { className: 'x mini', type: 'button', textContent: 'Copy' });
-      copy.addEventListener('click', () => this.#copy(t.token, copy));
+      copy.addEventListener('click', () => copyText(t.token, copy, copy.parentElement.querySelector('.tok')));
       const onoff = el('button', { className: `x mini ${t.enabled ? '' : 'p'}`, type: 'button', textContent: t.enabled ? 'Disable' : 'Enable' });
       onoff.addEventListener('click', () => this.#save(t.id, { enabled: !t.enabled }, `${t.name} ${t.enabled ? 'disabled' : 'enabled'}.`));
       const edit = el('button', { className: 'x', type: 'button', textContent: 'Edit' });
@@ -129,7 +129,7 @@ class TokensCard {
       del.addEventListener('click', () => this.remove(t));
       const period = [t.validFrom ? `from ${new Date(t.validFrom).toLocaleString()}` : '', t.validUntil ? `until ${new Date(t.validUntil).toLocaleString()}` : ''].filter(Boolean).join(' ');
       const times = [period, ...t.windows.map(windowText)].filter(Boolean).join('; ') || 'any time';
-      const row = el('tr', {}, el('td', { textContent: t.name }),
+      const row = el('tr', {}, el('td', {}, t.name, t.clone ? el('span', { className: 'b clone', textContent: 'clone', title: 'May read and replace the whole station' }) : null),
         el('td', {}, el('span', { className: 'pv br tok', textContent: t.token }), ' ', copy),
         el('td', {}, el('span', { className: `b ${t.enabled ? 'connected' : 'disconnected'}`, textContent: t.enabled ? 'on' : 'off' }), ' ', onoff),
         el('td', { className: 'l', textContent: times }),
@@ -138,19 +138,6 @@ class TokensCard {
       row.dataset.token = t.name;
       return row;
     }));
-  }
-
-  async #copy(text, btn) {
-    try {
-      await navigator.clipboard.writeText(text);
-      btn.textContent = 'Copied';
-    } catch {
-      // no clipboard on plain http from another host: select the text instead
-      const span = btn.parentElement.querySelector('.tok');
-      getSelection().selectAllChildren(span);
-      btn.textContent = 'Ctrl+C';
-    }
-    setTimeout(() => { btn.textContent = 'Copy'; }, 1500);
   }
 
   async #save(id, body, text) {
@@ -164,9 +151,10 @@ class TokensCard {
   }
 
   edit(token) {
-    const t = token ? clone(token) : { name: '', enabled: true, validFrom: null, validUntil: null, windows: [] };
+    const t = token ? clone(token) : { name: '', enabled: true, clone: false, validFrom: null, validUntil: null, windows: [] };
     const name = el('input', { id: 'tName', value: t.name, required: true, maxLength: 40, placeholder: 'e.g. StreamDeck' });
     const enabled = el('input', { type: 'checkbox', id: 'tEnabled', checked: t.enabled });
+    const cloneRight = el('input', { type: 'checkbox', id: 'tClone', checked: Boolean(t.clone) });
     const from = el('input', { type: 'datetime-local', id: 'tFrom', value: isoToLocal(t.validFrom) });
     const until = el('input', { type: 'datetime-local', id: 'tUntil', value: isoToLocal(t.validUntil) });
     const list = el('div', { id: 'tWindows' });
@@ -190,13 +178,15 @@ class TokensCard {
       title: token ? `Token ${token.name}` : 'New API token',
       wide: true,
       rows: [...field('Name', name), el('span'), el('label', { className: 'chk' }, enabled, 'enabled'),
+        el('span'), el('label', { className: 'chk', title: 'Only for "Clone to or from another SSA²"' }, cloneRight,
+          'Clone: may read and replace the WHOLE station (for another SSA²; keep this token secret)'),
         ...field('Valid from', from), ...field('Valid until', until),
         el('label', { textContent: `Usage times${tz}` }), el('div', {}, list, addWin,
           el('p', { className: 'l', textContent: 'No time window = any time. A window whose end is before its start runs over midnight.' })),
         ...(token ? [el('span'), el('label', { className: 'chk' }, regen, 'issue a new token (the old one stops working)')] : [])],
       onOk: async () => {
         const body = {
-          name: name.value.trim(), enabled: enabled.checked, validFrom: localToIso(from.value), validUntil: localToIso(until.value),
+          name: name.value.trim(), enabled: enabled.checked, clone: cloneRight.checked, validFrom: localToIso(from.value), validUntil: localToIso(until.value),
           windows: [...list.querySelectorAll('.twin')].map((r) => r.read()),
         };
         if (token) {
@@ -249,20 +239,9 @@ class BackupCard {
       Toast.show(`${file.name}: ${e.message}`, 'err', 10000);
       return;
     }
-    const line = (k, v) => [el('label', { textContent: k }), el('span', { textContent: v })];
-    formDialog({
-      title: 'Restore backup',
-      okText: 'Restore everything',
-      rows: [
-        ...line('File', file.name),
-        ...line('Written', `${p.createdAt ? new Date(p.createdAt).toLocaleString() : '?'}${p.createdBy ? ` by ${p.createdBy}` : ''}${p.app ? ` (SSA² ${p.app.version})` : ''}`),
-        ...line('Configuration', `${p.devices} devices, ${p.flexRadios} FlexRadios, ${p.buttons} buttons, ${p.groups} groups`),
-        ...line('Users', p.users.map((u) => `${u.name} (${u.role})`).join(', ')),
-        ...line('API tokens', String(p.tokens)),
-        ...line('Snapshots', p.snapshots.join(', ') || 'none'),
-        el('span'), el('p', { className: 'l warn', textContent: 'Replaces the configuration, all users, tokens and snapshots. Everybody is logged out; log in with a user from the backup.' }),
-      ],
-      onOk: async () => {
+    confirmRestore({
+      title: 'Restore backup', source: file.name, p,
+      apply: async () => {
         await Api.post('/api/backup/restore', { backup });
         Toast.show('Backup restored. Please log in again.', 'ok', 8000);
         setTimeout(() => this.shell.start(), 0);
@@ -281,6 +260,7 @@ class UpdateCard {
     live.on('config', () => this.render());
     $('updCheck').addEventListener('change', () => this.#toggle($('updCheck').checked));
     $('updNow').addEventListener('click', () => this.#now());
+    $('updDockerCopy').addEventListener('click', () => copyText($('updDockerCmd').textContent, $('updDockerCopy'), $('updDockerCmd')));
   }
 
   render() {
@@ -304,6 +284,8 @@ class UpdateCard {
     if (s.checkedAt) parts.push(`Checked ${new Date(s.checkedAt).toLocaleString()}.`);
     if (s.error) parts.push(s.error);
     $('updState').textContent = parts.join(' ');
+    // Docker (user decision 2026-12-15): no in-app update, the notice shows the command to run on the host
+    $('updDocker').hidden = !(s.install === 'docker' && s.newer);
     $('updState').className = `l ${s.error ? 'warn' : ''}`;
   }
 
