@@ -20,3 +20,7 @@
 - station-sim REMOTIUS: banks 0-3 have exclusive pin groups (bank 2 = pins 0-5); a bank value with two pins of a
   group is refused (status unchanged -> step fails after 3 s). Bank 4 has no group.
 - PTT in UI specs: POST <control>/api/dc3/REMOTIUS {ptt:{index:0, pressed}}.
+- station-sim v0.1.0 cannot drop only the WebSocket ({online:false} stops WS and HTTP), so a successful override
+  (TX state unknown while HTTP still works) is covered by unit tests (test/station.test.js) only.
+- Browser logs every 4xx response as a console error: specs that expect a refusal filter "status of 409".
+- test/harness.js: guardHarness/engineHarness + dev/pin/bankStep/btn helpers shared by exec and station tests.

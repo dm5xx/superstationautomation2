@@ -17,12 +17,15 @@ Plan: `plan-ssa2.md`. Phase 0 done (../station-sim, tag v0.1.0).
 - Tests: npm test 45 green; npm run test:ui 13 green (serve.js starts station-sim; device, editor with tiles/free
   text/contrast/test run, validation issues, groups + fold, fire + relays, TX queue, refused command + rollback, log).
 
-## Phase 3 - Bank view, snapshots, override dialog: IN PROGRESS (plan-ssa2.md phase 3)
-Design (decisions 2026-12-15 below): SnapshotService (core) save/list/get/delete/load; load = engine run of
-synthetic bank steps; TxGuard.switch option mayOverride(); engine.override(runId, deviceId); bank view
-POST /api/devices/:id/switch (refused at once when not idle, unknown -> override flag); UI tabs Devices + Snapshots.
-Sub-steps: [x] core snapshot+override (BankSwitcher, SnapshotService, RefusedError, engine.override/runAdHoc/runOn, TxGuard mayOverride/wake, perm tx.override)  [x] routes (StationRoutes)  [x] unit tests (test/station.test.js, harness.js, api phase-3 test; npm test 51 green)  [x] UI bank view (js/devices.js)  [x] UI snapshots (js/snapshots.js)
-[x] override dialog (OverrideDialog in core.js, run panel button)  [x] UI tests (17 green)  [ ] docs/gen_context  [ ] commit+push
+## Phase 3 - Bank view, snapshots, override dialog: DONE 2026-12-15 (committed + pushed)
+- Core: BankSwitcher, SnapshotService, RefusedError (409 + code), ExecutionEngine runAdHoc/override/runOn,
+  TxGuard mayOverride + wake, permission tx.override; StationRoutes (architecture.md "API", "Execution").
+- UI: Devices tab = bank view (js/devices.js), Snapshots tab (js/snapshots.js), OverrideDialog (core.js) used by the
+  bank view and the run panel ("Override…" while a run waits on TX state unknown). Log shows the new events.
+- Tests: npm test 51 green (test/station.test.js, test/harness.js, API test); npm run test:ui 17 green.
+- No legacy import (user decision below).
+
+## Phase 4 - FlexRadio: NEXT (plan-ssa2.md phase 4: status in header, flex step, frequency rules, interlock)
 
 ## Decisions since the plan
 - 2026-12-15 (phase 3): NO legacy import of old SSA files (user: not backwards compatible) - drops plan item
@@ -52,3 +55,8 @@ Sub-steps: [x] core snapshot+override (BankSwitcher, SnapshotService, RefusedErr
 
 ## Notes for the next session
 - Data model reference: architecture.md "Data model"; example with every type: test/fixtures.js validConfig().
+- Own choices in phase 3 (tell the user, revert on request): bank view refuses a click on a device that a running
+  live chain switches ("busy"); after "Load" of a snapshot the UI jumps to the dashboard run panel; snapshot load
+  sends every stored bank (also unchanged ones); the Test button of a snapshot is a dry run.
+- Phase 4 hooks: StepExecutor 'flex' step/check throw "not available yet (phase 4)"; TxGuard comment "Flex as TX
+  source follows in phase 4"; Flex tab placeholder in index.html.

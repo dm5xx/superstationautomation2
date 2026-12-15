@@ -107,7 +107,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
 ### web-tests/
 
 - **serve.js (30)**
-- **ui.spec.js (243)**
+- **ui.spec.js (341)**
 
 ### tools/
 

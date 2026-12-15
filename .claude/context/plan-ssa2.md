@@ -213,7 +213,7 @@ electron/ (main: startet src/app im Prozess, Fenster, Updater)   docker/ (Docker
    - Dc3Device, TxGuard, ExecutionEngine, ChainPlanner, CommandBuilder.
    - Dashboard mit Gruppen und Buttons (Farben), Button- und Schritt-Editor (geführt, ShiftHelper, Freitext).
    - Live-Fortschritt, Queue/Warnungen, Log.
-3. **Bank-Ansicht, Snapshots, Legacy-Import** (alte Beispieldateien als Testdaten), Override-Dialog.
+3. **Bank-Ansicht, Snapshots, Override-Dialog.** (Legacy-Import entfällt: User-Entscheidung 2026-12-15, progress.md.)
 4. **FlexRadio:** Status im Header, Flex-Schritt, Frequenzregeln, Interlock.
 5. **Discovery, Backup/Restore, /execute + Token-Verwaltung, Update-Hinweis.**
 6. **Auslieferung:**
