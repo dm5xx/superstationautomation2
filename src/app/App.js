@@ -9,6 +9,8 @@ const { DeviceRegistry } = require('../core/exec/DeviceRegistry');
 const { TxGuard } = require('../core/exec/TxGuard');
 const { StepExecutor } = require('../core/exec/StepExecutor');
 const { ExecutionEngine } = require('../core/exec/ExecutionEngine');
+const { BankSwitcher } = require('../core/exec/BankSwitcher');
+const { SnapshotService } = require('../core/SnapshotService');
 const { JsonFileStore } = require('../adapters/JsonFileStore');
 const { ScryptHasher, cryptoRandom } = require('../adapters/ScryptHasher');
 const { Dc3Connection } = require('../adapters/Dc3Connection');
@@ -17,6 +19,7 @@ const { JsonlRunLog } = require('../adapters/JsonlRunLog');
 const { HttpServer } = require('../server/HttpServer');
 const { buildApiRoutes } = require('../server/ApiRoutes');
 const { addExecRoutes } = require('../server/ExecRoutes');
+const { addStationRoutes } = require('../server/StationRoutes');
 const { LiveHub } = require('../server/LiveHub');
 const pkg = require('../../package.json');
 
@@ -51,6 +54,9 @@ async function createApp({
   const engine = new ExecutionEngine({
     config, executor, timer, clock, guard, log: runLog, onLogError: (e) => log(`run log: ${e.message}`),
   });
+  const onLogError = (e) => log(`run log: ${e.message}`);
+  const switcher = new BankSwitcher({ config, devices, guard, engine, log: runLog, clock, onLogError });
+  const snapshots = new SnapshotService({ store, config, devices, engine, clock, log: runLog, onLogError });
   const applyDevices = (cfg) => {
     guard.configure(cfg.devices); // first: the guard must know a device before its link events arrive
     devices.configure(cfg.devices);
@@ -60,10 +66,11 @@ async function createApp({
 
   const router = buildApiRoutes({ health, users, sessions, throttle, config });
   addExecRoutes(router, { devices, guard, engine, config, runLog });
+  addStationRoutes(router, { switcher, engine, snapshots });
   const server = new HttpServer({ router, publicDir, sessions, users, sharedFiles: SHARED_FILES, log });
   const live = new LiveHub({ httpServer: server, devices, guard, engine, config, log });
   return {
-    config, users, sessions, server, devices, guard, engine, runLog,
+    config, users, sessions, server, devices, guard, engine, runLog, switcher, snapshots,
     listen: (port, host) => server.listen(port, host),
     async close() {
       live.close();

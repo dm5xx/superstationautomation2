@@ -3,6 +3,7 @@ const { EventEmitter } = require('node:events');
 const { ChainRunner, ChainAbort } = require('./ChainRunner');
 const { ChainPlanner } = require('./ChainPlanner');
 const { bankCommand } = require('./CommandBuilder');
+const { RefusedError } = require('./RefusedError');
 
 const KEEP_FINISHED = 30;
 const FINAL = new Set(['done', 'failed', 'cancelled', 'replaced', 'shutdown']);
@@ -24,6 +25,9 @@ class NotFoundError extends Error {
  *   before the chain first switched it (reverse order, through TxGuard). After a failure the button's error
  *   chain runs (no rollback of it, no error chain of the error chain).
  * - TX queue: a step waiting for an idle device marks the run as queued (orange) with a warning.
+ * - Override (TX rule 3): while a run waits for a device in the TX state "unknown", a user may confirm an
+ *   override; it holds for that device for the rest of the run (decision 2026-12-15) and is logged.
+ * Snapshots and other generated step lists run through runAdHoc() with the same rules.
  * Test runs (dry) switch nothing, never conflict and never roll back.
  *
  * Events: 'run' (public run object after each change), 'warning' (text).
@@ -57,6 +61,31 @@ class ExecutionEngine extends EventEmitter {
     return this.#start(button, cfg, { user, dryRun, source });
   }
 
+  /**
+   * Runs a generated chain ({id, title, steps, errorSteps}), e.g. loading a snapshot. Same rules as a button.
+   * @param {{user?:string, dryRun?:boolean, source:string}} opts
+   */
+  runAdHoc(button, { user, dryRun = false, source }) {
+    return this.#start(button, this.config.get(), { user, dryRun, source });
+  }
+
+  /**
+   * Confirmed override dialog: the run may switch `deviceId` although its TX state is "unknown", for the rest of
+   * the run. Only allowed while the run waits for exactly that device in that state.
+   */
+  override(runId, deviceId, { user } = {}) {
+    const run = this.active.get(runId);
+    if (!run) throw new NotFoundError(`run "${runId}" is not active`);
+    if (!run.waiting || run.waiting.deviceId !== deviceId || run.waiting.txState !== 'unknown') {
+      throw new RefusedError(`"${run.button.title}" is not waiting for ${this.#deviceName(deviceId)} in the unknown TX state`, { code: 'not-waiting' });
+    }
+    run.overrides.add(deviceId);
+    this.#log(run, 'override', { device: deviceId, by: user || null });
+    this.#warn(run, `${user || 'a user'} overrode the unknown TX state of ${this.#deviceName(deviceId)} for "${run.button.title}"`);
+    this.guard.wake(deviceId);
+    return this.#public(run);
+  }
+
   /** Test run of an unsaved (already validated) button from the editor. */
   testDraft(button, { user } = {}) {
     return this.#start(button, this.config.get(), { user, dryRun: true, source: 'editor' });
@@ -72,6 +101,12 @@ class ExecutionEngine extends EventEmitter {
   /** Active runs first, then the recently finished ones (newest first). */
   runs() {
     return [...[...this.active.values()].reverse(), ...this.finished].map((r) => this.#public(r));
+  }
+
+  /** Title of the active live run that switches `deviceId` (main or error chain), else null. */
+  runOn(deviceId) {
+    const r = [...this.active.values()].find((x) => !x.dryRun && x.plan.devices.includes(deviceId));
+    return r ? r.button.title : null;
   }
 
   get queued() {
@@ -92,7 +127,7 @@ class ExecutionEngine extends EventEmitter {
       button, plan, dryRun, user: user || null, source,
       state: 'running', phase: 'main', reason: '', failedPath: null,
       steps: {}, waiting: null, warnings: [], startedAt: this.clock.now(), endedAt: null,
-      ctrl: new AbortController(), noRollback: false, done: null,
+      ctrl: new AbortController(), noRollback: false, done: null, overrides: new Set(),
     };
     this.active.set(run.id, run);
     const victims = dryRun ? [] : [...this.active.values()].filter((r) => r !== run && !r.dryRun
@@ -138,6 +173,7 @@ class ExecutionEngine extends EventEmitter {
       signal,
       prefix,
       touched: run.dryRun ? null : new Map(),
+      mayOverride: (deviceId) => run.overrides.has(deviceId),
       onStep: (e) => {
         run.steps[e.path] = { state: e.state, reason: e.reason || '', ms: e.ms, detail: e.detail || '' };
         if (e.state !== 'active' && run.waiting) run.waiting = null;
@@ -175,6 +211,7 @@ class ExecutionEngine extends EventEmitter {
         await this.guard.switch(t.deviceId, bankCommand(t.bank, t.value), {
           signal,
           onQueued: (tx) => { run.waiting = { deviceId: t.deviceId, txState: tx }; this.#changed(run); },
+          mayOverride: () => run.overrides.has(t.deviceId),
         });
         run.waiting = null;
         this.#log(run, 'rollback', { device: t.deviceId, bank: t.bank, value: t.value });
@@ -246,7 +283,7 @@ class ExecutionEngine extends EventEmitter {
       id: r.id, buttonId: r.button.id, title: r.button.title, dryRun: r.dryRun, user: r.user, source: r.source,
       state: r.state, phase: r.phase, final: FINAL.has(r.state) && r.phase === 'end', reason: r.reason,
       failedPath: r.failedPath, waiting: r.waiting, warnings: [...r.warnings], startedAt: r.startedAt,
-      endedAt: r.endedAt, plan: { steps: r.plan.steps, errorSteps: r.plan.errorSteps, devices: r.plan.devices },
+      endedAt: r.endedAt, overrides: [...r.overrides], plan: { steps: r.plan.steps, errorSteps: r.plan.errorSteps, devices: r.plan.devices },
       steps: { ...r.steps },
     };
   }

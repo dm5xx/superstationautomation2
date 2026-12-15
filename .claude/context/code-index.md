@@ -22,7 +22,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
 
 ### src/app/
 
-- **App.js (77)**
+- **App.js (84)**
 
 ### src/core/
 
@@ -30,11 +30,13 @@ Types and public methods per header, line counts, constants and UI functions. Op
   classes: `ConflictError, ConfigService`
 - **Health.js (17)**
   classes: `Health`
+- **SnapshotService.js (148)**
+  classes: `SnapshotService`
 - **ports.js (76)**
 
 ### src/core/auth/
 
-- **Roles.js (20)**
+- **Roles.js (21)**
 - **SessionManager.js (96)**
   classes: `SessionManager, LoginThrottle`
 - **UserService.js (156)**
@@ -42,6 +44,8 @@ Types and public methods per header, line counts, constants and UI functions. Op
 
 ### src/core/exec/
 
+- **BankSwitcher.js (80)**
+  classes: `BankSwitcher`
 - **ChainPlanner.js (48)**
   classes: `ChainPlanner`
 - **ChainRunner.js (144)**
@@ -51,11 +55,13 @@ Types and public methods per header, line counts, constants and UI functions. Op
   classes: `ConditionEvaluator`
 - **DeviceRegistry.js (103)**
   classes: `DeviceRegistry`
-- **ExecutionEngine.js (255)**
+- **ExecutionEngine.js (292)**
   classes: `NotFoundError, ExecutionEngine`
-- **StepExecutor.js (92)**
+- **RefusedError.js (17)**
+  classes: `RefusedError`
+- **StepExecutor.js (93)**
   classes: `StepExecutor`
-- **TxGuard.js (152)**
+- **TxGuard.js (160)**
   classes: `TxGuard`
 
 ### src/core/model/
@@ -67,7 +73,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
 - **Limits.js (17)**
 - **Migrations.js (47)**
   classes: `Migrations`
-- **SnapshotValidator.js (37)**
+- **SnapshotValidator.js (39)**
   classes: `SnapshotValidator`
 
 ### src/core/shared/
@@ -78,12 +84,13 @@ Types and public methods per header, line counts, constants and UI functions. Op
 
 - **ApiRoutes.js (88)**
 - **ExecRoutes.js (52)**
-- **HttpServer.js (180)**
+- **HttpServer.js (181)**
   classes: `HttpServer`
 - **LiveHub.js (100)**
   classes: `LiveHub`
 - **Router.js (56)**
   classes: `HttpError, Router`
+- **StationRoutes.js (45)**
 
 ### test/
 

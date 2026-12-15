@@ -17,8 +17,20 @@ Plan: `plan-ssa2.md`. Phase 0 done (../station-sim, tag v0.1.0).
 - Tests: npm test 45 green; npm run test:ui 13 green (serve.js starts station-sim; device, editor with tiles/free
   text/contrast/test run, validation issues, groups + fold, fire + relays, TX queue, refused command + rollback, log).
 
-## Phase 3 - Bank view, snapshots, legacy import, override dialog: NEXT (plan-ssa2.md phase 3)
+## Phase 3 - Bank view, snapshots, override dialog: IN PROGRESS (plan-ssa2.md phase 3)
+Design (decisions 2026-12-15 below): SnapshotService (core) save/list/get/delete/load; load = engine run of
+synthetic bank steps; TxGuard.switch option mayOverride(); engine.override(runId, deviceId); bank view
+POST /api/devices/:id/switch (refused at once when not idle, unknown -> override flag); UI tabs Devices + Snapshots.
+Sub-steps: [x] core snapshot+override (BankSwitcher, SnapshotService, RefusedError, engine.override/runAdHoc/runOn, TxGuard mayOverride/wake, perm tx.override)  [x] routes (StationRoutes)  [ ] unit tests  [ ] UI bank view  [ ] UI snapshots
+[ ] override dialog  [ ] UI tests  [ ] docs/gen_context  [ ] commit+push
+
 ## Decisions since the plan
+- 2026-12-15 (phase 3): NO legacy import of old SSA files (user: not backwards compatible) - drops plan item
+  "Import der alten JSON-Dateien" / LegacyImporter.
+- 2026-12-15 (phase 3): snapshot load runs like a chain (S/<bank>/<value> per bank through the engine, 100 ms
+  after each bank, progress, TX queue, conflict, rollback). Saving is REFUSED when a selected device is offline
+  or its status is unknown. Override of TX state "unknown" lasts for the rest of that run and device (bank view:
+  one click = one confirmation); every override is logged.
 - 2026-12-15: all texts in English (UI, server messages, docs); the UI was translated in phase 1.
 - 2026-12-15: commit and push all touched repos at the end of a phase (user request).
 - 2026-12-15 (phase 2, deviates from plan rule 6 / "relays stay"):

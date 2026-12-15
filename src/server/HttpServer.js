@@ -63,6 +63,7 @@ class HttpServer {
       const ctx = {
         req, res, params, query: url.searchParams, user, sid: user ? sid : null,
         ip: req.socket.remoteAddress || '',
+        can: (perm) => Boolean(user) && can(user.role, perm),
         body: await this.#body(req),
         setSession: (id, maxAgeMs) => this.#setCookie(res, id, maxAgeMs),
       };
@@ -90,7 +91,7 @@ class HttpServer {
   #statusOf(e) {
     if (e.name === 'ValidationError') return 400;
     if (e.name === 'NotFoundError') return 404;
-    if (e.name === 'ConflictError') return 409;
+    if (e.name === 'ConflictError' || e.name === 'RefusedError') return 409;
     return 500;
   }
 

@@ -14,11 +14,13 @@ class SnapshotValidator {
     if (is.string(s.createdAt, 'createdAt', { max: 40 }) && Number.isNaN(Date.parse(s.createdAt))) {
       is.add('createdAt', 'must be an ISO date');
     }
+    if (s.createdBy !== undefined && s.createdBy !== null) is.string(s.createdBy, 'createdBy', { max: 40 });
     if (is.array(s.devices, 'devices')) {
       s.devices.forEach((d, i) => {
         const p = `devices[${i}]`;
         if (!is.object(d, p)) return;
         is.string(d.deviceId, `${p}.deviceId`, { max: 40 });
+        if (d.name !== undefined) is.string(d.name, `${p}.name`, { max: 60 });
         if (is.array(d.banks, `${p}.banks`)) {
           if (d.banks.length < 1 || d.banks.length > L.MAX_BANKS) is.add(`${p}.banks`, `needs 1-${L.MAX_BANKS} values`);
           d.banks.forEach((v, j) => is.int(v, `${p}.banks[${j}]`, 0, L.MAX_BANK_VALUE));

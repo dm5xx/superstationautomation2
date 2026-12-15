@@ -44,6 +44,7 @@ class StepExecutor {
     await this.guard.switch(step.deviceId, stepCommand(step), {
       signal: ctx.signal,
       onQueued: (txState) => ctx.onQueued && ctx.onQueued(step.deviceId, txState),
+      mayOverride: () => Boolean(ctx.mayOverride && ctx.mayOverride(step.deviceId)),
     });
     return undefined;
   }

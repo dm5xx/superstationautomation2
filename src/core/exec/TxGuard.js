@@ -94,16 +94,24 @@ class TxGuard extends EventEmitter {
   /**
    * Sends `command` to device `id` as soon as it is idle. onQueued(state) is called whenever the command has to
    * wait (state tx, hold or unknown). The state is checked again right before sending.
+   * mayOverride() is asked only in state "unknown": true = the user confirmed the override dialog (TX rule 3),
+   * the command goes out without a known TX state. tx and hold can never be overridden.
    */
-  async switch(id, command, { signal, onQueued } = {}) {
+  async switch(id, command, { signal, onQueued, mayOverride } = {}) {
     for (;;) {
       if (signal && signal.aborted) throw signal.reason;
       const s = this.state(id);
-      if (s === 'idle') break;
+      if (s === 'idle' || (s === 'unknown' && mayOverride && mayOverride())) break;
       if (onQueued) onQueued(s);
       await this.#waitChange(id, signal);
     }
     return this.devices.send(id, command);
+  }
+
+  /** Lets waiting switches of a device check their conditions again (after an override was confirmed). */
+  wake(id) {
+    const set = this.waiters.get(id);
+    if (set) for (const fn of [...set]) fn();
   }
 
   #waitChange(id, signal) {
