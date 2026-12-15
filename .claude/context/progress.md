@@ -25,7 +25,26 @@ Plan: `plan-ssa2.md`. Phase 0 done (../station-sim, tag v0.1.0).
 - Tests: npm test 51 green (test/station.test.js, test/harness.js, API test); npm run test:ui 17 green.
 - No legacy import (user decision below).
 
-## Phase 4 - FlexRadio: NEXT (plan-ssa2.md phase 4: status in header, flex step, frequency rules, interlock)
+## Phase 4 - FlexRadio: DONE 2026-12-15 (committed + pushed)
+- User decisions 2026-12-15 (phase 4):
+  - Rules fire also on connect/reconnect when the TX frequency is already inside a rule (after quietMs).
+  - Interlock: not_ready before the first switch on a device of that Flex, held for the whole run (incl. rollback
+    and error chain), ready at run end + settleMs. Bank-view click / single command: per command + settleMs.
+  - Flex not connected -> its rule-chain devices are TX state unknown (blocked, override possible) = plan.
+  - Rules on/off per radio: `rulesEnabled` in config, toggled in the Flex tab by admin + operator, logged.
+- Backend: config schema v2 (migration adds rulesEnabled:false), perm flex.rules, adapters/FlexConnection,
+  core/flex/{FlexRegistry, InterlockCoordinator, FrequencyRuleEngine+flexMembership}, TxGuard Flex sources +
+  sessions + hold for any source, StepExecutor flex step/check, engine run session, server/FlexRoutes, LiveHub
+  (architecture.md "FlexRadio").
+- UI: header Flex badges (TX freq/mode, TX dot), Flex tab (js/flex.js), TX dots for Flex-sourced devices, editor
+  step "FlexRadio command", log texts.
+- Tests: npm test 66 green (flex.test.js, flex-sim.test.js, api phase 4, migration); npm run test:ui 21 green.
+- Own choices (tell the user, revert on request): migrated radios start with rules OFF, new radios with rules ON;
+  Flex steps do not go through TxGuard (no relays) and are not blocked by TX; overlapping rule ranges: first rule
+  in list order wins; maxHz inclusive; TX_FAULT/TIMEOUT/STUCK_INPUT count as TX; PTT_REQUESTED counts as TX unless
+  our interlock is confirmed not_ready; enabling the rules while inside a range fires (like connect).
+
+## Phase 5 - Discovery, Backup/Restore, /execute + token, update notice: NEXT (plan-ssa2.md phase 5)
 
 ## Decisions since the plan
 - 2026-12-15 (phase 3): NO legacy import of old SSA files (user: not backwards compatible) - drops plan item
@@ -58,5 +77,3 @@ Plan: `plan-ssa2.md`. Phase 0 done (../station-sim, tag v0.1.0).
 - Own choices in phase 3 (tell the user, revert on request): bank view refuses a click on a device that a running
   live chain switches ("busy"); after "Load" of a snapshot the UI jumps to the dashboard run panel; snapshot load
   sends every stored bank (also unchanged ones); the Test button of a snapshot is a dry run.
-- Phase 4 hooks: StepExecutor 'flex' step/check throw "not available yet (phase 4)"; TxGuard comment "Flex as TX
-  source follows in phase 4"; Flex tab placeholder in index.html.

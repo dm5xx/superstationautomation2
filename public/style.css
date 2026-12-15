@@ -257,3 +257,9 @@ dialog.ovr{max-width:520px;border-color:var(--orange)}
 dialog.ovr h2{color:var(--orange)}
 .run summary .ovr{margin-left:auto;padding:3px 12px}
 .run summary .ovr + .stop{margin-left:0}
+/* phase 4: Flex tab and header badge */
+#flexList .devblock h3{display:flex;gap:12px;align-items:center}
+#flexList .facts{margin-bottom:6px}
+#flexList .fq{font-family:monospace;font-size:14px}
+.b.pend{color:var(--orange);border-color:var(--orange)}
+.b.dev.flex{font-family:monospace}

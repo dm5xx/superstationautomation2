@@ -1,15 +1,21 @@
 'use strict';
-// Client state of the station: config (REST), devices, TX states and runs (WebSocket /live, see LiveHub).
+// Client state of the station: config (REST), devices, Flex radios, TX states and runs (WebSocket /live, see LiveHub).
+
+/** "14.074" / "14.0745" MHz: at least three decimals, trailing zeros beyond them dropped. */
+const fmtMHz = (hz) => (Number.isInteger(hz) ? (hz / 1e6).toFixed(6).replace(/(\.\d{3}\d*?)0+$/, '$1') : '?');
 
 /**
  * Store + /live client. Events (CustomEvent, detail): 'link' (state 'online'|'connecting'|'offline'),
- * 'devices', 'runs', 'run' (run), 'warning' (text), 'config' (config), 'loggedout'.
+ * 'devices' (devices or TX states changed), 'radios', 'runs', 'run' (run), 'warning' (text), 'config' (config),
+ * 'loggedout'.
  */
 class Live extends EventTarget {
   constructor() {
     super();
     this.devices = new Map(); // id -> {id, name, online, linked, status, ...}
     this.tx = {}; // id -> idle|tx|hold|unknown
+    this.txSources = {}; // device id -> {ptt:boolean, flex:radioIds[]}
+    this.radios = new Map(); // id -> {id, name, online, usable, interlock, ssaReady, tx, transmitting, rule}
     this.runs = new Map(); // id -> public run object
     this.queued = 0;
     this.config = null;
@@ -42,6 +48,7 @@ class Live extends EventTarget {
     if (this.ws) this.ws.close();
     this.ws = null;
     this.devices.clear();
+    this.radios.clear();
     this.runs.clear();
     this.config = null;
     this.revision = null;
@@ -67,6 +74,26 @@ class Live extends EventTarget {
   deviceName(id) {
     const d = this.config && this.config.devices.find((x) => x.id === id);
     return d ? d.name : id;
+  }
+
+  radioName(id) {
+    const r = this.config && this.config.flexRadios.find((x) => x.id === id);
+    return r ? r.name : id;
+  }
+
+  /** True when the device has a TX source (own PTT or a Flex of a rule chain): it can be blocked. */
+  hasTx(id) {
+    const s = this.txSources[id];
+    return Boolean(s && (s.ptt || s.flex.length));
+  }
+
+  /** "PTT, hold 1000 ms · Flex: FLEX-6600" for a device. */
+  txSourceText(d) {
+    const s = this.txSources[d.id] || { ptt: d.txSource === 'ptt', flex: [] };
+    const parts = [];
+    if (s.ptt) parts.push(`PTT`);
+    if (s.flex.length) parts.push(`Flex: ${s.flex.map((r) => this.radioName(r)).join(', ')}`);
+    return parts.length ? `${parts.join(' · ')}, hold ${d.holdMs} ms` : 'none';
   }
 
   activeRunOf(buttonId) {
@@ -110,9 +137,12 @@ class Live extends EventTarget {
       case 'hello':
         this.devices = new Map(m.devices.map((d) => [d.id, d]));
         this.tx = m.tx || {};
+        this.txSources = m.txSources || {};
+        this.radios = new Map((m.radios || []).map((r) => [r.id, r]));
         this.runs = new Map(m.runs.map((r) => [r.id, r]));
         this.queued = m.queued;
         this.emit('devices');
+        this.emit('radios');
         this.emit('runs');
         if (m.revision !== this.revision) this.loadConfig().catch(() => {});
         break;
@@ -123,6 +153,14 @@ class Live extends EventTarget {
       case 'tx':
         this.tx[m.id] = m.state;
         this.emit('devices');
+        break;
+      case 'txSources':
+        this.txSources = m.sources;
+        this.emit('devices');
+        break;
+      case 'flex':
+        this.radios.set(m.radio.id, m.radio);
+        this.emit('radios');
         break;
       case 'run':
         this.runs.set(m.run.id, m.run);

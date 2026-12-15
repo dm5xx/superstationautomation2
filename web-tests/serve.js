@@ -21,6 +21,7 @@ fs.mkdirSync(results, { recursive: true });
   fs.writeFileSync(path.join(results, 'ui-sim.json'), JSON.stringify({
     control: station.control.url,
     dc3: Object.fromEntries(station.devices.map((d) => [d.name, d.port])),
+    flex: Object.fromEntries(station.radios.map((r) => [r.id, r.port])),
   }, null, 2));
   process.env.SSA_DATA_DIR = dir;
   require('../src/index.js');

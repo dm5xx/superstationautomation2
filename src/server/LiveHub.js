@@ -8,17 +8,20 @@ const RECHECK_MS = 30000;
  * WebSocket /live: pushes device state, TX state, runs, warnings and config revisions to logged-in browsers.
  * Login: the session cookie of the upgrade request (same as the REST API); the Origin must match the Host
  * (no cross-site WebSocket). Sessions are re-checked every 30 s; a logged-out session is disconnected.
- * Messages (JSON): hello {devices, tx, runs, queued, revision}, device {device}, tx {id, state},
- * run {run, queued}, warning {text}, config {revision}.
+ * Messages (JSON): hello {devices, tx, txSources, radios, runs, queued, revision}, device {device}, tx {id, state},
+ * txSources {sources}, flex {radio}, run {run, queued}, warning {text}, config {revision}.
+ * A radio carries `rule` {fired, pending} (rule ids of the FrequencyRuleEngine).
  */
 class LiveHub {
   /**
-   * @param {{httpServer:import('./HttpServer').HttpServer, devices:object, guard:object, engine:object,
-   *          config:object, log?:(m:string)=>void}} deps
+   * @param {{httpServer:import('./HttpServer').HttpServer, devices:object, radios:object, rules:object,
+   *          guard:object, engine:object, config:object, log?:(m:string)=>void}} deps
    */
-  constructor({ httpServer, devices, guard, engine, config, log = () => {} }) {
+  constructor({ httpServer, devices, radios, rules, guard, engine, config, log = () => {} }) {
     this.http = httpServer;
     this.devices = devices;
+    this.radios = radios;
+    this.rules = rules;
     this.guard = guard;
     this.engine = engine;
     this.config = config;
@@ -28,6 +31,8 @@ class LiveHub {
     httpServer.server.on('upgrade', (req, socket, head) => this.#upgrade(req, socket, head));
     devices.on('device', (device) => this.broadcast({ type: 'device', device }));
     guard.on('change', (id, state) => this.broadcast({ type: 'tx', id, state }));
+    guard.on('sources', (sources) => this.broadcast({ type: 'txSources', sources }));
+    radios.on('radio', (info) => this.broadcast({ type: 'flex', radio: this.#radio(info) }));
     engine.on('run', (run) => this.broadcast({ type: 'run', run, queued: engine.queued }));
     engine.on('warning', (text) => this.broadcast({ type: 'warning', text }));
     this.unsubscribeConfig = config.onChange((_cfg, revision) => this.broadcast({ type: 'config', revision }));
@@ -68,9 +73,14 @@ class LiveHub {
     ws.on('error', () => {});
     ws.on('message', () => {}); // the browser sends nothing but keepalive pings
     this.#send(ws, {
-      type: 'hello', devices: this.devices.list(), tx: this.guard.states(), runs: this.engine.runs(),
+      type: 'hello', devices: this.devices.list(), tx: this.guard.states(), txSources: this.guard.sources(),
+      radios: this.radios.list().map((r) => this.#radio(r)), runs: this.engine.runs(),
       queued: this.engine.queued, revision: this.config.revision,
     });
+  }
+
+  #radio(info) {
+    return { ...info, rule: this.rules.current(info.id) };
   }
 
   #recheck() {

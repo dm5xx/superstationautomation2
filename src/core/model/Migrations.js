@@ -29,11 +29,14 @@ class Migrations {
   }
 }
 
-const CONFIG_VERSION = 1;
+const CONFIG_VERSION = 2;
 const USERS_VERSION = 1;
 const SNAPSHOT_VERSION = 1;
 
-const configMigrations = new Migrations('config', CONFIG_VERSION);
+const configMigrations = new Migrations('config', CONFIG_VERSION, {
+  // v2 (phase 4): automatic frequency rules can be switched off per radio; existing radios start with them off
+  1: (doc) => ({ ...doc, flexRadios: (doc.flexRadios || []).map((r) => ({ rulesEnabled: false, ...r })) }),
+});
 const usersMigrations = new Migrations('users', USERS_VERSION);
 const snapshotMigrations = new Migrations('snapshot', SNAPSHOT_VERSION);
 

@@ -2,21 +2,25 @@
 const { stepCommand } = require('./CommandBuilder');
 
 const HTTP_STEP_TIMEOUT_MS = 10000; // HTTP GET step and test reachability (the step type has no own timeout)
+const FLEX_COMMAND_TIMEOUT_MS = 5000; // a Flex step fails when the radio does not answer R<seq>|... in time
 
 /**
  * Does the work of single steps for ChainRunner. Every DC3 switch goes through TxGuard (TX rule 1: the guard is
  * asked before each single command). Before a bank is switched the first time in a run, its current value is
- * remembered in ctx.touched for the rollback.
+ * remembered in ctx.touched for the rollback. Flex steps send one API command and fail unless the answer code is 0;
+ * they switch no relays, so they do not go through TxGuard.
  */
 class StepExecutor {
   /**
    * @param {{guard:import('./TxGuard').TxGuard, devices:import('./DeviceRegistry').DeviceRegistry,
-   *          http:import('../ports').IHttpClient, log?:(m:string)=>void}} deps
+   *          http:import('../ports').IHttpClient, radios?:import('../flex/FlexRegistry').FlexRegistry,
+   *          log?:(m:string)=>void}} deps
    */
-  constructor({ guard, devices, http, log = () => {} }) {
+  constructor({ guard, devices, http, radios = null, log = () => {} }) {
     this.guard = guard;
     this.devices = devices;
     this.http = http;
+    this.radios = radios;
     this.log = log;
   }
 
@@ -30,7 +34,7 @@ class StepExecutor {
         return { text: `HTTP ${r.status}${ctx.dryRun ? ' (HEAD, reachable)' : ''}` };
       }
       case 'flex':
-        throw new Error('FlexRadio steps are not available yet (phase 4)');
+        return ctx.dryRun ? { text: `${this.#radio(step.radioId).name} connected, command not sent` } : this.#flexCommand(step);
       default:
         throw new Error(`unknown step type "${step.type}"`);
     }
@@ -43,10 +47,26 @@ class StepExecutor {
     }
     await this.guard.switch(step.deviceId, stepCommand(step), {
       signal: ctx.signal,
+      session: ctx.session || undefined,
       onQueued: (txState) => ctx.onQueued && ctx.onQueued(step.deviceId, txState),
       mayOverride: () => Boolean(ctx.mayOverride && ctx.mayOverride(step.deviceId)),
     });
     return undefined;
+  }
+
+  /** Connected radio info, else a readable error. */
+  #radio(id) {
+    const info = this.radios && this.radios.info(id);
+    if (!info) throw new Error(`Flex radio "${id}" is not configured`);
+    if (!info.online) throw new Error(`${info.name} is not connected`);
+    return info;
+  }
+
+  async #flexCommand(step) {
+    const info = this.#radio(step.radioId);
+    const r = await this.radios.command(step.radioId, step.command, { timeoutMs: FLEX_COMMAND_TIMEOUT_MS });
+    if (r.code !== 0) throw new Error(`${info.name} refused "${step.command}": ${r.hex}${r.message ? ` ${r.message}` : ''}`);
+    return { text: `${info.name}: OK${r.message ? ` ${r.message}` : ''}` };
   }
 
   /** Test: device connected with a status, bank exists on the device. Switches nothing. */
@@ -73,8 +93,11 @@ class StepExecutor {
         if (!d || !d.online) throw new Error(`${d ? d.name : source.deviceId} is not connected`);
         return { value: this.devices.bankValue(source.deviceId, source.bank) };
       }
-      case 'flex':
-        throw new Error('FlexRadio checks are not available yet (phase 4)');
+      case 'flex': {
+        const info = this.#radio(source.radioId);
+        if (!info.usable) throw new Error(`${info.name}: TX state not known yet`);
+        return { txHz: info.tx ? info.tx.hz : null, mode: info.tx ? info.tx.mode : null, tx: info.transmitting };
+      }
       default:
         throw new Error(`unknown source "${source.kind}"`);
     }

@@ -40,7 +40,7 @@ class BankView {
     const head = el('h2', {},
       el('span', { textContent: d.name }),
       el('span', { className: `b ${online ? 'connected' : 'disconnected'}`, textContent: online ? 'online' : 'offline' }),
-      d.txSource === 'ptt' ? el('span', { className: `b txs ${tx}` }, el('span', { className: `ptt ${tx}` }), TX_LABEL[tx]) : null,
+      this.live.hasTx(d.id) ? el('span', { className: `b txs ${tx}`, title: `TX source: ${this.live.txSourceText(d)}` }, el('span', { className: `ptt ${tx}` }), TX_LABEL[tx]) : null,
       info && info.status && info.status.locked ? el('span', { className: 'b tx', textContent: 'locked' }) : null,
       busy ? el('span', { className: 'b busy', textContent: `chain "${busy}" running` }) : null,
       el('span', { className: 'l addr', textContent: `${d.host}:${d.port} · ${d.transport.toUpperCase()}` }));

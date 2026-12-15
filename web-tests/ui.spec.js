@@ -339,3 +339,100 @@ test('override: a run waiting for an unknown TX state offers the dialog; the dec
   await page.click('#tabs button[data-tab="log"]');
   await expect(page.locator('#logRows')).toContainText('TX override');
 });
+
+// ---- phase 4: FlexRadio (station-sim Flex 1: slice A 14.200 USB = TX, slice B 7.050 CW) ----
+const simFlex = (request, body) => request.post(`${sim().control}/api/flex/1`, { data: body });
+const flexBox = (page) => page.locator('#flexList .devblock[data-radio="flex-sim"]');
+
+test('flex: admin adds the radio; header badge with TX frequency, tab shows slice and interlock', async ({ page }) => {
+  const errors = [];
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  await login(page, 'admin', 'geheim123');
+  await page.click('#tabs button[data-tab="flex"]');
+  await expect(page.locator('#flexEmpty')).toBeVisible();
+  await page.click('#flexAdd');
+  await page.fill('#fName', 'FLEX-SIM');
+  await expect(page.locator('#fId')).toHaveValue('flex-sim');
+  await page.fill('#fHost', '127.0.0.1');
+  await page.fill('#fPort', String(sim().flex[1]));
+  await page.fill('#fQuiet', '300');
+  await page.click('dialog[open] button.p');
+  const badge = page.locator('#flexBadges .dev[data-radio="flex-sim"]');
+  await expect(badge).toHaveClass(/connected/);
+  await expect(badge).toHaveText('FLEX-SIM 14.200 USB');
+  await expect(badge).toHaveAttribute('data-tx', 'idle');
+  await expect(flexBox(page)).toContainText('A · 14.200 MHz · USB');
+  await expect(flexBox(page)).toContainText('SSA² interlock');
+  await expect(flexBox(page)).toContainText('ready');
+  await expect(flexBox(page)).toContainText('No rules');
+  expect(errors).toEqual([]);
+});
+
+test('flex: a rule makes the Flex a TX source of the chain devices; tuning into it fires the button', async ({ page, request }) => {
+  await login(page, 'admin', 'geheim123');
+  await page.click('#tabs button[data-tab="flex"]');
+  await flexBox(page).locator('button', { hasText: 'New rule' }).click();
+  await page.fill('#rName', '40 m');
+  await page.fill('#rMin', '7.0');
+  await page.fill('#rMax', '7.2');
+  await page.selectOption('#rButton', '20-m');
+  await page.click('dialog[open] button.p');
+  await expect(flexBox(page).locator('tr[data-rule="40-m"]')).toContainText('7.000 – 7.200 MHz');
+  await page.click('#tabs button[data-tab="settings"]');
+  await expect(page.locator('#devRows tr[data-device="remotius"]')).toContainText('PTT · Flex: FLEX-SIM, hold 200 ms');
+  await page.click('#tabs button[data-tab="dashboard"]');
+  await page.click('#runsClear');
+  expect((await simFlex(request, { slice: { index: 0, hz: 7050000 } })).ok()).toBe(true);
+  const run = liveRun(page);
+  await expect(run).toContainText('20 m');
+  await expect(run.locator('.rs')).toHaveText('done');
+  await page.click('#tabs button[data-tab="flex"]');
+  await expect(flexBox(page).locator('tr[data-rule="40-m"] .b')).toHaveText('active');
+  await page.click('#tabs button[data-tab="log"]');
+  await expect(page.locator('#logRows')).toContainText('Flex rule fired');
+});
+
+test('flex: operator switches the rules off (nothing fires) and on; Flex TX blocks the chain devices', async ({ page, request }) => {
+  await login(page, 'op', 'bediener2');
+  await page.click('#tabs button[data-tab="flex"]');
+  await expect(flexBox(page).locator('button', { hasText: 'New rule' })).toHaveCount(0);
+  const toggle = flexBox(page).locator('input.rulesOn');
+  await expect(toggle).toBeChecked();
+  await toggle.uncheck();
+  await expect(page.locator('.toast')).toContainText('Automatic rules of FLEX-SIM off');
+  const runsBefore = (await (await page.request.get('/api/runs')).json()).runs.length;
+  await simFlex(request, { slice: { index: 0, hz: 14200000 } });
+  await simFlex(request, { slice: { index: 0, hz: 7100000 } });
+  await expect(page.locator('#flexBadges .dev[data-radio="flex-sim"]')).toHaveText('FLEX-SIM 7.100 USB');
+  await page.waitForTimeout(800);
+  expect((await (await page.request.get('/api/runs')).json()).runs.length).toBe(runsBefore);
+  await toggle.check();
+  await expect(page.locator('.toast').last()).toContainText('Automatic rules of FLEX-SIM on');
+  // switching on inside a range counts as entering (user decision): the 40 m rule fires again
+  await expect.poll(async () => (await (await page.request.get('/api/runs')).json()).runs.length).toBe(runsBefore + 1);
+
+  await simFlex(request, { ptt: true });
+  await expect(page.locator('#flexBadges .dev[data-radio="flex-sim"]')).toHaveAttribute('data-tx', 'tx');
+  await expect(page.locator('#devBadges .dev[data-device="remotius"]')).toHaveAttribute('data-tx', 'tx');
+  await simFlex(request, { ptt: false });
+  await expect(page.locator('#devBadges .dev[data-device="remotius"]')).toHaveAttribute('data-tx', 'idle');
+});
+
+test('flex: editor step "FlexRadio command" tunes the radio', async ({ page }) => {
+  await login(page, 'admin', 'geheim123');
+  await page.goto('/#settings');
+  await page.click('#btnAdd');
+  const ed = page.locator('#btnEditor');
+  await page.fill('#eTitle', 'Tune 20');
+  await ed.locator('select.eType[data-list="steps"]').selectOption('flex');
+  await ed.locator('button[data-list="steps"]').click();
+  const card = ed.locator('#eSteps > li').nth(0);
+  await card.locator('input[placeholder="slice tune 0 14.200"]').fill('slice tune 0 14.100');
+  await card.locator('input[placeholder="slice tune 0 14.200"]').press('Tab');
+  await expect(card.locator('.ehead .sum')).toContainText('FLEX-SIM');
+  await page.click('#eSave');
+  await expect(page.locator('#btnRows tr[data-button="tune-20"]')).toHaveCount(1);
+  const r = await page.request.post('/api/buttons/tune-20/fire', { data: {} });
+  expect(r.ok()).toBe(true);
+  await expect(page.locator('#flexBadges .dev[data-radio="flex-sim"]')).toHaveText('FLEX-SIM 14.100 USB');
+});

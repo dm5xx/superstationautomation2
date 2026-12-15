@@ -134,7 +134,7 @@ class UsersCard {
   }
 }
 
-/** Header (live link, device badges with TX dot, queue count), tabs (remembered in the URL hash), roles. */
+/** Header (live link, Flex and device badges with TX dot, queue count), tabs (remembered in the URL hash), roles. */
 class Shell {
   constructor() {
     this.user = null;
@@ -149,12 +149,14 @@ class Shell {
     this.logView = new LogView();
     this.bankView = new BankView(this, this.live);
     this.snapshotView = new SnapshotView(this, this.live);
+    this.flexView = new FlexView(this, this.live);
     this.login = new LoginView((user) => this.enter(user));
     Api.onUnauthorized = () => this.start();
     Api.onReachable = (ok) => { if (!ok) this.#link('offline'); };
     this.live.on('link', (state) => this.#link(state));
     this.live.on('devices', () => this.#badges());
     this.live.on('config', () => this.#badges());
+    this.live.on('radios', () => this.#badges());
     this.live.on('runs', () => this.#queue());
     this.live.on('run', () => this.#queue());
     this.live.on('warning', (text) => Toast.show(text, 'warn', 8000));
@@ -218,12 +220,26 @@ class Shell {
   #badges() {
     const cfg = this.live.config;
     const devs = cfg ? cfg.devices : [];
+    const radios = cfg ? cfg.flexRadios : [];
+    $('flexBadges').replaceChildren(...radios.map((r) => {
+      const info = this.live.radios.get(r.id);
+      const state = !info || !info.usable ? 'unknown' : info.transmitting ? 'tx' : 'idle';
+      const tx = info && info.tx;
+      const text = tx ? `${r.name} ${fmtMHz(tx.hz)} ${tx.mode || ''}`.trim() : r.name;
+      const b = el('span', {
+        className: `b dev flex ${info && info.online ? 'connected' : 'disconnected'}`,
+        title: `${r.name}: ${info && info.online ? `online, interlock ${info.interlock || '?'}` : 'offline'}${tx ? `, TX slice ${tx.letter || tx.index}` : ''}`,
+      }, el('span', { className: `ptt ${state}` }), text);
+      b.dataset.radio = r.id;
+      b.dataset.tx = state;
+      return b;
+    }));
     $('devBadges').replaceChildren(...devs.map((d) => {
       const info = this.live.devices.get(d.id);
       const online = Boolean(info && info.online);
       const tx = this.live.tx[d.id] || 'idle';
       const b = el('span', { className: `b dev ${online ? 'connected' : 'disconnected'}`, title: `${d.name}: ${online ? 'online' : 'offline'}, TX ${tx}` },
-        d.txSource === 'ptt' ? el('span', { className: `ptt ${tx}` }) : null, d.name);
+        this.live.hasTx(d.id) ? el('span', { className: `ptt ${tx}` }) : null, d.name);
       b.dataset.device = d.id;
       b.dataset.tx = tx;
       return b;
@@ -256,6 +272,7 @@ class Shell {
     if (tab === 'log') this.logView.show();
     if (tab === 'devices') this.bankView.show(); else this.bankView.hide();
     if (tab === 'snapshots') this.snapshotView.show(); else this.snapshotView.hide();
+    if (tab === 'flex') this.flexView.show(); else this.flexView.hide();
   }
 }
 

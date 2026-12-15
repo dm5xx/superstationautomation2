@@ -80,6 +80,7 @@ class ConfigValidator {
     is.int(r.port, `${p}.port`, 1, 65535);
     is.int(r.settleMs, `${p}.settleMs`, 0, L.MAX_SETTLE_MS);
     is.int(r.quietMs, `${p}.quietMs`, 0, L.MAX_QUIET_MS);
+    is.bool(r.rulesEnabled, `${p}.rulesEnabled`);
     if (!is.array(r.rules, `${p}.rules`)) return;
     r.rules.forEach((rule, i) => {
       const rp = `${p}.rules[${i}]`;

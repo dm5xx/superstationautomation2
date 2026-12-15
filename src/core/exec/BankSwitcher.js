@@ -4,7 +4,7 @@ const { RefusedError } = require('./RefusedError');
 const { ValidationError } = require('../model/Issues');
 const L = require('../model/Limits');
 
-const TX_TEXT = { tx: 'is transmitting', hold: 'is in TX hold', unknown: 'is in an unknown TX state (PTT not connected)' };
+const TX_TEXT = { tx: 'is transmitting', hold: 'is in TX hold', unknown: 'is in an unknown TX state (PTT or Flex not connected)' };
 
 /**
  * Bank view: one click = one switching command, through TxGuard like every other path (TX rule 1).

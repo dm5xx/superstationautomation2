@@ -5,6 +5,7 @@ const LOG_EVENT = {
   start: 'started', step: 'step', queued: 'waits (TX)', warning: 'warning', abort: 'aborted', rollback: 'rolled back',
   'error-chain': 'error chain', 'error-chain-done': 'error chain done', end: 'end', 'internal-error': 'internal error',
   bank: 'bank switched', override: 'TX override', 'snapshot-save': 'snapshot saved', 'snapshot-delete': 'snapshot deleted',
+  'flex-rule': 'Flex rule fired', 'flex-rules': 'Flex rules switched',
 };
 
 class LogView {
@@ -33,7 +34,8 @@ class LogView {
       const result = e.result || e.kind || '';
       const text = [e.step ? `step ${e.step}` : '', result, e.ms !== undefined && e.event !== 'start' ? `${e.ms} ms` : '',
         e.device ? `device ${e.device}${e.command ? ` ${e.command}` : e.bank !== undefined ? ` bank ${e.bank} = ${e.value}` : ''}` : '',
-        e.override ? 'TX state overridden' : '', e.by ? `by ${e.by}` : '', e.tx ? `TX ${e.tx}` : '',
+        e.override ? 'TX state overridden' : '', e.radio ? `radio ${e.radio}` : '', e.rule ? `rule ${e.rule}` : '',
+        e.enabled !== undefined ? (e.enabled ? 'rules on' : 'rules off') : '', e.by ? `by ${e.by}` : '', e.tx ? `TX ${e.tx}` : '',
         e.reason || '', e.detail || ''].filter(Boolean).join(' · ');
       const cls = e.event === 'abort' || result === 'failed' || e.event === 'internal-error' ? 'err'
         : e.event === 'warning' || e.event === 'queued' || e.event === 'rollback' || e.event === 'override' ? 'warn' : '';

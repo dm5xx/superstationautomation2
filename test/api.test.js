@@ -158,3 +158,31 @@ test('phase 3 API: bank switch with 409 codes, snapshots save/list/load/delete, 
   assert.strictEqual(r.status, 404);
   assert.strictEqual((await o.call('DELETE', '/api/snapshots/cq')).status, 204);
 });
+
+test('phase 4 API: Flex state, rules on/off by the operator (saved, logged), bad input', async (t) => {
+  const { app, base } = await startApp(t);
+  const admin = client(base);
+  await admin.call('POST', '/api/auth/setup', { name: 'admin', password: 'geheim123' });
+  const cfg = validConfig();
+  cfg.flexRadios[0].host = '127.0.0.1';
+  cfg.flexRadios[0].port = 9; // nothing listens: the radio stays offline
+  assert.strictEqual((await admin.call('PUT', '/api/config', { revision: 1, config: cfg })).status, 200);
+  await admin.call('POST', '/api/users', { name: 'op', password: 'bediener1', role: 'operator' });
+  const op = client(base);
+  await op.call('POST', '/api/auth/login', { name: 'op', password: 'bediener1' });
+
+  const list = await op.call('GET', '/api/flex');
+  assert.strictEqual(list.status, 200);
+  assert.deepStrictEqual(list.data.radios.map((r) => [r.id, r.online, r.usable, r.rulesEnabled]), [['flex', false, false, true]]);
+  assert.deepStrictEqual(list.data.radios[0].rule, { fired: null, pending: null });
+  assert.strictEqual(app.guard.state('remotius'), 'unknown', 'device of the 20 m rule chain: Flex not connected');
+
+  const off = await op.call('PUT', '/api/flex/flex/rules', { enabled: false });
+  assert.strictEqual(off.status, 200);
+  assert.strictEqual(app.config.get().flexRadios[0].rulesEnabled, false);
+  assert.strictEqual((await op.call('PUT', '/api/flex/flex/rules', { enabled: 'no' })).status, 400);
+  assert.strictEqual((await op.call('PUT', '/api/flex/nope/rules', { enabled: true })).status, 404);
+  await app.runLog.queue;
+  const day = (await app.runLog.days())[0];
+  assert.ok((await app.runLog.read(day)).some((e) => e.event === 'flex-rules' && e.user === 'op' && e.enabled === false));
+});

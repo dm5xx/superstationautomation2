@@ -15,6 +15,7 @@
 <script src="js/log.js" defer></script>
 <script src="js/devices.js" defer></script>
 <script src="js/snapshots.js" defer></script>
+<script src="js/flex.js" defer></script>
 <script src="js/app.js" defer></script>
 </head>
 <body>
@@ -45,6 +46,7 @@
     <button data-tab="log">Log</button>
   </nav>
   <div class="badges">
+    <span id="flexBadges" class="devs"></span>
     <span id="devBadges" class="devs"></span>
     <span id="queue" class="b tx" hidden></span>
     <span id="live" class="b disconnected">offline</span>
@@ -90,7 +92,11 @@
     </div>
   </section>
   <section id="tab-flex">
-    <div class="card"><h2>FlexRadio</h2><p class="todo">Status, frequency rules and interlock follow in phase 4.</p></div>
+    <div class="card">
+      <h2>FlexRadio <button class="x mini" id="flexAdd" data-perm="config.write">New radio</button></h2>
+      <p class="l" id="flexEmpty" hidden>No FlexRadio configured. The admin adds one here (SmartSDR API, TCP 4992).</p>
+    </div>
+    <div id="flexList"></div>
   </section>
   <section id="tab-settings">
     <div class="card">
@@ -117,7 +123,7 @@
     </div>
     <div class="card" data-perm="users.manage">
       <h2>Users</h2>
-      <p class="l">Admin: everything. Operator: fire buttons, switch banks, load and save snapshots.</p>
+      <p class="l">Admin: everything. Operator: fire buttons, switch banks, load and save snapshots, switch the Flex rules on/off.</p>
       <table>
         <thead><tr><th>Name</th><th>Role</th><th>Created</th><th class="w1"></th><th class="w1"></th></tr></thead>
         <tbody id="users"></tbody>

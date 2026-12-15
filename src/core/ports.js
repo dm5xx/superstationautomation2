@@ -42,6 +42,23 @@
  * @property {() => Promise<{titles:string[], labels:string[][][]}|null>} labels  caesar /api/settings, else null
  * events: 'status' (DeviceStatus), 'online' (bool), 'link' (bool), 'ptt' ({bank, on})
  *
+ * @typedef {object} RadioTx  TX slice of a FlexRadio
+ * @property {number} index      slice number
+ * @property {string|null} letter  A..H (index_letter)
+ * @property {number|null} hz    RF_frequency in Hz
+ * @property {string|null} mode  e.g. USB, CW, DIGU
+ *
+ * @typedef {object} IRadioConnection  one FlexRadio, SmartSDR TCP API (EventEmitter)
+ * @property {() => void} start
+ * @property {() => Promise<void>} close   removes the own interlock, then disconnects
+ * @property {boolean} online     TCP connected and greeted (V/H)
+ * @property {string|null} interlock  last interlock state of the radio (READY, PTT_REQUESTED, TRANSMITTING ...)
+ * @property {RadioTx|null} tx    the slice with tx=1
+ * @property {(text:string, opts?:{timeoutMs?:number}) => Promise<{code:number, hex:string, message:string}>} command
+ *   rejects when offline or without answer; code 0 = success
+ * @property {(ready:boolean) => Promise<void>} setInterlockReady  own ANT interlock; rejects on refusal
+ * events: 'online' (bool), 'state' (slice or interlock status changed), 'interlock' (id: own interlock created, ready)
+ *
  * @typedef {object} IHttpClient
  * @property {(req:{method:string, url:string, body?:string, headers?:object, timeoutMs:number,
  *   signal?:AbortSignal}) => Promise<{status:number, text:string, ms:number}>} request

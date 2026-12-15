@@ -1,23 +1,25 @@
 # Architecture (hand-written, updated per phase)
 
-Target design and rules: `plan-ssa2.md` (binding). This file describes what exists. State: phases 1-3 done (phase 3: bank view, snapshots, TX override; no legacy import).
+Target design and rules: `plan-ssa2.md` (binding). This file describes what exists. State: phases 1-4 done (phase 3: bank view, snapshots, TX override; no legacy import; phase 4: FlexRadio).
 
 ## Layers (dependency inversion)
 ```
 public/ (UI) <-REST /api-> src/server (HttpServer, Router, ApiRoutes)
 src/app/App.js createApp({dataDir, clock, publicDir, log})  = composition root, the only place with `new Adapter`
 src/core   pure logic, no fs/net: model/ (validators, Limits, Migrations), ConfigService, auth/ (Roles,
-           UserService, SessionManager, LoginThrottle), Health, SnapshotService, exec/ (execution, below), shared/StepText.js
+           UserService, SessionManager, LoginThrottle), Health, SnapshotService, exec/ (execution, below),
+           flex/ (FlexRegistry, InterlockCoordinator, FrequencyRuleEngine + flexMembership), shared/StepText.js
            (UMD, also served to the browser as /shared/StepText.js), ports.js (IStore, IClock, ITimer,
-           IPasswordHasher, IRandom, IDeviceConnection, IHttpClient, IRunLog)
-src/adapters JsonFileStore, ScryptHasher + cryptoRandom, Dc3Connection, FetchHttpClient, JsonlRunLog
-src/server HttpServer (+userOf, sharedFiles, ctx.can), Router, ApiRoutes, ExecRoutes, StationRoutes, LiveHub (WS /live)
+           IPasswordHasher, IRandom, IDeviceConnection, IRadioConnection, IHttpClient, IRunLog)
+src/adapters JsonFileStore, ScryptHasher + cryptoRandom, Dc3Connection, FlexConnection, FetchHttpClient, JsonlRunLog
+src/server HttpServer (+userOf, sharedFiles, ctx.can), Router, ApiRoutes, ExecRoutes, StationRoutes, FlexRoutes,
+           LiveHub (WS /live)
 src/index.js CLI/Docker entry (env SSA_DATA_DIR, PORT, SSA_HOST)
 ```
 Core never requires adapters or server. node:crypto is only used in adapters.
 
 ## Persistence (data dir: SSA_DATA_DIR, default ./data, gitignored)
-- `config.json` {schemaVersion:1, devices, flexRadios, buttons, groups}. Owned by ConfigService: load migrates +
+- `config.json` {schemaVersion:2, devices, flexRadios, buttons, groups}. v1 -> v2 adds flexRadios[].rulesEnabled:false. Owned by ConfigService: load migrates +
   validates (invalid file = start fails with path list), save validates, revision counter; PUT /api/config needs
   the read revision, else 409.
 - `users.json` {schemaVersion:1, users:[{name, role, hash, createdAt}]}; hash = `scrypt$N$r$p$salt$key`.
@@ -29,8 +31,8 @@ Core never requires adapters or server. node:crypto is only used in adapters.
 
 ## Data model (config.json), validated by ConfigValidator, no silent defaults
 - device {id, name, kind:'dc3', host, port, transport:'ws'|'http', banks 1-64, txSource:'none'|'ptt', holdMs}
-- flexRadio {id, name, host, port, settleMs, quietMs, rules:[{id, name, minHz, maxHz, buttonId}]}
-  (Flex as TX source of a device is derived later from the rule chains, not stored on the device)
+- flexRadio {id, name, host, port, settleMs, quietMs, rulesEnabled, rules:[{id, name, minHz, maxHz (inclusive), buttonId}]}
+  (Flex as TX source of a device is derived from the rule chains by flexMembership, not stored on the device)
 - button {id, title, alt, style:{accent,bg,fg #rrggbb}, steps[1..200], errorSteps[]}
 - step: every step has delayMs (wait AFTER the step).
   dc3 {deviceId, action:'pin', bank, pin 0-15, on} | {deviceId, action:'bank', bank, value 0-65535};
@@ -75,12 +77,36 @@ ExecutionEngine (runs, conflict, rollback, error chain, queue, run log) <- ExecR
   steps: S/<bank>/<value> per bank, 100 ms after each}) with source 'snapshot': same queue/conflict/rollback rules.
   Devices no longer configured and banks above the device's bank count are skipped (returned as `skipped`).
 
+## FlexRadio (phase 4, src/core/flex, decisions 2026-12-15 in progress.md)
+```
+FlexConnection (TCP 4992) -> FlexRegistry (info: online, usable, interlock, ssaReady, tx slice, transmitting)
+  -> TxGuard (Flex = TX source of rule-chain devices) -> InterlockCoordinator (sessions) ; FrequencyRuleEngine -> engine.fire
+```
+- FlexConnection: V/H, `sub slice all`, `sub radio all`, `keepalive enable` + `ping` 1 s, own interlock
+  `interlock create type=ANT name=SSA2 serial=<radio id>` (removes the interlock of a lost connection first; close()
+  removes it). Commands `C<seq>|..`, answer code 0 = ok. Reconnect 1-30 s. Slice status partial; TX slice = tx=1.
+- FlexRegistry.transmitting: TRANSMITTING, UNKEY_REQUESTED, TX_FAULT, TIMEOUT, STUCK_INPUT; PTT_REQUESTED only while
+  our interlock is not confirmed not_ready. usable = online + interlock status known + own interlock created.
+- TxGuard: a device's sources = own PTT + every radio of flexMembership (devices of rule buttons, main + error chain).
+  Worst wins: tx > hold > unknown (source not connected / radio not usable) > idle. Hold starts when the last TX of
+  any source ends (not on link loss). switch(): when allowed, acquire the interlock (not_ready, awaited), re-check,
+  then send. Caller session or one per command.
+- InterlockCoordinator: counted per radio, commands per radio serialized; last release + settleMs -> ready; re-sends
+  not_ready after a reconnect while held. Engine: one session per live run (incl. rollback, error chain), released
+  in #finish. BankSwitcher: per command.
+- FrequencyRuleEngine: first rule containing the TX hz; fires after quietMs in that rule; no refire while the same
+  rule stays; leaving all ranges resets; offline/disabled resets (connect and switching on count as entering);
+  a moment without TX slice does not reset. engine.fire(buttonId, {source:'flex-rule', user:'<radio> rule "<name>"'}).
+  setEnabled() saves config + logs 'flex-rules'; firing logs 'flex-rule'.
+- Flex step: one command, fails unless code 0 (5 s timeout), not through TxGuard; dry run only checks online.
+  Flex check sample {txHz, mode, tx}; needs a usable radio.
+
 ## Auth
 - First run: no user -> UI shows setup form, POST /api/auth/setup creates the first admin (once, race-safe).
 - Session: random id in memory (restart = logout), cookie `ssa_sid` HttpOnly SameSite=Strict, sliding 14 days.
   Role looked up per request (role change applies at once); password change/removal ends the user's sessions.
 - Roles (core/auth/Roles.js): admin = all; operator = config.read, chain.fire, bank.switch, snapshot.load/save,
-  log.read. Routes declare `{public}` or `{perm}`.
+  tx.override, flex.rules, log.read. Routes declare `{public}` or `{perm}`.
 - Login throttle: 5 failures per IP in 15 min -> 60 s lock (429 + Retry-After).
 - CSRF: SameSite=Strict + bodies must be application/json (415 otherwise). Body limit 1 MiB.
 - Static: only public/, CSP `default-src 'self'` (no inline script/style in the UI).
@@ -94,7 +120,8 @@ GET /api/log (days), GET /api/log/:day.
 Phase 3: POST /api/devices/:id/switch {bank, pin, on | value, override?} (bank.switch), POST /api/runs/:id/override
 {deviceId} (tx.override), GET /api/snapshots, GET /api/snapshots/:name, POST /api/snapshots {name, devices, overwrite?}
 (snapshot.save), DELETE /api/snapshots/:name (snapshot.save), POST /api/snapshots/:name/load|test (snapshot.load).
-WS /live (session cookie, same Origin): hello, device, tx, run, warning,
+Phase 4: GET /api/flex (radios + rule {fired, pending}), PUT /api/flex/:id/rules {enabled} (flex.rules).
+WS /live (session cookie, same Origin): hello (+radios, txSources), device, tx, txSources, flex, run, warning,
 config messages.
 
 ## UI (public/)
@@ -107,8 +134,10 @@ Dashboard: groups fold state in localStorage `ssa.fold.<id>`, fire/test, run pan
 DevicesCard, GroupsCard, ButtonsCard), js/editor.js (ButtonEditor: colors, step cards, dc3 tiles = ShiftHelper,
 free text via StepText.parseCommand, sub-chain checks/conditions, Save, Test via POST /api/chains/test and live run
 updates), js/log.js (LogView), js/devices.js (BankView: device blocks, bank cards with fold state `ssa.bfold.<id>.<bank>`,
-relay keys, 409 override -> dialog), js/snapshots.js (SnapshotView: save form with device picks, list with values,
+relay keys, 409 override -> dialog), js/flex.js (FlexView: radio state, rules toggle (flex.rules), radio + rule
+forms for admin), js/snapshots.js (SnapshotView: save form with device picks, list with values,
 test/load -> run in the dashboard panel, delete), js/app.js (LoginView, PasswordDialog, UsersCard, Shell: header badges per device with
-TX dot, queue badge, tabs). Every settings change is saved at once (no global draft); issues come from the server
+TX dot (live.hasTx = PTT or Flex source), Flex badges (#flexBadges, TX frequency), queue badge, tabs). live.js: fmtMHz,
+radios, txSources, txSourceText. Every settings change is saved at once (no global draft); issues come from the server
 validator and are mapped to step cards (humanPath). Tabs via URL hash; `data-perm` hides elements; all texts English.
 style.css = caesar CSS + SSA² additions; logo.svg.

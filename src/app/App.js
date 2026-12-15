@@ -11,15 +11,20 @@ const { StepExecutor } = require('../core/exec/StepExecutor');
 const { ExecutionEngine } = require('../core/exec/ExecutionEngine');
 const { BankSwitcher } = require('../core/exec/BankSwitcher');
 const { SnapshotService } = require('../core/SnapshotService');
+const { FlexRegistry } = require('../core/flex/FlexRegistry');
+const { InterlockCoordinator } = require('../core/flex/InterlockCoordinator');
+const { FrequencyRuleEngine, flexMembership } = require('../core/flex/FrequencyRuleEngine');
 const { JsonFileStore } = require('../adapters/JsonFileStore');
 const { ScryptHasher, cryptoRandom } = require('../adapters/ScryptHasher');
 const { Dc3Connection } = require('../adapters/Dc3Connection');
+const { FlexConnection } = require('../adapters/FlexConnection');
 const { FetchHttpClient } = require('../adapters/FetchHttpClient');
 const { JsonlRunLog } = require('../adapters/JsonlRunLog');
 const { HttpServer } = require('../server/HttpServer');
 const { buildApiRoutes } = require('../server/ApiRoutes');
 const { addExecRoutes } = require('../server/ExecRoutes');
 const { addStationRoutes } = require('../server/StationRoutes');
+const { addFlexRoutes } = require('../server/FlexRoutes');
 const { LiveHub } = require('../server/LiveHub');
 const pkg = require('../../package.json');
 
@@ -29,11 +34,12 @@ const SHARED_FILES = { '/shared/StepText.js': path.join(__dirname, '..', 'core',
 /**
  * Composition root: the only place that creates concrete classes and wires them. Used by src/index.js (CLI,
  * Docker) and later by electron/main.js; tests call it with a temp data dir and a fake clock.
- * `createConnection` can replace the DC3 network adapter (tests).
+ * `createConnection` / `createRadio` can replace the DC3 / Flex network adapters (tests).
  */
 async function createApp({
   dataDir, clock = systemClock, timer = systemTimer, publicDir = PUBLIC_DIR, log = (m) => console.error(m),
   createConnection = (device) => new Dc3Connection(device, { log }),
+  createRadio = (radio) => new FlexConnection(radio, { log }),
 } = {}) {
   if (!dataDir) throw new Error('dataDir is required');
   const store = new JsonFileStore(dataDir);
@@ -46,20 +52,24 @@ async function createApp({
   const throttle = new LoginThrottle(clock);
   const health = new Health(pkg.name, pkg.version, () => clock.now());
 
-  // execution: registry (connections) -> guard (TX rules) -> executor (steps) -> engine (runs)
-  const devices = new DeviceRegistry({ createConnection });
-  const guard = new TxGuard({ clock, timer, devices });
-  const runLog = new JsonlRunLog(path.join(dataDir, 'log'), { clock });
-  const executor = new StepExecutor({ guard, devices, http: new FetchHttpClient(clock), log });
-  const engine = new ExecutionEngine({
-    config, executor, timer, clock, guard, log: runLog, onLogError: (e) => log(`run log: ${e.message}`),
-  });
+  // execution: registries (connections) -> guard (TX rules, interlock) -> executor (steps) -> engine (runs)
   const onLogError = (e) => log(`run log: ${e.message}`);
+  const devices = new DeviceRegistry({ createConnection });
+  const radios = new FlexRegistry({ createConnection: createRadio });
+  const interlocks = new InterlockCoordinator({ radios, timer, log });
+  const guard = new TxGuard({ clock, timer, devices, radios, interlocks });
+  const runLog = new JsonlRunLog(path.join(dataDir, 'log'), { clock });
+  const executor = new StepExecutor({ guard, devices, radios, http: new FetchHttpClient(clock), log });
+  const engine = new ExecutionEngine({ config, executor, timer, clock, guard, log: runLog, onLogError });
   const switcher = new BankSwitcher({ config, devices, guard, engine, log: runLog, clock, onLogError });
   const snapshots = new SnapshotService({ store, config, devices, engine, clock, log: runLog, onLogError });
+  const rules = new FrequencyRuleEngine({ radios, engine, timer, clock, config, log: runLog, onLogError, onError: log });
   const applyDevices = (cfg) => {
-    guard.configure(cfg.devices); // first: the guard must know a device before its link events arrive
+    interlocks.configure(cfg.flexRadios);
+    guard.configure(cfg.devices, flexMembership(cfg)); // first: the guard must know a device before its link events arrive
     devices.configure(cfg.devices);
+    radios.configure(cfg.flexRadios);
+    rules.configure(cfg.flexRadios);
   };
   applyDevices(config.get());
   config.onChange((cfg) => applyDevices(cfg));
@@ -67,15 +77,17 @@ async function createApp({
   const router = buildApiRoutes({ health, users, sessions, throttle, config });
   addExecRoutes(router, { devices, guard, engine, config, runLog });
   addStationRoutes(router, { switcher, engine, snapshots });
+  addFlexRoutes(router, { radios, rules });
   const server = new HttpServer({ router, publicDir, sessions, users, sharedFiles: SHARED_FILES, log });
-  const live = new LiveHub({ httpServer: server, devices, guard, engine, config, log });
+  const live = new LiveHub({ httpServer: server, devices, radios, rules, guard, engine, config, log });
   return {
-    config, users, sessions, server, devices, guard, engine, runLog, switcher, snapshots,
+    config, users, sessions, server, devices, radios, interlocks, rules, guard, engine, runLog, switcher, snapshots,
     listen: (port, host) => server.listen(port, host),
     async close() {
       live.close();
       await engine.close();
       await devices.close();
+      await radios.close(); // removes the SSA² interlocks (plan: "interlock remove" when SSA² ends)
       await server.close();
     },
   };

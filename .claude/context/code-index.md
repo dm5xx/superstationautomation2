@@ -13,6 +13,8 @@ Types and public methods per header, line counts, constants and UI functions. Op
   classes: `Dc3Connection`
 - **FetchHttpClient.js (30)**
   classes: `FetchHttpClient`
+- **FlexConnection.js (209)**
+  classes: `FlexConnection`
 - **JsonFileStore.js (91)**
   classes: `JsonFileStore`
 - **JsonlRunLog.js (79)**
@@ -22,7 +24,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
 
 ### src/app/
 
-- **App.js (84)**
+- **App.js (96)**
 
 ### src/core/
 
@@ -32,11 +34,11 @@ Types and public methods per header, line counts, constants and UI functions. Op
   classes: `Health`
 - **SnapshotService.js (148)**
   classes: `SnapshotService`
-- **ports.js (76)**
+- **ports.js (93)**
 
 ### src/core/auth/
 
-- **Roles.js (21)**
+- **Roles.js (22)**
 - **SessionManager.js (96)**
   classes: `SessionManager, LoginThrottle`
 - **UserService.js (156)**
@@ -55,23 +57,32 @@ Types and public methods per header, line counts, constants and UI functions. Op
   classes: `ConditionEvaluator`
 - **DeviceRegistry.js (103)**
   classes: `DeviceRegistry`
-- **ExecutionEngine.js (292)**
+- **ExecutionEngine.js (302)**
   classes: `NotFoundError, ExecutionEngine`
 - **RefusedError.js (17)**
   classes: `RefusedError`
-- **StepExecutor.js (93)**
+- **StepExecutor.js (116)**
   classes: `StepExecutor`
-- **TxGuard.js (160)**
+- **TxGuard.js (241)**
   classes: `TxGuard`
+
+### src/core/flex/
+
+- **FlexRegistry.js (134)**
+  classes: `FlexRegistry`
+- **FrequencyRuleEngine.js (157)**
+  classes: `FrequencyRuleEngine`
+- **InterlockCoordinator.js (115)**
+  classes: `InterlockCoordinator`
 
 ### src/core/model/
 
-- **ConfigValidator.js (265)**
+- **ConfigValidator.js (266)**
   classes: `ConfigValidator`
 - **Issues.js (98)**
   classes: `ValidationError, Issues`
 - **Limits.js (17)**
-- **Migrations.js (47)**
+- **Migrations.js (50)**
   classes: `Migrations`
 - **SnapshotValidator.js (39)**
   classes: `SnapshotValidator`
@@ -84,9 +95,10 @@ Types and public methods per header, line counts, constants and UI functions. Op
 
 - **ApiRoutes.js (88)**
 - **ExecRoutes.js (52)**
+- **FlexRoutes.js (22)**
 - **HttpServer.js (181)**
   classes: `HttpServer`
-- **LiveHub.js (100)**
+- **LiveHub.js (110)**
   classes: `LiveHub`
 - **Router.js (56)**
   classes: `HttpError, Router`
@@ -94,20 +106,22 @@ Types and public methods per header, line counts, constants and UI functions. Op
 
 ### test/
 
-- **api.test.js (160)**
+- **api.test.js (188)**
 - **dc3-sim.test.js (123)**
 - **exec.test.js (290)**
 - **fixtures.js (153)**
+- **flex-sim.test.js (132)**
+- **flex.test.js (286)**
 - **harness.js (51)**
 - **health.test.js (11)**
-- **model.test.js (120)**
+- **model.test.js (131)**
 - **station.test.js (162)**
 - **store-auth.test.js (146)**
 
 ### web-tests/
 
-- **serve.js (30)**
-- **ui.spec.js (341)**
+- **serve.js (31)**
+- **ui.spec.js (438)**
 
 ### tools/
 
@@ -115,12 +129,12 @@ Types and public methods per header, line counts, constants and UI functions. Op
 
 ### public/
 
-- **index.html (162)**
-- style.css (259)
+- **index.html (168)**
+- style.css (265)
 
 ### public/js/
 
-- **app.js (262)**
+- **app.js (279)**
   classes: `LoginView, PasswordDialog, UsersCard, Shell`
 - **core.js (142)**
   classes: `ApiError`
@@ -128,11 +142,13 @@ Types and public methods per header, line counts, constants and UI functions. Op
   classes: `Dashboard`
 - **devices.js (126)**
   classes: `BankView`
-- **editor.js (532)**
+- **editor.js (540)**
   classes: `ButtonEditor`
-- **live.js (148)**
+- **flex.js (203)**
+  classes: `FlexView`
+- **live.js (186)**
   classes: `Live`
-- **log.js (45)**
+- **log.js (47)**
   classes: `LogView`
 - **settings.js (245)**
   classes: `DevicesCard, GroupsCard, ButtonsCard`

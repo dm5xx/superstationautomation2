@@ -2,7 +2,7 @@
 // Button editor (admin): title, colors, step cards (dc3 guided with relay tiles / ShiftHelper / free text, http,
 // flex, sub-chain checks), error chain, Save (validated by the server) and Test (dry run of the unsaved button).
 
-const STEP_TYPES = [['dc3', 'DC3 relay'], ['http', 'HTTP GET'], ['sub', 'Sub-chain (checks)'], ['flex', 'FlexRadio (phase 4)']];
+const STEP_TYPES = [['dc3', 'DC3 relay'], ['http', 'HTTP GET'], ['sub', 'Sub-chain (checks)'], ['flex', 'FlexRadio command']];
 const SOURCE_KINDS = [['get', 'HTTP GET'], ['post', 'HTTP POST'], ['dc3', 'DC3 bank'], ['flex', 'FlexRadio']];
 const COND_KINDS = {
   get: [['status', 'HTTP status'], ['json', 'JSON value'], ['text', 'Text']],
@@ -150,7 +150,7 @@ class ButtonEditor {
   // ---------- step lists ----------
 
   #addRow(listKey) {
-    const type = el('select', { className: 'eType' }, ...STEP_TYPES.map(([v, t]) => opt(v, t, false, v === 'flex' || (listKey === 'errorSteps' && v === 'sub'))));
+    const type = el('select', { className: 'eType' }, ...STEP_TYPES.map(([v, t]) => opt(v, t, false, listKey === 'errorSteps' && v === 'sub')));
     const add = el('button', { className: 'x', type: 'button', textContent: 'Add step' });
     add.dataset.list = listKey;
     type.dataset.list = listKey;
@@ -175,6 +175,14 @@ class ButtonEditor {
         return { type: 'dc3', deviceId: dev.id, action: 'pin', bank: 0, pin: 0, on: true, delayMs: 0 };
       case 'http': return { type: 'http', url: '', delayMs: 0 };
       case 'sub': return { type: 'sub', delayMs: 0, checks: [this.#newCheck()] };
+      case 'flex': {
+        const radio = this.live.config.flexRadios[0];
+        if (!radio) {
+          Toast.show('Add a FlexRadio first (Flex tab).', 'warn');
+          return null;
+        }
+        return { type: 'flex', radioId: radio.id, command: '', delayMs: 0 };
+      }
       default: return null;
     }
   }
@@ -370,9 +378,9 @@ class ButtonEditor {
 
   #flexForm(s) {
     const radios = this.live.config.flexRadios;
-    return [el('span'), el('p', { className: 'l warn', textContent: 'FlexRadio steps run from phase 4 on; until then they fail.' }),
-      ...field('Radio', this.#select(s, 'radioId', radios.map((r) => [r.id, r.name]))),
-      ...field('Command', this.#text(s, 'command', { placeholder: 'slice tune 0 14.200' }))];
+    return [...field('Radio', this.#select(s, 'radioId', radios.map((r) => [r.id, r.name]))),
+      ...field('Command', this.#text(s, 'command', { placeholder: 'slice tune 0 14.200' })),
+      el('span'), el('p', { className: 'l', textContent: 'One SmartSDR API command, e.g. "slice tune 0 14.200" or "slice set 0 mode=CW". The step fails unless the radio answers with code 0. Test: only checks that the radio is connected.' })];
   }
 
   // ---------- sub-chain ----------

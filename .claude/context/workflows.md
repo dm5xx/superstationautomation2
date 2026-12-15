@@ -24,3 +24,6 @@
   (TX state unknown while HTTP still works) is covered by unit tests (test/station.test.js) only.
 - Browser logs every 4xx response as a console error: specs that expect a refusal filter "status of 409".
 - test/harness.js: guardHarness/engineHarness + dev/pin/bankStep/btn helpers shared by exec and station tests.
+- Flex tests: test/flex.test.js (fakeRadio + flexHarness, fake clock), test/flex-sim.test.js (real station-sim radio).
+  UI: POST <control>/api/flex/1 {slice:{index,hz}, ptt}; ui-sim.json has flex ports. Sim interlocks survive a
+  disconnect (FlexConnection removes the old one after reconnect).

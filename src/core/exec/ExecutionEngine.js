@@ -27,6 +27,9 @@ class NotFoundError extends Error {
  * - TX queue: a step waiting for an idle device marks the run as queued (orange) with a warning.
  * - Override (TX rule 3): while a run waits for a device in the TX state "unknown", a user may confirm an
  *   override; it holds for that device for the rest of the run (decision 2026-12-15) and is logged.
+ * - Flex interlock: a live run holds one interlock session (TxGuard.session) from its first switch on a device
+ *   of a Flex until it has ended (rollback and error chain included); then the interlock goes ready after the
+ *   radio's settle time (user decision 2026-12-15).
  * Snapshots and other generated step lists run through runAdHoc() with the same rules.
  * Test runs (dry) switch nothing, never conflict and never roll back.
  *
@@ -128,6 +131,7 @@ class ExecutionEngine extends EventEmitter {
       state: 'running', phase: 'main', reason: '', failedPath: null,
       steps: {}, waiting: null, warnings: [], startedAt: this.clock.now(), endedAt: null,
       ctrl: new AbortController(), noRollback: false, done: null, overrides: new Set(),
+      session: dryRun ? null : this.guard.session(),
     };
     this.active.set(run.id, run);
     const victims = dryRun ? [] : [...this.active.values()].filter((r) => r !== run && !r.dryRun
@@ -139,7 +143,10 @@ class ExecutionEngine extends EventEmitter {
     }
     this.#log(run, 'start', { source, devices: plan.devices });
     run.done = Promise.all(victims.map((v) => v.done)).then(() => this.#execute(run))
-      .catch((e) => this.#log(run, 'internal-error', { reason: e.message }));
+      .catch((e) => {
+        this.#log(run, 'internal-error', { reason: e.message });
+        if (run.session) run.session.release();
+      });
     this.#changed(run);
     return this.#public(run);
   }
@@ -171,6 +178,7 @@ class ExecutionEngine extends EventEmitter {
     return {
       dryRun: run.dryRun,
       signal,
+      session: run.session,
       prefix,
       touched: run.dryRun ? null : new Map(),
       mayOverride: (deviceId) => run.overrides.has(deviceId),
@@ -212,6 +220,7 @@ class ExecutionEngine extends EventEmitter {
           signal,
           onQueued: (tx) => { run.waiting = { deviceId: t.deviceId, txState: tx }; this.#changed(run); },
           mayOverride: () => run.overrides.has(t.deviceId),
+          session: run.session || undefined,
         });
         run.waiting = null;
         this.#log(run, 'rollback', { device: t.deviceId, bank: t.bank, value: t.value });
@@ -247,6 +256,7 @@ class ExecutionEngine extends EventEmitter {
     run.phase = 'end';
     run.waiting = null;
     run.endedAt = this.clock.now();
+    if (run.session) run.session.release();
     this.active.delete(run.id);
     this.finished.unshift(run);
     this.finished.length = Math.min(this.finished.length, KEEP_FINISHED);

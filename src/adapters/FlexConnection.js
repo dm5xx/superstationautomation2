@@ -1,0 +1,209 @@
+'use strict';
+const net = require('node:net');
+const { EventEmitter } = require('node:events');
+
+const BACKOFF_MS = [1000, 2000, 4000, 8000, 15000, 30000];
+const PING_MS = 1000; // TCPIP-keepalive: the radio expects a ping about once per second, drops after 15 s
+const COMMAND_TIMEOUT_MS = 5000;
+const CONNECT_TIMEOUT_MS = 5000;
+const INTERLOCK_NAME = 'SSA2';
+
+/**
+ * IRadioConnection for a FlexRadio (SmartSDR TCP API, port 4992; facts: ~/knowledge/proto/flexradio-smartsdr-api.md,
+ * wiki TCPIP-interlock.md; simulated by station-sim).
+ * - Connect, wait for V<version> and H<handle>, then `sub slice all`, `sub radio all` (interlock status),
+ *   `keepalive enable` + `ping` every second, then the own interlock: `interlock create type=ANT name=SSA2
+ *   serial=<radio id>`. An interlock of an earlier connection is removed first (interlocks survive a disconnect;
+ *   a forgotten not_ready one would block TX for good).
+ * - Commands `C<seq>|<text>`, answer `R<seq>|<hex>|<message>`; hex 0 = success.
+ * - Slice status is partial: kept per slice; the TX slice is the one with tx=1.
+ * - Reconnect with backoff 1 s .. 30 s. close() removes the interlock before it disconnects.
+ */
+class FlexConnection extends EventEmitter {
+  constructor(radio, { log = () => {}, backoffMs = BACKOFF_MS, pingMs = PING_MS, commandTimeoutMs = COMMAND_TIMEOUT_MS } = {}) {
+    super();
+    this.radio = radio;
+    this.log = log;
+    this.backoffMs = backoffMs;
+    this.pingMs = pingMs;
+    this.commandTimeoutMs = commandTimeoutMs;
+    this.socket = null;
+    this.online = false;
+    this.interlock = null; // last interlock state of the radio (READY, PTT_REQUESTED, TRANSMITTING, ...)
+    this.interlockId = null; // own interlock on this connection
+    this.slices = new Map(); // index -> {hz, mode, tx, letter}
+    this.seq = 0;
+    this.pending = new Map(); // seq -> {resolve, reject, timer}
+    this.attempt = 0;
+    this.closed = false;
+    this.timer = null;
+    this.pingTimer = null;
+    this.lastInterlockId = null; // to remove after a reconnect
+  }
+
+  /** @returns {{index:number, letter:string|null, hz:number|null, mode:string|null}|null} */
+  get tx() {
+    for (const [index, s] of this.slices) {
+      if (s.tx) return { index, letter: s.letter || null, hz: Number.isInteger(s.hz) ? s.hz : null, mode: s.mode || null };
+    }
+    return null;
+  }
+
+  start() {
+    this.closed = false;
+    this.#connect();
+  }
+
+  async close() {
+    this.closed = true;
+    clearTimeout(this.timer);
+    if (this.online && this.interlockId !== null) {
+      await this.command(`interlock remove ${this.interlockId}`, { timeoutMs: 1000 }).catch(() => {});
+    }
+    if (this.socket) this.socket.destroy();
+  }
+
+  /** @returns {Promise<{code:number, hex:string, message:string}>} rejects when offline or without answer */
+  command(text, { timeoutMs = this.commandTimeoutMs } = {}) {
+    if (!this.socket || !this.online) return Promise.reject(new Error(`${this.radio.name} is not connected`));
+    const seq = ++this.seq;
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.pending.delete(seq);
+        reject(new Error(`${this.radio.name} did not answer "${text}" within ${timeoutMs} ms`));
+      }, timeoutMs);
+      this.pending.set(seq, { resolve, reject, timer });
+      this.socket.write(`C${seq}|${text}\n`);
+    });
+  }
+
+  /** Sets the own ANT interlock ready / not_ready; rejects when it does not exist or the radio refuses. */
+  async setInterlockReady(ready) {
+    if (this.interlockId === null) throw new Error(`${this.radio.name}: SSA² interlock does not exist (not connected)`);
+    const r = await this.command(`interlock ${ready ? 'ready' : 'not_ready'} ${this.interlockId}`);
+    if (r.code !== 0) throw new Error(`${this.radio.name} refused interlock ${ready ? 'ready' : 'not_ready'}: ${r.hex}`);
+  }
+
+  #connect() {
+    if (this.closed) return;
+    const socket = net.connect({ host: this.radio.host, port: this.radio.port });
+    this.socket = socket;
+    socket.setNoDelay(true);
+    socket.setTimeout(CONNECT_TIMEOUT_MS, () => { if (!this.online) socket.destroy(); });
+    let buf = '';
+    let greeted = { v: false, h: false };
+    socket.on('data', (data) => {
+      buf += data.toString('latin1');
+      let i;
+      while ((i = buf.search(/[\r\n]/)) >= 0) {
+        const line = buf.slice(0, i).trim();
+        buf = buf.slice(i + 1);
+        if (!line) continue;
+        if (!this.online && (line[0] === 'V' || line[0] === 'H')) {
+          greeted = { ...greeted, [line[0].toLowerCase()]: true };
+          if (greeted.v && greeted.h) this.#greeted(socket);
+        } else {
+          this.#line(line);
+        }
+      }
+      if (buf.length > 65536) buf = '';
+    });
+    socket.on('error', () => {}); // 'close' follows
+    socket.on('close', () => {
+      if (this.socket !== socket) return;
+      this.socket = null;
+      clearInterval(this.pingTimer);
+      for (const p of this.pending.values()) { clearTimeout(p.timer); p.reject(new Error(`${this.radio.name}: connection lost`)); }
+      this.pending.clear();
+      if (this.interlockId !== null) this.lastInterlockId = this.interlockId;
+      this.interlockId = null;
+      this.interlock = null;
+      this.slices.clear();
+      if (this.online) {
+        this.online = false;
+        this.emit('online', false);
+      }
+      if (this.closed) return;
+      const wait = this.backoffMs[Math.min(this.attempt, this.backoffMs.length - 1)];
+      this.attempt += 1;
+      this.timer = setTimeout(() => this.#connect(), wait);
+    });
+  }
+
+  async #greeted(socket) {
+    this.attempt = 0;
+    socket.setTimeout(0);
+    this.online = true;
+    this.emit('online', true);
+    try {
+      await this.command('sub slice all');
+      await this.command('sub radio all');
+      await this.command('keepalive enable');
+      this.pingTimer = setInterval(() => this.command('ping').catch(() => {}), this.pingMs);
+      if (this.lastInterlockId !== null) {
+        await this.command(`interlock remove ${this.lastInterlockId}`).catch(() => {}); // 5000008D = already gone
+        this.lastInterlockId = null;
+      }
+      const r = await this.command(`interlock create type=ANT name=${INTERLOCK_NAME} serial=${this.radio.id}`);
+      const id = Number(r.message);
+      if (r.code !== 0 || !Number.isInteger(id)) throw new Error(`interlock create refused: ${r.hex} ${r.message}`);
+      this.interlockId = id;
+      this.emit('interlock', id); // ANT interlocks start READY
+    } catch (e) {
+      if (this.socket === socket) {
+        this.log(`flex ${this.radio.name}: ${e.message}`);
+        socket.destroy();
+      }
+    }
+  }
+
+  #line(line) {
+    const kind = line[0];
+    if (kind === 'R') {
+      const m = /^R(\d+)\|([0-9A-Fa-f]+)\|?([^|]*)/.exec(line);
+      if (!m) return;
+      const p = this.pending.get(Number(m[1]));
+      if (!p) return;
+      this.pending.delete(Number(m[1]));
+      clearTimeout(p.timer);
+      p.resolve({ code: parseInt(m[2], 16), hex: m[2], message: m[3] || '' });
+    } else if (kind === 'S') {
+      const bar = line.indexOf('|');
+      if (bar > 0) this.#status(line.slice(bar + 1));
+    }
+  }
+
+  #status(text) {
+    const words = text.trim().split(/\s+/);
+    const kv = (from) => Object.fromEntries(words.slice(from).map((w) => {
+      const eq = w.indexOf('=');
+      return eq < 0 ? [w, ''] : [w.slice(0, eq), w.slice(eq + 1)];
+    }));
+    if (words[0] === 'slice' && /^\d+$/.test(words[1] || '')) {
+      const index = Number(words[1]);
+      const f = kv(2);
+      if (f.in_use === '0') {
+        if (this.slices.delete(index)) this.emit('state');
+        return;
+      }
+      const s = this.slices.get(index) || { hz: null, mode: null, tx: false, letter: null };
+      if (f.RF_frequency !== undefined) {
+        const mhz = Number(f.RF_frequency); // decimal separator is always "." (SmartSDR-TCPIP-API.md)
+        if (Number.isFinite(mhz)) s.hz = Math.round(mhz * 1e6);
+      }
+      if (f.mode !== undefined) s.mode = f.mode;
+      if (f.tx !== undefined) s.tx = f.tx === '1';
+      if (f.index_letter !== undefined) s.letter = f.index_letter;
+      this.slices.set(index, s);
+      this.emit('state');
+    } else if (words[0] === 'interlock') {
+      const f = kv(1);
+      if (f.state && f.state !== this.interlock) {
+        this.interlock = f.state;
+        this.emit('state');
+      }
+    }
+  }
+}
+
+module.exports = { FlexConnection, INTERLOCK_NAME };
