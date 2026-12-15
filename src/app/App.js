@@ -14,17 +14,23 @@ const { SnapshotService } = require('../core/SnapshotService');
 const { FlexRegistry } = require('../core/flex/FlexRegistry');
 const { InterlockCoordinator } = require('../core/flex/InterlockCoordinator');
 const { FrequencyRuleEngine, flexMembership } = require('../core/flex/FrequencyRuleEngine');
+const { TokenService } = require('../core/auth/TokenService');
+const { BackupService } = require('../core/BackupService');
+const { DiscoveryService } = require('../core/DiscoveryService');
+const { UpdateChecker } = require('../core/UpdateChecker');
 const { JsonFileStore } = require('../adapters/JsonFileStore');
 const { ScryptHasher, cryptoRandom } = require('../adapters/ScryptHasher');
 const { Dc3Connection } = require('../adapters/Dc3Connection');
 const { FlexConnection } = require('../adapters/FlexConnection');
 const { FetchHttpClient } = require('../adapters/FetchHttpClient');
 const { JsonlRunLog } = require('../adapters/JsonlRunLog');
+const { UdpDiscovery } = require('../adapters/UdpDiscovery');
 const { HttpServer } = require('../server/HttpServer');
 const { buildApiRoutes } = require('../server/ApiRoutes');
 const { addExecRoutes } = require('../server/ExecRoutes');
 const { addStationRoutes } = require('../server/StationRoutes');
 const { addFlexRoutes } = require('../server/FlexRoutes');
+const { addSystemRoutes } = require('../server/SystemRoutes');
 const { LiveHub } = require('../server/LiveHub');
 const pkg = require('../../package.json');
 
@@ -34,12 +40,15 @@ const SHARED_FILES = { '/shared/StepText.js': path.join(__dirname, '..', 'core',
 /**
  * Composition root: the only place that creates concrete classes and wires them. Used by src/index.js (CLI,
  * Docker) and later by electron/main.js; tests call it with a temp data dir and a fake clock.
- * `createConnection` / `createRadio` can replace the DC3 / Flex network adapters (tests).
+ * `createConnection` / `createRadio` can replace the DC3 / Flex network adapters (tests). `releaseUrl`: GitHub
+ * "latest release" API URL for the update notice (null = no checks, the default for tests; src/index.js passes it).
+ * `scanner`: IDiscovery for "Find devices" (default UdpDiscovery on 3334/4992/mDNS).
  */
 async function createApp({
   dataDir, clock = systemClock, timer = systemTimer, publicDir = PUBLIC_DIR, log = (m) => console.error(m),
   createConnection = (device) => new Dc3Connection(device, { log }),
   createRadio = (radio) => new FlexConnection(radio, { log }),
+  releaseUrl = null, scanner = new UdpDiscovery(),
 } = {}) {
   if (!dataDir) throw new Error('dataDir is required');
   const store = new JsonFileStore(dataDir);
@@ -47,9 +56,12 @@ async function createApp({
   const users = new UserService(store, new ScryptHasher(), clock);
   await config.load();
   await users.load();
+  const tokens = new TokenService(store, cryptoRandom, clock);
+  await tokens.load();
   const sessions = new SessionManager(clock, cryptoRandom);
-  users.onChange((event, name) => sessions.destroyUser(name));
+  users.onChange((event, name) => (event === 'replaced' ? sessions.destroyAll() : sessions.destroyUser(name)));
   const throttle = new LoginThrottle(clock);
+  const tokenThrottle = new LoginThrottle(clock); // wrong /execute tokens per IP
   const health = new Health(pkg.name, pkg.version, () => clock.now());
 
   // execution: registries (connections) -> guard (TX rules, interlock) -> executor (steps) -> engine (runs)
@@ -59,7 +71,8 @@ async function createApp({
   const interlocks = new InterlockCoordinator({ radios, timer, log });
   const guard = new TxGuard({ clock, timer, devices, radios, interlocks });
   const runLog = new JsonlRunLog(path.join(dataDir, 'log'), { clock });
-  const executor = new StepExecutor({ guard, devices, radios, http: new FetchHttpClient(clock), log });
+  const http = new FetchHttpClient(clock);
+  const executor = new StepExecutor({ guard, devices, radios, http, log });
   const engine = new ExecutionEngine({ config, executor, timer, clock, guard, log: runLog, onLogError });
   const switcher = new BankSwitcher({ config, devices, guard, engine, log: runLog, clock, onLogError });
   const snapshots = new SnapshotService({ store, config, devices, engine, clock, log: runLog, onLogError });
@@ -71,6 +84,9 @@ async function createApp({
     radios.configure(cfg.flexRadios);
     rules.configure(cfg.flexRadios);
   };
+  const backup = new BackupService({ store, config, users, tokens, engine, clock, app: { name: pkg.name, version: pkg.version }, log: runLog, onLogError });
+  const discovery = new DiscoveryService({ scanner, http, config });
+  const updates = new UpdateChecker({ http, clock, timer, config, current: pkg.version, url: releaseUrl, onError: log });
   applyDevices(config.get());
   config.onChange((cfg) => applyDevices(cfg));
 
@@ -78,12 +94,16 @@ async function createApp({
   addExecRoutes(router, { devices, guard, engine, config, runLog });
   addStationRoutes(router, { switcher, engine, snapshots });
   addFlexRoutes(router, { radios, rules });
+  addSystemRoutes(router, { tokens, engine, throttle: tokenThrottle, backup, discovery, updates, clock });
   const server = new HttpServer({ router, publicDir, sessions, users, sharedFiles: SHARED_FILES, log });
-  const live = new LiveHub({ httpServer: server, devices, radios, rules, guard, engine, config, log });
+  const live = new LiveHub({ httpServer: server, devices, radios, rules, guard, engine, config, updates, log });
+  updates.start();
   return {
     config, users, sessions, server, devices, radios, interlocks, rules, guard, engine, runLog, switcher, snapshots,
+    tokens, backup, discovery, updates,
     listen: (port, host) => server.listen(port, host),
     async close() {
+      updates.stop();
       live.close();
       await engine.close();
       await devices.close();

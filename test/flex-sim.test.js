@@ -97,7 +97,7 @@ test('end to end: tuning the Flex into a rule switches the station with the inte
   t.after(() => app.close());
   const style = { accent: '#32cd32', bg: '#24272d', fg: '#ffffff' };
   await app.config.save({
-    schemaVersion: 2, devices: [remotius], groups: [],
+    schemaVersion: 3, devices: [remotius], groups: [], settings: { updateCheck: false },
     flexRadios: [radioOf(s, { rules: [{ id: 'r40', name: '40 m', minHz: 7000000, maxHz: 7200000, buttonId: 'b40' }] })],
     buttons: [{
       id: 'b40', title: '40 m', alt: '', style, errorSteps: [],

@@ -61,6 +61,24 @@ class ConfigService {
     return this.revision;
   }
 
+  /** Migrates and validates a configuration from elsewhere (backup); throws without changing anything. */
+  prepare(raw) {
+    const { doc } = this.migrations.run(raw);
+    const issues = this.validator.validate(doc);
+    if (issues.length) throw new ValidationError(issues.map((i) => ({ ...i, path: `config ${i.path}` })));
+    return doc;
+  }
+
+  /** Replaces the configuration regardless of the revision (backup restore); `doc` comes from prepare(). */
+  async replace(doc) {
+    this.validator.assertValid(doc);
+    await this.store.write(FILE, doc);
+    this.config = structuredClone(doc);
+    this.revision += 1;
+    for (const fn of this.listeners) fn(this.get(), this.revision);
+    return this.revision;
+  }
+
   onChange(fn) {
     this.listeners.add(fn);
     return () => this.listeners.delete(fn);

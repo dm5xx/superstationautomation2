@@ -19,7 +19,8 @@ const SECURITY_HEADERS = {
 
 /**
  * HTTP front: the REST API under /api (routes from ApiRoutes) and the static UI from public/ plus the few core
- * files shared with the browser (`sharedFiles`, URL -> file); nothing else is served. Resolves the session
+ * files shared with the browser (`sharedFiles`, URL -> file); nothing else is served. GET /execute (API token) goes
+ * through the router as well. Routes may set `maxBody` (default 1 MiB). Resolves the session
  * cookie to a user before a route runs and enforces its permission.
  */
 class HttpServer {
@@ -45,7 +46,7 @@ class HttpServer {
 
   async #handle(req, res) {
     const url = new URL(req.url, 'http://localhost');
-    if (url.pathname.startsWith('/api/')) return this.#api(req, res, url);
+    if (url.pathname.startsWith('/api/') || url.pathname === '/execute') return this.#api(req, res, url);
     if (req.method !== 'GET' && req.method !== 'HEAD') return this.#json(res, 405, { error: 'method not allowed' });
     return this.#static(req, res, url.pathname);
   }
@@ -64,11 +65,12 @@ class HttpServer {
         req, res, params, query: url.searchParams, user, sid: user ? sid : null,
         ip: req.socket.remoteAddress || '',
         can: (perm) => Boolean(user) && can(user.role, perm),
-        body: await this.#body(req),
+        body: await this.#body(req, route.opts.maxBody || MAX_BODY),
         setSession: (id, maxAgeMs) => this.#setCookie(res, id, maxAgeMs),
+        status: null, // a handler may set e.g. 202
       };
       const result = await route.handler(ctx);
-      if (!res.headersSent) this.#json(res, result === undefined ? 204 : 200, result);
+      if (!res.headersSent) this.#json(res, result === undefined ? 204 : ctx.status || 200, result);
     } catch (e) {
       const status = e.status || this.#statusOf(e);
       if (status === 500) this.log(`${req.method} ${url.pathname}: ${e.stack || e}`);
@@ -95,18 +97,18 @@ class HttpServer {
     return 500;
   }
 
-  #body(req) {
+  #body(req, limit) {
     if (req.method === 'GET' || req.method === 'HEAD') return Promise.resolve(null);
     return new Promise((resolve, reject) => {
       const chunks = [];
       let size = 0;
       req.on('data', (c) => {
         size += c.length;
-        if (size <= MAX_BODY) chunks.push(c); // beyond the limit: drain without keeping, answer 413 at the end
+        if (size <= limit) chunks.push(c); // beyond the limit: drain without keeping, answer 413 at the end
       });
       req.on('error', reject);
       req.on('end', () => {
-        if (size > MAX_BODY) return reject(new HttpError(413, 'request too large'));
+        if (size > limit) return reject(new HttpError(413, 'request too large'));
         if (size === 0) return resolve(null);
         // JSON only: a cross-site HTML form cannot send this content type (CSRF defence besides SameSite)
         if (!/^application\/json\b/i.test(req.headers['content-type'] || '')) {

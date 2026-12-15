@@ -58,7 +58,7 @@ function flexHarness({ devices, radios = [radioCfg()], buttons = [] }) {
   const radioReg = new FlexRegistry({ createConnection: (r) => { rconns[r.id] = fakeRadio(r, events); return rconns[r.id]; } });
   const interlocks = new InterlockCoordinator({ radios: radioReg, timer });
   const guard = new TxGuard({ clock, timer, devices: registry, radios: radioReg, interlocks });
-  const cfg = { schemaVersion: 2, devices, flexRadios: radios, buttons, groups: [] };
+  const cfg = { schemaVersion: 3, devices, flexRadios: radios, buttons, groups: [], settings: { updateCheck: false } };
   const config = {
     revision: 1, get: () => structuredClone(cfg),
     async save(next) { Object.assign(cfg, next); this.revision += 1; apply(); return this.revision; },

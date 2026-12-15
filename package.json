@@ -18,6 +18,7 @@
     "station-sim": "github:dm5xx/station-sim#v0.1.0"
   },
   "dependencies": {
+    "multicast-dns": "^7.2.5",
     "ws": "^8.23.2"
   }
 }

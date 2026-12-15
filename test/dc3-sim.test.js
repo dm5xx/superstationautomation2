@@ -91,7 +91,7 @@ test('end to end: a chain over two simulated devices; PTT holds it in the queue,
   t.after(() => app.close());
   const style = { accent: '#32cd32', bg: '#24272d', fg: '#ffffff' };
   await app.config.save({
-    schemaVersion: 2, devices: [remotius, k9ay], flexRadios: [], groups: [],
+    schemaVersion: 3, devices: [remotius, k9ay], flexRadios: [], groups: [], settings: { updateCheck: false },
     buttons: [{
       id: 'b20', title: '20 m', alt: '', style, errorSteps: [],
       steps: [

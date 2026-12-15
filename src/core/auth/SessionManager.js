@@ -50,6 +50,11 @@ class SessionManager {
     }
   }
 
+  /** Ends every session (backup restore). */
+  destroyAll() {
+    this.sessions.clear();
+  }
+
   #sweep() {
     const now = this.clock.now();
     for (const [id, s] of this.sessions) if (now - s.lastSeen > this.idleMs) this.sessions.delete(id);

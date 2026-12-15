@@ -44,7 +44,18 @@ Plan: `plan-ssa2.md`. Phase 0 done (../station-sim, tag v0.1.0).
   in list order wins; maxHz inclusive; TX_FAULT/TIMEOUT/STUCK_INPUT count as TX; PTT_REQUESTED counts as TX unless
   our interlock is confirmed not_ready; enabling the rules while inside a range fires (like connect).
 
-## Phase 5 - Discovery, Backup/Restore, /execute + token, update notice: NEXT (plan-ssa2.md phase 5)
+## Phase 5 - Discovery, Backup/Restore, /execute + token, update notice: IN PROGRESS (plan-ssa2.md phase 5)
+- User decisions 2026-12-15 (phase 5):
+  - Discovery: only a "Find devices" scan button (Settings > Devices), ~5 s: mDNS _http._tcp (hits verified with
+    Get/ as DC3) + UDP 3334 (DC3 status beacon) + Flex UDP 4992; result list with "Add". Nothing in the background.
+  - Backup = one JSON file: config, users (hashes), snapshots, tokens (plain); no log. Restore (admin): preview,
+    then replace everything, migrate old schema versions, end all sessions.
+  - /execute tokens: several named tokens, stored in PLAIN text (admin can view/copy; rudimentary protection, user
+    choice), on/off (temporarily disabled), optional validity from/until, optional weekly time windows (weekdays +
+    from-to, server local time); admin page "API tokens"; last use shown. GET /execute?command=<title|id>&token=..
+    (or Authorization: Bearer) fires like "fire" (TX rules apply), 202 + run id; outside window/disabled 403 + reason.
+  - Update notice: server checks GitHub releases/latest of dm5xx/superstationautomation2 at start + daily; UI shows
+    "Version x available" + link; config switch to turn it off; no release = no notice.
 
 ## Decisions since the plan
 - 2026-12-15 (phase 3): NO legacy import of old SSA files (user: not backwards compatible) - drops plan item

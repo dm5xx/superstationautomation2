@@ -112,6 +112,11 @@ class ExecutionEngine extends EventEmitter {
     return r ? r.button.title : null;
   }
 
+  /** Number of active live (not dry) runs. */
+  get busy() {
+    return [...this.active.values()].filter((r) => !r.dryRun).length;
+  }
+
   get queued() {
     return [...this.active.values()].filter((r) => r.waiting).length;
   }

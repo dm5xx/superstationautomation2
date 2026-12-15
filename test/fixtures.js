@@ -6,7 +6,7 @@ const path = require('node:path');
 /** A complete, valid configuration that uses every step, check and condition type once. */
 function validConfig() {
   return {
-    schemaVersion: 2,
+    schemaVersion: 3,
     devices: [
       { id: 'remotius', name: 'REMOTIUS', kind: 'dc3', host: '127.0.0.1', port: 5901, transport: 'ws', banks: 5, txSource: 'ptt', holdMs: 1000 },
       { id: 'wt32', name: 'WT32', kind: 'dc3', host: 'wt32.local', port: 5904, transport: 'http', banks: 2, txSource: 'none', holdMs: 0 },
@@ -61,6 +61,7 @@ function validConfig() {
       },
     ],
     groups: [{ id: 'bands', name: 'Bänder', collapsed: false, buttonIds: ['b20'] }],
+    settings: { updateCheck: true },
   };
 }
 
@@ -150,4 +151,21 @@ function fakeConnection(device, { banks = device.banks || 2 } = {}) {
   return c;
 }
 
-module.exports = { validConfig, tempDir, fakeHasher, fakeClock, fakeTimer, fakeConnection, flush };
+/** Tiny client that keeps the session cookie like a browser. */
+function client(base) {
+  let cookie = '';
+  const call = async (method, path, body, headers = {}) => {
+    const res = await fetch(base + path, {
+      method,
+      headers: { ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...(cookie ? { Cookie: cookie } : {}), ...headers },
+      body: body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body),
+    });
+    const set = res.headers.get('set-cookie');
+    if (set) cookie = set.split(';')[0].endsWith('=') ? '' : set.split(';')[0];
+    const text = await res.text();
+    return { status: res.status, headers: res.headers, data: text ? JSON.parse(text) : null, setCookie: set };
+  };
+  return { call, get cookie() { return cookie; } };
+}
+
+module.exports = { validConfig, tempDir, fakeHasher, fakeClock, fakeTimer, fakeConnection, flush, client };

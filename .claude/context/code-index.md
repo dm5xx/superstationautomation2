@@ -5,7 +5,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
 
 ### src/
 
-- **index.js (21)**
+- **index.js (32)**
 
 ### src/adapters/
 
@@ -21,27 +21,37 @@ Types and public methods per header, line counts, constants and UI functions. Op
   classes: `JsonlRunLog`
 - **ScryptHasher.js (37)**
   classes: `ScryptHasher`
+- **UdpDiscovery.js (130)**
+  classes: `UdpDiscovery`
 
 ### src/app/
 
-- **App.js (96)**
+- **App.js (116)**
 
 ### src/core/
 
-- **ConfigService.js (70)**
+- **BackupService.js (112)**
+  classes: `BackupService`
+- **ConfigService.js (88)**
   classes: `ConflictError, ConfigService`
+- **DiscoveryService.js (85)**
+  classes: `DiscoveryService`
 - **Health.js (17)**
   classes: `Health`
 - **SnapshotService.js (148)**
   classes: `SnapshotService`
+- **UpdateChecker.js (118)**
+  classes: `UpdateChecker`
 - **ports.js (93)**
 
 ### src/core/auth/
 
-- **Roles.js (22)**
-- **SessionManager.js (96)**
+- **Roles.js (24)**
+- **SessionManager.js (101)**
   classes: `SessionManager, LoginThrottle`
-- **UserService.js (156)**
+- **TokenService.js (216)**
+  classes: `TokenError, TokenService`
+- **UserService.js (187)**
   classes: `AuthError, UserService`
 
 ### src/core/exec/
@@ -57,7 +67,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
   classes: `ConditionEvaluator`
 - **DeviceRegistry.js (103)**
   classes: `DeviceRegistry`
-- **ExecutionEngine.js (302)**
+- **ExecutionEngine.js (307)**
   classes: `NotFoundError, ExecutionEngine`
 - **RefusedError.js (17)**
   classes: `RefusedError`
@@ -77,12 +87,12 @@ Types and public methods per header, line counts, constants and UI functions. Op
 
 ### src/core/model/
 
-- **ConfigValidator.js (266)**
+- **ConfigValidator.js (267)**
   classes: `ConfigValidator`
 - **Issues.js (98)**
   classes: `ValidationError, Issues`
 - **Limits.js (17)**
-- **Migrations.js (50)**
+- **Migrations.js (54)**
   classes: `Migrations`
 - **SnapshotValidator.js (39)**
   classes: `SnapshotValidator`
@@ -96,27 +106,29 @@ Types and public methods per header, line counts, constants and UI functions. Op
 - **ApiRoutes.js (88)**
 - **ExecRoutes.js (52)**
 - **FlexRoutes.js (22)**
-- **HttpServer.js (181)**
+- **HttpServer.js (183)**
   classes: `HttpServer`
-- **LiveHub.js (110)**
+- **LiveHub.js (113)**
   classes: `LiveHub`
 - **Router.js (56)**
   classes: `HttpError, Router`
 - **StationRoutes.js (45)**
+- **SystemRoutes.js (79)**
 
 ### test/
 
-- **api.test.js (188)**
+- **api.test.js (171)**
 - **dc3-sim.test.js (123)**
 - **exec.test.js (290)**
-- **fixtures.js (153)**
+- **fixtures.js (171)**
 - **flex-sim.test.js (132)**
 - **flex.test.js (286)**
 - **harness.js (51)**
 - **health.test.js (11)**
-- **model.test.js (131)**
+- **model.test.js (133)**
 - **station.test.js (162)**
 - **store-auth.test.js (146)**
+- **system.test.js (320)**
 
 ### web-tests/
 

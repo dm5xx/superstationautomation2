@@ -29,22 +29,26 @@ class Migrations {
   }
 }
 
-const CONFIG_VERSION = 2;
+const CONFIG_VERSION = 3;
 const USERS_VERSION = 1;
 const SNAPSHOT_VERSION = 1;
+const TOKENS_VERSION = 1;
 
 const configMigrations = new Migrations('config', CONFIG_VERSION, {
   // v2 (phase 4): automatic frequency rules can be switched off per radio; existing radios start with them off
   1: (doc) => ({ ...doc, flexRadios: (doc.flexRadios || []).map((r) => ({ rulesEnabled: false, ...r })) }),
+  // v3 (phase 5): station-wide settings; the daily update check starts switched on (user decision 2026-12-15)
+  2: (doc) => ({ ...doc, settings: { updateCheck: true, ...(doc.settings || {}) } }),
 });
 const usersMigrations = new Migrations('users', USERS_VERSION);
 const snapshotMigrations = new Migrations('snapshot', SNAPSHOT_VERSION);
+const tokensMigrations = new Migrations('tokens', TOKENS_VERSION);
 
 function emptyConfig() {
-  return { schemaVersion: CONFIG_VERSION, devices: [], flexRadios: [], buttons: [], groups: [] };
+  return { schemaVersion: CONFIG_VERSION, devices: [], flexRadios: [], buttons: [], groups: [], settings: { updateCheck: true } };
 }
 
 module.exports = {
-  Migrations, configMigrations, usersMigrations, snapshotMigrations, emptyConfig,
-  CONFIG_VERSION, USERS_VERSION, SNAPSHOT_VERSION,
+  Migrations, configMigrations, usersMigrations, snapshotMigrations, tokensMigrations, emptyConfig,
+  CONFIG_VERSION, USERS_VERSION, SNAPSHOT_VERSION, TOKENS_VERSION,
 };

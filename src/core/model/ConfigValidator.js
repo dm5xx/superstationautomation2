@@ -11,7 +11,7 @@ const COMPARE = ['eq', 'ne', 'lt', 'gt', 'le', 'ge'];
 
 /**
  * Validates the whole station configuration (config.json, schema version CURRENT): devices, Flex radios with
- * frequency rules, buttons with their chains, dashboard groups. Cross references (device of a step, bank/pin
+ * frequency rules, buttons with their chains, dashboard groups, station settings {updateCheck}. Cross references (device of a step, bank/pin
  * inside the device limits, button of a rule or group) are checked too. Data shapes: architecture.md.
  */
 class ConfigValidator {
@@ -30,6 +30,7 @@ class ConfigValidator {
     const buttons = this.#list(is, config.buttons, 'buttons', (b, p) => this.#button(is, b, p, ctx));
     const buttonIds = new Set(buttons.filter((b) => b && typeof b.id === 'string').map((b) => b.id));
     this.#list(is, config.groups, 'groups', (g, p) => this.#group(is, g, p, buttonIds));
+    if (is.object(config.settings, 'settings')) is.bool(config.settings.updateCheck, 'settings.updateCheck');
     radios.forEach((r, i) => {
       if (r && Array.isArray(r.rules)) {
         r.rules.forEach((rule, j) => {

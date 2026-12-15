@@ -9,15 +9,17 @@ const RECHECK_MS = 30000;
  * Login: the session cookie of the upgrade request (same as the REST API); the Origin must match the Host
  * (no cross-site WebSocket). Sessions are re-checked every 30 s; a logged-out session is disconnected.
  * Messages (JSON): hello {devices, tx, txSources, radios, runs, queued, revision}, device {device}, tx {id, state},
- * txSources {sources}, flex {radio}, run {run, queued}, warning {text}, config {revision}.
+ * txSources {sources}, flex {radio}, run {run, queued}, warning {text}, config {revision}, update {update}
+ * (UpdateChecker state; hello carries it as `update`).
  * A radio carries `rule` {fired, pending} (rule ids of the FrequencyRuleEngine).
  */
 class LiveHub {
   /**
    * @param {{httpServer:import('./HttpServer').HttpServer, devices:object, radios:object, rules:object,
-   *          guard:object, engine:object, config:object, log?:(m:string)=>void}} deps
+   *          guard:object, engine:object, config:object, updates?:object, log?:(m:string)=>void}} deps
    */
-  constructor({ httpServer, devices, radios, rules, guard, engine, config, log = () => {} }) {
+  constructor({ httpServer, devices, radios, rules, guard, engine, config, updates = null, log = () => {} }) {
+    this.updates = updates;
     this.http = httpServer;
     this.devices = devices;
     this.radios = radios;
@@ -35,6 +37,7 @@ class LiveHub {
     radios.on('radio', (info) => this.broadcast({ type: 'flex', radio: this.#radio(info) }));
     engine.on('run', (run) => this.broadcast({ type: 'run', run, queued: engine.queued }));
     engine.on('warning', (text) => this.broadcast({ type: 'warning', text }));
+    if (updates) updates.on('state', (update) => this.broadcast({ type: 'update', update }));
     this.unsubscribeConfig = config.onChange((_cfg, revision) => this.broadcast({ type: 'config', revision }));
     this.recheck = setInterval(() => this.#recheck(), RECHECK_MS);
   }
@@ -75,7 +78,7 @@ class LiveHub {
     this.#send(ws, {
       type: 'hello', devices: this.devices.list(), tx: this.guard.states(), txSources: this.guard.sources(),
       radios: this.radios.list().map((r) => this.#radio(r)), runs: this.engine.runs(),
-      queued: this.engine.queued, revision: this.config.revision,
+      queued: this.engine.queued, revision: this.config.revision, update: this.updates ? this.updates.state() : null,
     });
   }
 

@@ -3,24 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
 const { createApp } = require('../src/app/App');
-const { validConfig, tempDir } = require('./fixtures');
-
-/** Tiny client that keeps the session cookie like a browser. */
-function client(base) {
-  let cookie = '';
-  const call = async (method, path, body, headers = {}) => {
-    const res = await fetch(base + path, {
-      method,
-      headers: { ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...(cookie ? { Cookie: cookie } : {}), ...headers },
-      body: body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body),
-    });
-    const set = res.headers.get('set-cookie');
-    if (set) cookie = set.split(';')[0].endsWith('=') ? '' : set.split(';')[0];
-    const text = await res.text();
-    return { status: res.status, headers: res.headers, data: text ? JSON.parse(text) : null, setCookie: set };
-  };
-  return { call, get cookie() { return cookie; } };
-}
+const { validConfig, tempDir, client } = require('./fixtures');
 
 async function startApp(t) {
   const app = await createApp({ dataDir: tempDir(t), log: () => {} });

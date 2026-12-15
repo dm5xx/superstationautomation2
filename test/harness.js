@@ -24,7 +24,7 @@ function guardHarness(devices) {
 
 function engineHarness(devices, buttons) {
   const h = guardHarness(devices);
-  const cfg = { schemaVersion: 2, devices, flexRadios: [], buttons, groups: [] };
+  const cfg = { schemaVersion: 3, devices, flexRadios: [], buttons, groups: [], settings: { updateCheck: false } };
   const http = {
     calls: [], answers: {},
     async request(r) {

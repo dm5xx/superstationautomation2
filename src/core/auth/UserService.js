@@ -123,7 +123,38 @@ class UserService {
     this.#emit('removed', user.name);
   }
 
-  /** fn(event, name) on 'password' and 'removed', so sessions of that user can be ended. */
+  /** Validates a whole users.json document (backup restore): names, roles, hashes, at least one admin. */
+  static validateDoc(doc) {
+    const is = new Issues();
+    if (!is.object(doc, '$')) return is.list;
+    is.int(doc.schemaVersion, 'schemaVersion', 1, USERS_VERSION);
+    if (!is.array(doc.users, 'users')) return is.list;
+    doc.users.forEach((u, i) => {
+      const p = `users[${i}]`;
+      if (!is.object(u, p)) return;
+      is.string(u.name, `${p}.name`, { pattern: NAME });
+      is.oneOf(u.role, `${p}.role`, ROLE_NAMES);
+      is.string(u.hash, `${p}.hash`, { max: 500 });
+      if (u.createdAt !== undefined) is.string(u.createdAt, `${p}.createdAt`, { max: 40 });
+    });
+    const seen = new Set();
+    doc.users.forEach((u, i) => {
+      const key = u && typeof u.name === 'string' ? u.name.toLowerCase() : null;
+      if (key && seen.has(key)) is.add(`users[${i}].name`, `"${u.name}" is listed twice`);
+      if (key) seen.add(key);
+    });
+    if (!doc.users.some((u) => u && u.role === 'admin')) is.add('users', 'needs at least one admin');
+    return is.list;
+  }
+
+  /** Replaces every user (backup restore); `doc` must have passed validateDoc after migration. Emits 'replaced'. */
+  async replace(doc) {
+    this.users = structuredClone(doc.users);
+    await this.#persist();
+    this.#emit('replaced', null);
+  }
+
+  /** fn(event, name) on 'password', 'removed' (name) and 'replaced' (null: every user), so sessions can be ended. */
   onChange(fn) {
     this.listeners.add(fn);
   }

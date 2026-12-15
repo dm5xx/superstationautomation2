@@ -116,16 +116,18 @@ test('migrations run step by step and refuse newer or unversioned documents', ()
   assert.throws(() => m.run({ schemaVersion: 4 }), /newer than this software/);
   assert.throws(() => m.run({}), /schemaVersion missing/);
   assert.throws(() => new Migrations('gap', 3, { 1: (d) => d }).run({ schemaVersion: 1 }), /no migration from schemaVersion 2/);
-  assert.strictEqual(configMigrations.current, 2);
+  assert.strictEqual(configMigrations.current, 3);
 });
 
-test('config migration 1 -> 2 adds rulesEnabled (off) to every Flex radio and keeps the rest', () => {
+test('config migration 1 -> 2 -> 3 adds rulesEnabled (off) to every Flex radio, settings, and keeps the rest', () => {
   const v1 = validConfig();
   v1.schemaVersion = 1;
   delete v1.flexRadios[0].rulesEnabled;
+  delete v1.settings;
   const { doc } = configMigrations.run(v1);
-  assert.strictEqual(doc.schemaVersion, 2);
+  assert.strictEqual(doc.schemaVersion, 3);
   assert.strictEqual(doc.flexRadios[0].rulesEnabled, false);
+  assert.deepStrictEqual(doc.settings, { updateCheck: true });
   assert.deepStrictEqual(new ConfigValidator().validate(doc), []);
   assert.deepStrictEqual(configMigrations.run({ schemaVersion: 1, devices: [], buttons: [], groups: [] }).doc.flexRadios, []);
 });
