@@ -24,7 +24,8 @@ src/index.js CLI/Docker entry (env SSA_DATA_DIR, PORT, SSA_HOST, SSA_RELEASE_URL
 Core never requires adapters or server. node:crypto is only used in adapters.
 
 ## Persistence (data dir: SSA_DATA_DIR, default ./data, gitignored)
-- `config.json` {schemaVersion:3, devices, flexRadios, buttons, groups, settings:{updateCheck}}. v1 -> v2 adds
+- `config.json` {schemaVersion:4, devices, flexRadios, buttons, groups, settings:{updateCheck, simulator, network?}}. v3 -> v4
+  adds simulated:false + settings.simulator {controlPort:15900}. v1 -> v2 adds
   flexRadios[].rulesEnabled:false; v2 -> v3 adds settings {updateCheck:true}. Owned by ConfigService: load migrates +
   validates (invalid file = start fails with path list), save validates, revision counter; PUT /api/config needs
   the read revision, else 409.
@@ -38,8 +39,8 @@ Core never requires adapters or server. node:crypto is only used in adapters.
 - Migrations: `steps[n]` turns v n into n+1; newer schemaVersion than the software is refused.
 
 ## Data model (config.json), validated by ConfigValidator, no silent defaults
-- device {id, name, kind:'dc3', host, port, transport:'ws'|'http', banks 1-64, txSource:'none'|'ptt', holdMs}
-- flexRadio {id, name, host, port, settleMs, quietMs, rulesEnabled, rules:[{id, name, minHz, maxHz (inclusive), buttonId}]}
+- device {id, name, kind:'dc3', host, port, transport:'ws'|'http', banks 1-64, txSource:'none'|'ptt', holdMs, simulated}
+- flexRadio {id, name, host, port, settleMs, quietMs, rulesEnabled, simulated, rules:[{id, name, minHz, maxHz (inclusive), buttonId}]}
   (Flex as TX source of a device is derived from the rule chains by flexMembership, not stored on the device)
 - button {id, title, alt, style:{accent,bg,fg #rrggbb}, steps[1..200], errorSteps[]}
 - step: every step has delayMs (wait AFTER the step).
@@ -51,7 +52,8 @@ Core never requires adapters or server. node:crypto is only used in adapters.
   text{op contains|equals|regex}; dc3 -> pin{pin,on} bankValue{op,value}; flex -> txFreq{minHz,maxHz}
   mode{value} txOff. fireAndForget only HTTP and without conditions/mode.
 - group {id, name, collapsed, buttonIds}
-- settings {updateCheck, network?: {lan, port 1-65535}} (network optional; missing = local only, 3000; no schema bump)
+- settings {updateCheck, simulator: {controlPort}, network?: {lan, port 1-65535}} (network optional; missing = local
+  only, 3000; no schema bump)
 - Example using every type: test/fixtures.js validConfig().
 
 ## Execution (phase 2, src/core/exec)
@@ -147,6 +149,18 @@ FlexConnection (TCP 4992) -> FlexRegistry (info: online, usable, interlock, ssaR
   network_mode host, volume ssa-data, TZ, SSA_PORT), docker/update.sh (releases/latest -> .env, build --pull, up -d).
 - User docs: docs/INSTALL.md (Windows, Docker, StreamDeck, release).
 
+## Simulator + demo (phase 8, decisions 2026-12-15 in progress.md)
+- Config v4: devices[].simulated, flexRadios[].simulated (bool, migration adds false), settings.simulator.controlPort
+  (default 15900). Simulated = host 127.0.0.1, own port unique among simulated entries and != controlPort, <= 16 banks.
+- core/sim/SimSpec.simSpec(cfg) -> station-sim config (dc3 name = SSA² id, kind caesar, PTT gpio 39 bank 0 when
+  txSource ptt; Flex radios id 1.., slices 14.200 USB (TX) + 7.050 CW, discovery off) or null; nextSimPort(cfg).
+- core/sim/SimulatorService (configure on every config change): restarts the ISimProcess only when the spec changed,
+  stops it when nothing is simulated, crash/failed start -> state error + retry with backoff 1..30 s; state event ->
+  LiveHub 'simulator' (also in hello). adapters/SimProcess = station-sim as a CHILD PROCESS (GPL-2.0 stays out of the
+  SSA² process): writes <data>/sim/sim.config.json, fork cli.js, IPC ready/error, disconnect to stop (kill after 3 s).
+- core/sim/DemoSetup.demoConfig(controlPort): 3 DC3 + 1 Flex (ports +1..+4), 5 buttons, 2 groups, 2 rules (on).
+  POST /api/simulator/demo only for an empty station (409 not_empty). UI offers it after the first admin setup.
+
 ## Auth
 - First run: no user -> UI shows setup form, POST /api/auth/setup creates the first admin (once, race-safe).
 - Session: random id in memory (restart = logout), cookie `ssa_sid` HttpOnly SameSite=Strict, sliding 14 days.
@@ -172,8 +186,9 @@ also returns server {now, timeZone, offsetMin}), GET /api/backup (attachment), P
 (backup.manage), POST /api/discovery/scan {flex} (config.write), GET /api/update (any user), POST /api/update/check
 (config.write).
 Phase 6: GET /api/network (config.write).
-WS /live (session cookie, same Origin): hello (+radios, txSources, update), device, tx, txSources, flex, run, warning,
-config, update messages.
+Phase 8: GET /api/simulator (config.read: state + nextPort), POST /api/simulator/demo (config.write).
+WS /live (session cookie, same Origin): hello (+radios, txSources, update, simulator), device, tx, txSources, flex, run,
+warning, config, update, simulator messages.
 
 ## UI (public/)
 Classic deferred scripts, one shared global scope, load order in index.html: /shared/StepText.js, js/core.js ($, el,

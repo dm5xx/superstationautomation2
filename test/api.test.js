@@ -113,7 +113,7 @@ test('phase 3 API: bank switch with 409 codes, snapshots save/list/load/delete, 
   const a = client(`http://127.0.0.1:${port}`);
   await a.call('POST', '/api/auth/setup', { name: 'admin', password: 'secret123' });
   const { data } = await a.call('GET', '/api/config');
-  const cfg = { ...data.config, devices: [{ id: 'rem', name: 'REM', kind: 'dc3', host: 'h', port: 59, transport: 'ws', banks: 2, txSource: 'ptt', holdMs: 0 }] };
+  const cfg = { ...data.config, devices: [{ id: 'rem', name: 'REM', kind: 'dc3', host: 'h', port: 59, transport: 'ws', banks: 2, txSource: 'ptt', holdMs: 0, simulated: false }] };
   assert.strictEqual((await a.call('PUT', '/api/config', { revision: data.revision, config: cfg })).status, 200);
   await a.call('POST', '/api/users', { name: 'op', password: 'secret123', role: 'operator' });
   const o = client(`http://127.0.0.1:${port}`);

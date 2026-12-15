@@ -3,8 +3,10 @@
 | Task | Command | Notes |
 |---|---|---|
 | Start | `npm start` | http://127.0.0.1:3000; env SSA_DATA_DIR (./data), PORT, SSA_HOST, SSA_RELEASE_URL (`off` = no update check), SSA_BEACON_PORT, SSA_FLEX_DISCOVERY_PORT |
-| Unit tests | `npm test` | node --test + code-index check |
-| UI tests | `npm run test:ui` | Playwright; web-tests/serve.js starts station-sim (free ports, control API) and SSA² on 3100 with a fresh test-results/ui-data; sim addresses in test-results/ui-sim.json |
+| Unit tests | `npm test` | node --test with coverage (lcov -> coverage/lcov.info) + tools/coverage-gate.js (core 90/85, adapters/server/app 80 lines) + code-index check |
+| Unit tests, fast | `npm run test:fast` | node --test without coverage |
+| UI tests | `npm run test:ui` | Playwright projects main + demo. main: web-tests/serve.js starts station-sim (free ports, control API) and SSA² on 3100 with a fresh test-results/ui-data; sim addresses in test-results/ui-sim.json. demo: web-tests/serve-demo.js, fresh SSA² on 3101 (built-in simulator, page 15900) |
+| Manual screenshots | `npm run manual` | Playwright project manual (serve-demo.js on 3102, sim page 16900) writes docs/manual/img/*.png; test/manual.test.js checks chapters/images. Run after every UI change |
 | App (Electron, sources) | `npm run app` | data in %APPDATA%\SuperStationAutomation2\data; no updater when unpackaged |
 | Installer | `npm run dist` | dist/SSA2-Setup-<v>.exe + latest.yml (no publish) |
 | Release | `npm run release -- patch\|minor\|major` | tests, bump, build, tag, push, published GitHub release (gh) |
@@ -38,6 +40,13 @@
   last (restore logs everybody out).
 - createApp() has no update source unless `releaseUrl` is passed (src/index.js passes GitHub): tests never hit GitHub.
 - Reading node_modules/ is blocked for Claude here: read station-sim from ../station-sim instead.
+- station-sim is a RUNTIME dependency since phase 8 (tarball URL github.com/dm5xx/station-sim/archive/refs/tags/v0.2.0.tar.gz,
+  no git needed in Docker). New sim version: tag there, then `npm install <tarball url of the tag>`.
+- Built-in simulator: SimProcess forks station-sim/src/cli.js (IPC ready message, stops on disconnect); fork works from
+  the packaged asar (checked with ELECTRON_RUN_AS_NODE + dist/win-unpacked) and in the Docker image.
+- Two Playwright servers must not share a simulator page port (serve-demo.js: SSA_SIM_PORT writes config.json first).
+- Demo tests: the demo Flex starts on 14.200 MHz with rules on, so the "20 m band" rule fires ~1 s after connect;
+  wait for it before firing another button, or the rule run wins.
 - Electron: keep electron-updater 6 with electron-builder 26. electron-updater 7 rejects updates when app-update.yml
   has no publisherName (unsigned); upgrade both together (builder 27 writes verifyUpdateCodeSignature:false).
 - Electron 45 = Node 24.23 inside; npm 11 blocks install scripts (electron downloads its binary on first run).

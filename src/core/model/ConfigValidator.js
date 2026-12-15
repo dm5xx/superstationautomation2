@@ -11,8 +11,9 @@ const COMPARE = ['eq', 'ne', 'lt', 'gt', 'le', 'ge'];
 
 /**
  * Validates the whole station configuration (config.json, schema version CURRENT): devices, Flex radios with
- * frequency rules, buttons with their chains, dashboard groups, station settings {updateCheck, network?}. Cross references (device of a step, bank/pin
- * inside the device limits, button of a rule or group) are checked too. Data shapes: architecture.md.
+ * frequency rules, buttons with their chains, dashboard groups, station settings {updateCheck, network?, simulator}.
+ * Cross references (device of a step, bank/pin inside the device limits, button of a rule or group) are checked too,
+ * and so are simulated devices/radios (host 127.0.0.1, own unique port, at most 16 banks). Data shapes: architecture.md.
  */
 class ConfigValidator {
   /** @returns {{path:string,message:string}[]} */
@@ -37,7 +38,11 @@ class ConfigValidator {
         is.bool(net.lan, 'settings.network.lan');
         is.int(net.port, 'settings.network.port', 1, 65535);
       }
+      if (is.object(config.settings.simulator, 'settings.simulator')) {
+        is.int(config.settings.simulator.controlPort, 'settings.simulator.controlPort', 1, 65535);
+      }
     }
+    this.#simPorts(is, config);
     radios.forEach((r, i) => {
       if (r && Array.isArray(r.rules)) {
         r.rules.forEach((rule, j) => {
@@ -79,6 +84,25 @@ class ConfigValidator {
     is.int(d.banks, `${p}.banks`, 1, L.MAX_BANKS);
     is.oneOf(d.txSource, `${p}.txSource`, ['none', 'ptt']);
     is.int(d.holdMs, `${p}.holdMs`, 0, L.MAX_HOLD_MS);
+    if (is.bool(d.simulated, `${p}.simulated`) && d.simulated) {
+      if (d.host !== L.SIM_HOST) is.add(`${p}.host`, `a simulated device runs on ${L.SIM_HOST}`);
+      if (Number.isInteger(d.banks) && d.banks > L.MAX_SIM_BANKS) is.add(`${p}.banks`, `a simulated device has at most ${L.MAX_SIM_BANKS} banks`);
+    }
+  }
+
+  /** Every simulated device/radio needs its own port, different from the simulator page. */
+  #simPorts(is, config) {
+    const seen = new Map();
+    const control = config.settings && config.settings.simulator && config.settings.simulator.controlPort;
+    const check = (list, path) => (Array.isArray(list) ? list : []).forEach((x, i) => {
+      if (!x || x.simulated !== true || !Number.isInteger(x.port)) return;
+      const p = `${path}[${i}].port`;
+      if (x.port === control) is.add(p, `port ${x.port} is used by the simulator page`);
+      else if (seen.has(x.port)) is.add(p, `port ${x.port} is already used by simulated ${seen.get(x.port)}`);
+      else seen.set(x.port, `"${x.name}"`);
+    });
+    check(config.devices, 'devices');
+    check(config.flexRadios, 'flexRadios');
   }
 
   #radio(is, r, p) {
@@ -89,6 +113,9 @@ class ConfigValidator {
     is.int(r.settleMs, `${p}.settleMs`, 0, L.MAX_SETTLE_MS);
     is.int(r.quietMs, `${p}.quietMs`, 0, L.MAX_QUIET_MS);
     is.bool(r.rulesEnabled, `${p}.rulesEnabled`);
+    if (is.bool(r.simulated, `${p}.simulated`) && r.simulated && r.host !== L.SIM_HOST) {
+      is.add(`${p}.host`, `a simulated radio runs on ${L.SIM_HOST}`);
+    }
     if (!is.array(r.rules, `${p}.rules`)) return;
     r.rules.forEach((rule, i) => {
       const rp = `${p}.rules[${i}]`;

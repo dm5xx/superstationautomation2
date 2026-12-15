@@ -17,20 +17,22 @@
   "scripts": {
     "start": "node src/index.js",
     "app": "electron .",
-    "test": "node --test \"test/*.test.js\" && python tools/gen_context.py --check",
-    "test:ui": "playwright test",
+    "test": "node --test --experimental-test-coverage --test-reporter=spec --test-reporter=lcov --test-reporter-destination=stdout --test-reporter-destination=coverage/lcov.info \"test/*.test.js\" && node tools/coverage-gate.js coverage/lcov.info && python tools/gen_context.py --check",
+    "test:fast": "node --test \"test/*.test.js\"",
+    "test:ui": "playwright test --project=main --project=demo",
+    "manual": "playwright test --project=manual",
     "dist": "electron-builder --win nsis --publish never",
     "release": "node tools/release.js"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.0",
     "electron": "^45.7.0",
-    "electron-builder": "^26.18.0",
-    "station-sim": "github:dm5xx/station-sim#v0.1.0"
+    "electron-builder": "^26.18.0"
   },
   "dependencies": {
     "electron-updater": "^6.8.11",
     "multicast-dns": "^7.2.5",
+    "station-sim": "https://github.com/dm5xx/station-sim/archive/refs/tags/v0.2.0.tar.gz",
     "ws": "^8.23.2"
   },
   "build": {

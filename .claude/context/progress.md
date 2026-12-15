@@ -131,6 +131,32 @@ Plan: `plan-ssa2.md`. Phase 0 done (../station-sim, tag v0.1.0).
 - Q18 phase order 8-15 as proposed; extras: emergency stop, notifications (webhook only), config audit log.
 - No GitHub Actions anywhere (user 2026-12-15): "CI test" means npm test locally.
 
+## Phase 8 - Rules, built-in simulator, demo config: DONE 2026-12-15 (committed + pushed)
+- User decisions 2026-12-15 (phase 8):
+  - License: station-sim stays GPL-2.0 and runs as a SEPARATE child process; SSA2 talks to it only over the network
+    (aggregate). Ship its GPL text + source link.
+  - Model: every device / Flex radio may be `simulated` (badge SIM); SSA2 assigns 127.0.0.1 + port and runs the
+    simulator process only while simulated devices exist; users may add own simulated devices (banks, PTT yes/no);
+    the sim page (press PTT, tune Flex) is linked from SSA2.
+- Done: ~/knowledge/practices/node-web-app.md (+ CLAUDE.md points to it, manual duty); station-sim v0.2.0 (cli.js
+  child-process mode, IPC ready/error, stop on disconnect; tests) as RUNTIME dependency (tarball URL); config v4
+  (simulated, settings.simulator.controlPort 15900); core/sim/{SimSpec, SimulatorService, DemoSetup},
+  adapters/SimProcess, server/SimulatorRoutes, LiveHub 'simulator'; UI: Simulated checkbox (device + Flex forms),
+  SIM tags (rows, header, bank view, Flex tab), Settings > Simulator card, demo offer after the first admin setup;
+  coverage gate (tools/coverage-gate.js in npm test); docs/manual (README, getting-started, simulator) + `npm run manual`
+  screenshots + test/manual.test.js; README/INSTALL (GPL note for station-sim).
+- Tests: npm test 90 green (gate: core 98.4/85.9, adapters 94.7, server 90.7, app 100); npm run test:ui 29 green
+  (main 26 + demo 3). Verified: fork from the packaged asar (dist/win-unpacked, ELECTRON_RUN_AS_NODE) and in the
+  Docker image (built here).
+- Own choices (tell the user, revert on request): demo = Antenna switch (1 bank, PTT), Band filters (1 bank), Amplifier
+  (2 banks, PTT), "FLEX demo" with rules ON (20 m rule fires ~1 s after connect, the radio starts on 14.200 USB),
+  buttons 20 m / 40 m / Amp on (with sub-chain check) / Amp off / All off; simulated ports controlPort+1.. (15901..);
+  controlPort only in config.json (no UI field); sim device names on the sim page are the SSA² ids; simulated
+  devices are caesar boards with PTT on bank 0 when txSource=ptt; a change of the simulated part restarts the
+  simulator (all simulated relays back to off); sim page link opens 127.0.0.1 (works only on the SSA² computer);
+  demo dialog buttons "Load demo setup" / "Start empty"; `npm run test:ui` runs projects main + demo, `npm run manual`
+  the screenshot project (third server, sim page 16900).
+
 ## Decisions since the plan
 - 2026-12-15 (phase 3): NO legacy import of old SSA files (user: not backwards compatible) - drops plan item
   "Import der alten JSON-Dateien" / LegacyImporter.

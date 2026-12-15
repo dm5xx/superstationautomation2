@@ -57,6 +57,8 @@ to `.env` as `TZ`. To update later, run `./update.sh` again. Your data stays in 
 - **Backup:** use Settings > Backup in the UI (one JSON file). To copy the raw files instead:
   `docker run --rm -v ssa2_ssa-data:/data -v "$PWD":/out alpine tar czf /out/ssa-data.tgz -C /data .`
 - **Logs:** `docker logs ssa2`.
+- **Simulator:** simulated devices run inside the container on `127.0.0.1` (ports from 15900). Its page
+  (Settings > Simulator) opens only in a browser on the Docker host itself.
 
 ## Fire buttons from a StreamDeck or a script
 

@@ -44,6 +44,7 @@ class FlexView {
     const admin = this.shell.can('config.write');
     const head = el('h2', {},
       el('span', { textContent: r.name }),
+      simTag(r),
       el('span', { className: `b ${online ? 'connected' : 'disconnected'}`, textContent: online ? 'online' : 'offline' }),
       el('span', { className: `b txs ${state}` }, el('span', { className: `ptt ${state}` }),
         state === 'unknown' ? 'TX unknown' : state === 'tx' ? 'transmitting' : 'TX idle'),
@@ -113,7 +114,7 @@ class FlexView {
   /** `preset` (new radio only): {name, host, port} from "Find devices". */
   editRadio(radio, preset = null) {
     const cfg = this.live.config;
-    const r = radio ? clone(radio) : { id: '', name: '', host: '', port: 4992, settleMs: 200, quietMs: 500, rulesEnabled: true, rules: [], ...(preset || {}) };
+    const r = radio ? clone(radio) : { id: '', name: '', host: '', port: 4992, settleMs: 200, quietMs: 500, rulesEnabled: true, simulated: false, rules: [], ...(preset || {}) };
     const name = el('input', { id: 'fName', value: r.name, required: true, maxLength: 60 });
     const id = el('input', { id: 'fId', value: r.id, readOnly: true, className: 'pv' });
     const newId = () => { id.value = idFrom(name.value, cfg.flexRadios.map((x) => x.id), 'flex'); };
@@ -123,15 +124,32 @@ class FlexView {
     const port = el('input', { id: 'fPort', type: 'number', min: 1, max: 65535, value: r.port, required: true });
     const settle = el('input', { id: 'fSettle', type: 'number', min: 0, max: 10000, value: r.settleMs, required: true });
     const quiet = el('input', { id: 'fQuiet', type: 'number', min: 0, max: 60000, value: r.quietMs, required: true });
+    const sim = el('input', { id: 'fSim', type: 'checkbox', checked: r.simulated });
+    const real = { host: r.simulated ? '' : r.host, port: r.simulated ? 4992 : r.port };
+    const applySim = async () => {
+      host.readOnly = sim.checked;
+      port.readOnly = sim.checked;
+      if (sim.checked) {
+        host.value = '127.0.0.1';
+        port.value = r.simulated ? r.port : (await Api.get('/api/simulator')).nextPort;
+      } else {
+        host.value = real.host;
+        port.value = real.port;
+      }
+    };
+    sim.addEventListener('change', () => applySim().catch((e) => Toast.show(e.message, 'err')));
+    applySim().catch(() => {});
     formDialog({
       title: radio ? `FlexRadio ${radio.name}` : 'New FlexRadio',
-      rows: [...field('Name', name), ...field('Id', id), ...field('Host', host), ...field('Port (TCP)', port),
+      rows: [...field('Name', name), ...field('Id', id),
+        ...field('Simulated', el('label', { className: 'chk' }, sim, ' Run this radio in the built-in simulator (tune it on the simulator page)')),
+        ...field('Host', host), ...field('Port (TCP)', port),
         ...field('Settle (ms)', settle), ...field('Rule quiet time (ms)', quiet),
         el('span'), el('p', { className: 'l', textContent: 'SmartSDR API, TCP 4992. Settle: the SSA² interlock stays "not ready" this long after the last switching command. Quiet time: how long the TX frequency must stay in a rule before it fires.' })],
       onOk: async () => {
         Object.assign(r, {
           id: id.value, name: name.value.trim(), host: host.value.trim(), port: port.valueAsNumber,
-          settleMs: settle.valueAsNumber, quietMs: quiet.valueAsNumber,
+          settleMs: settle.valueAsNumber, quietMs: quiet.valueAsNumber, simulated: sim.checked,
         });
         await mutateConfig(this.live, (c) => {
           const i = c.flexRadios.findIndex((x) => x.id === r.id);

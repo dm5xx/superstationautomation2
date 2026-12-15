@@ -4,7 +4,9 @@
 module.exports = Object.freeze({
   PINS_PER_BANK: 16,
   MAX_BANK_VALUE: 0xffff,
-  MAX_BANKS: 64, // DC3_MAX_BANKS is a build option of the firmware; 64 covers every bank mask width it allows
+  MAX_BANKS: 64,
+  MAX_SIM_BANKS: 16, // station-sim limit for simulated devices
+  SIM_HOST: '127.0.0.1', // simulated devices and radios run on this machine only // DC3_MAX_BANKS is a build option of the firmware; 64 covers every bank mask width it allows
   MAX_HOLD_MS: 60000,
   MAX_SETTLE_MS: 10000,
   MAX_QUIET_MS: 60000,

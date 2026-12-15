@@ -85,8 +85,8 @@ th{font-weight:500;font-size:13px;opacity:.75}
 input,select{width:100%;background:var(--field);border:1px solid var(--line);color:var(--text);padding:7px 8px;border-radius:5px;font-size:14px}
 input:focus,select:focus{outline:0;border-color:var(--orange)}
 input[type=checkbox]{width:auto;accent-color:var(--lime)}
-button.x{background:var(--field);border:1px solid var(--line);color:var(--text);padding:7px 14px;border-radius:5px;cursor:pointer;font-size:14px;white-space:nowrap;transition:background .15s,border-color .15s,filter .15s,transform .05s}
-button.x:hover:not(:disabled){border-color:var(--orange);filter:brightness(1.2)}
+button.x,a.x{display:inline-block;text-decoration:none;background:var(--field);border:1px solid var(--line);color:var(--text);padding:7px 14px;border-radius:5px;cursor:pointer;font-size:14px;white-space:nowrap;transition:background .15s,border-color .15s,filter .15s,transform .05s}
+button.x:hover:not(:disabled),a.x:hover{border-color:var(--orange);filter:brightness(1.2)}
 button.x:active:not(:disabled){transform:translateY(1px)}
 button.x:disabled{opacity:.4;cursor:default}
 button.p{background:var(--lime);border-color:var(--lime);color:var(--bg);font-weight:600}
@@ -269,3 +269,8 @@ dialog.ovr h2{color:var(--orange)}
 .twin input[type=time]{width:110px}
 .tok{user-select:all}
 input.narrow{width:90px}
+/* phase 8: simulated devices/radios */
+.b.simdev{color:var(--gold);border-color:var(--gold);font-size:10px;font-weight:700}
+.simmark{font-size:10px;font-weight:700;color:var(--gold);letter-spacing:.04em}
+input[readonly]:not(.pv){opacity:.7}
+.form .full{grid-column:1/-1}

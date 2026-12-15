@@ -167,6 +167,14 @@
         <button class="x" id="netSave">Save</button></div>
       <p class="l" id="netState"></p>
     </div>
+    <div class="card" id="simCard">
+      <h2>Simulator</h2>
+      <p class="l">The built-in simulator runs simulated devices and FlexRadios on this computer, so you can try SSA² without
+        hardware. Tick "Simulated" when you add a device or radio. On the simulator page you can press PTT or tune a radio.</p>
+      <p class="l" id="simState"></p>
+      <div class="row"><a class="x" id="simPage" target="_blank" rel="noopener" hidden>Open simulator page</a>
+        <button class="x" id="simDemo" data-perm="config.write">Load demo setup</button></div>
+    </div>
     <div class="card">
       <h2>Update</h2>
       <label class="chk"><input type="checkbox" id="updCheck"> Check once a day for a new release (GitHub, needs internet access)</label>

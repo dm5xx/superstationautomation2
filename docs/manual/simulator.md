@@ -1,0 +1,45 @@
+# The simulator
+
+The simulator is a pretend station inside SSA². It behaves like real relay boards (DeviceClass3 / qro.cz
+controllers) and a real FlexRadio, but it only exists on your computer. Use it to learn SSA², to try a new button
+before you use it on the real station, or to show SSA² to a friend.
+
+## Simulated devices
+
+When you add a device under **Settings > Devices > New device**, tick **Simulated**:
+
+![A new device that runs in the simulator](img/device-simulated.png)
+
+- SSA² fills in **Host** (`127.0.0.1`, this computer) and a free **Port** by itself. You cannot change them.
+- A simulated device can have up to 16 banks.
+- Everything else works like a real device: buttons, the bank view, snapshots, PTT.
+
+FlexRadios have the same **Simulated** box under **Flex > New radio**.
+
+If you untick **Simulated** later, the device becomes a real one again and you type in its real address.
+
+## The simulator card
+
+**Settings > Simulator** tells you whether the simulator runs and how many devices and radios it simulates.
+
+![The simulator card in the settings](img/simulator-card.png)
+
+- The simulator starts by itself as soon as one device or radio is simulated, and stops when none is left.
+- **Open simulator page** opens the simulator's own page. It only works on the computer that runs SSA².
+- **Load demo setup** is only active while the station is completely empty.
+
+## The simulator page
+
+On the simulator page you play the part of the station:
+
+![The simulator page](img/simulator-page.png)
+
+- Every simulated device shows its banks. A green key is a relay that is on.
+- **PTT** presses the transmit key of that device; click it again to let go. Try it: while PTT is pressed, SSA²
+  holds every switching step for this device in the TX queue and only goes on after you release PTT.
+- **online** switches the device off and on, so you can see what SSA² does when a device disappears.
+- On the **Flex** tab you can tune the simulated radio: type a new frequency for the TX slice (the one with the dot
+  in the **TX** column). Type `7.100000` and the "40 m band" rule of the demo switches the station to 40 m.
+
+Good to know: when you change a simulated device (for example its banks), the simulator restarts and all simulated
+relays start again from "off".

@@ -5,8 +5,9 @@ all qro.cz controllers, WT32-ETH01 boards running DeviceClass3 firmware (HTTP AP
 UI/UX ideas come from `../caesar`; the DeviceClass3 HTTP API is the device contract (`../../DeviceClass3`).
 Predecessor: github.com/dm5xx/SuperStationAutomation (reference only). General rules: `~/.claude/CLAUDE.md`.
 Shared knowledge (datasheets, protocols, test patterns): `~/knowledge` (the SessionStart hook lists matching entries).
-Binding rules: the `~/knowledge/practices/*` files the hook lists as RULES (OOP, SOLID, patterns; the C++/ESP32
-ones apply to firmware only). Review with the `practices-reviewer` agent on request.
+Binding rules: the `~/knowledge/practices/*` files the hook lists as RULES; for this app above all
+`practices/node-web-app.md` (English texts, tests + coverage gate, living manual, review). The C++/ESP32 ones apply
+to firmware only. Review with the `practices-reviewer` agent on request.
 kb: qro.cz flexradio mqtt node-exe pkg playwright websocket wt32-eth01
 
 ## Context (read before exploring; do not re-derive)
@@ -27,3 +28,4 @@ Never read: `node_modules/`, `dist/`, `test-results/`, generated files.
 - Added/renamed files, classes, exports -> `python tools/gen_context.py`.
 - Data flow / persistence changed -> architecture.md; commands/gotchas -> workflows.md.
 - New research -> ~/knowledge (not this project); project-only decisions -> .claude/context/.
+- UI or feature changed -> manual chapter in `docs/manual/` + screenshots (`npm run manual`), unasked.

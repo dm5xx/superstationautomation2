@@ -6,14 +6,14 @@ const path = require('node:path');
 /** A complete, valid configuration that uses every step, check and condition type once. */
 function validConfig() {
   return {
-    schemaVersion: 3,
+    schemaVersion: 4,
     devices: [
-      { id: 'remotius', name: 'REMOTIUS', kind: 'dc3', host: '127.0.0.1', port: 5901, transport: 'ws', banks: 5, txSource: 'ptt', holdMs: 1000 },
-      { id: 'wt32', name: 'WT32', kind: 'dc3', host: 'wt32.local', port: 5904, transport: 'http', banks: 2, txSource: 'none', holdMs: 0 },
+      { id: 'remotius', name: 'REMOTIUS', kind: 'dc3', host: '127.0.0.1', port: 5901, transport: 'ws', banks: 5, txSource: 'ptt', holdMs: 1000, simulated: false },
+      { id: 'wt32', name: 'WT32', kind: 'dc3', host: 'wt32.local', port: 5904, transport: 'http', banks: 2, txSource: 'none', holdMs: 0, simulated: false },
     ],
     flexRadios: [
       {
-        id: 'flex', name: 'FLEX-6600', host: '192.168.0.50', port: 4992, settleMs: 200, quietMs: 500, rulesEnabled: true,
+        id: 'flex', name: 'FLEX-6600', host: '192.168.0.50', port: 4992, settleMs: 200, quietMs: 500, rulesEnabled: true, simulated: false,
         rules: [{ id: 'r20', name: '20 m', minHz: 14000000, maxHz: 14350000, buttonId: 'b20' }],
       },
     ],
@@ -61,7 +61,7 @@ function validConfig() {
       },
     ],
     groups: [{ id: 'bands', name: 'Bänder', collapsed: false, buttonIds: ['b20'] }],
-    settings: { updateCheck: true },
+    settings: { updateCheck: true, simulator: { controlPort: 15900 } },
   };
 }
 

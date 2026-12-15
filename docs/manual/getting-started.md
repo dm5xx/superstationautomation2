@@ -1,0 +1,40 @@
+# Getting started
+
+## 1. Create the first admin
+
+When SSA² starts for the very first time, nobody has an account yet. SSA² asks you to create the first **admin**.
+The admin may change everything: devices, buttons, users and settings.
+
+![The form for the first admin](img/first-admin.png)
+
+1. Type a name, for example `admin`.
+2. Type a password with at least 8 characters, twice.
+3. Click **Create and log in**.
+
+Keep the password somewhere safe. Without an admin password nobody can change the settings any more.
+
+## 2. Demo setup or empty start?
+
+Right after that, SSA² asks whether you want a **demo setup**.
+
+![SSA² offers the demo setup](img/demo-offer.png)
+
+- **Load demo setup** fills SSA² with an example station: three relay boards, one FlexRadio, buttons for 20 m and
+  40 m, buttons for an amplifier, and two frequency rules. All of it is **simulated**: it runs inside SSA² on your
+  computer, so no real relay moves. This is the best way to look around and learn.
+- **Start empty** gives you an empty station. You then add your real devices under **Settings**.
+
+You can change or delete everything from the demo later. If you started empty, you can still load the demo from
+**Settings > Simulator**, as long as the station is empty.
+
+## 3. The dashboard
+
+After loading the demo you see the dashboard:
+
+![The dashboard with the demo setup](img/dashboard-demo.png)
+
+- **At the top right** every device and radio has a small badge. Green means "online". **SIM** means "simulated".
+- **Runs** shows what SSA² is doing or just did. Here the simulated FlexRadio is on 14.200 MHz, so the frequency
+  rule "20 m band" switched the station to 20 m by itself. Each step turned green when the device confirmed it.
+- **Bands** and **Amplifier** are groups of buttons. Click a button and SSA² runs its steps one after the other.
+  The small **test** corner runs the button as a dry run: SSA² shows the steps but switches nothing.

@@ -7,7 +7,7 @@ const fmtMHz = (hz) => (Number.isInteger(hz) ? (hz / 1e6).toFixed(6).replace(/(\
 /**
  * Store + /live client. Events (CustomEvent, detail): 'link' (state 'online'|'connecting'|'offline'),
  * 'devices' (devices or TX states changed), 'radios', 'runs', 'run' (run), 'warning' (text), 'config' (config),
- * 'loggedout', 'update' (UpdateChecker state).
+ * 'loggedout', 'update' (UpdateChecker state), 'simulator' (built-in simulator state).
  */
 class Live extends EventTarget {
   constructor() {
@@ -18,6 +18,7 @@ class Live extends EventTarget {
     this.radios = new Map(); // id -> {id, name, online, usable, interlock, ssaReady, tx, transmitting, rule}
     this.runs = new Map(); // id -> public run object
     this.queued = 0;
+    this.simulator = null; // {status, controlUrl, error, devices, radios}
     this.config = null;
     this.revision = null;
     this.ws = null;
@@ -145,6 +146,8 @@ class Live extends EventTarget {
         this.emit('radios');
         this.emit('runs');
         if (m.update) this.emit('update', m.update);
+        this.simulator = m.simulator || null;
+        this.emit('simulator', this.simulator);
         if (m.revision !== this.revision) this.loadConfig().catch(() => {});
         break;
       case 'device':
@@ -174,6 +177,10 @@ class Live extends EventTarget {
         break;
       case 'update':
         this.emit('update', m.update);
+        break;
+      case 'simulator':
+        this.simulator = m.simulator;
+        this.emit('simulator', m.simulator);
         break;
       case 'config':
         if (m.revision !== this.revision) this.loadConfig().catch(() => {});

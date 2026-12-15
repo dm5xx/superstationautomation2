@@ -39,6 +39,7 @@ class BankView {
     const busy = this.#busyRun(d.id);
     const head = el('h2', {},
       el('span', { textContent: d.name }),
+      simTag(d),
       el('span', { className: `b ${online ? 'connected' : 'disconnected'}`, textContent: online ? 'online' : 'offline' }),
       this.live.hasTx(d.id) ? el('span', { className: `b txs ${tx}`, title: `TX source: ${this.live.txSourceText(d)}` }, el('span', { className: `ptt ${tx}` }), TX_LABEL[tx]) : null,
       info && info.status && info.status.locked ? el('span', { className: 'b tx', textContent: 'locked' }) : null,

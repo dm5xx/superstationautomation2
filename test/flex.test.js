@@ -39,7 +39,7 @@ function fakeRadio(radio, events) {
   return c;
 }
 
-const radioCfg = (extra = {}) => ({ id: 'flex', name: 'FLEX', host: 'h', port: 4992, settleMs: 200, quietMs: 500, rulesEnabled: true, rules: [], ...extra });
+const radioCfg = (extra = {}) => ({ id: 'flex', name: 'FLEX', host: 'h', port: 4992, settleMs: 200, quietMs: 500, rulesEnabled: true, simulated: false, rules: [], ...extra });
 const rule = (id, minHz, maxHz, buttonId) => ({ id, name: id, minHz, maxHz, buttonId });
 
 function flexHarness({ devices, radios = [radioCfg()], buttons = [] }) {
@@ -58,7 +58,7 @@ function flexHarness({ devices, radios = [radioCfg()], buttons = [] }) {
   const radioReg = new FlexRegistry({ createConnection: (r) => { rconns[r.id] = fakeRadio(r, events); return rconns[r.id]; } });
   const interlocks = new InterlockCoordinator({ radios: radioReg, timer });
   const guard = new TxGuard({ clock, timer, devices: registry, radios: radioReg, interlocks });
-  const cfg = { schemaVersion: 3, devices, flexRadios: radios, buttons, groups: [], settings: { updateCheck: false } };
+  const cfg = { schemaVersion: 4, devices, flexRadios: radios, buttons, groups: [], settings: { updateCheck: false, simulator: { controlPort: 15900 } } };
   const config = {
     revision: 1, get: () => structuredClone(cfg),
     async save(next) { Object.assign(cfg, next); this.revision += 1; apply(); return this.revision; },
@@ -84,7 +84,7 @@ function flexHarness({ devices, radios = [radioCfg()], buttons = [] }) {
 
 // two devices: "ant" is switched by the 20 m rule chain of the Flex, "rx" is not
 const station = (extra = {}) => flexHarness({
-  devices: [dev('ant', { txSource: 'none', holdMs: 300 }), dev('rx', { txSource: 'none', holdMs: 0 })],
+  devices: [dev('ant', { txSource: 'none', holdMs: 300 }), dev('rx', { txSource: 'none', holdMs: 0, simulated: false })],
   radios: [radioCfg({ rules: [rule('r20', 14000000, 14350000, 'b20'), rule('r40', 7000000, 7200000, 'b40')] })],
   buttons: [btn('b20', [pin('ant', 0, 1, true, 100), pin('ant', 0, 2, true)]), btn('b40', [bankStep('ant', 0, 1)]), btn('brx', [pin('rx', 0, 0, true)])],
   ...extra,

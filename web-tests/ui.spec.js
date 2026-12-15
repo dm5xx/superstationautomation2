@@ -24,6 +24,10 @@ test('first run: setup form creates the admin, shell with logo and tabs', async 
   await page.fill('#lPass2', 'geheim123');
   await page.click('#loginBtn');
   await expect(page.locator('#shell')).toBeVisible();
+  // phase 8: the demo setup is offered once; this suite builds its own station, so it starts empty
+  await expect(page.locator('dialog[open] h2')).toHaveText('Start with a demo setup?');
+  await page.click('dialog[open] button:has-text("Start empty")');
+  await expect(page.locator('dialog[open]')).toHaveCount(0);
   await expect(page.locator('header h1 img')).toHaveAttribute('src', 'logo.svg');
   await expect(page.locator('#tabs button')).toHaveText(['Dashboard', 'Devices', 'Snapshots', 'Flex', 'Settings', 'Log']);
   await expect(page.locator('#who')).toContainText('admin');

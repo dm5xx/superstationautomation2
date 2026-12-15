@@ -18,8 +18,9 @@ class LiveHub {
    * @param {{httpServer:import('./HttpServer').HttpServer, devices:object, radios:object, rules:object,
    *          guard:object, engine:object, config:object, updates?:object, log?:(m:string)=>void}} deps
    */
-  constructor({ httpServer, devices, radios, rules, guard, engine, config, updates = null, log = () => {} }) {
+  constructor({ httpServer, devices, radios, rules, guard, engine, config, updates = null, simulator = null, log = () => {} }) {
     this.updates = updates;
+    this.simulator = simulator;
     this.http = httpServer;
     this.devices = devices;
     this.radios = radios;
@@ -38,6 +39,7 @@ class LiveHub {
     engine.on('run', (run) => this.broadcast({ type: 'run', run, queued: engine.queued }));
     engine.on('warning', (text) => this.broadcast({ type: 'warning', text }));
     if (updates) updates.on('state', (update) => this.broadcast({ type: 'update', update }));
+    if (simulator) simulator.on('state', (state) => this.broadcast({ type: 'simulator', simulator: state }));
     this.unsubscribeConfig = config.onChange((_cfg, revision) => this.broadcast({ type: 'config', revision }));
     this.recheck = setInterval(() => this.#recheck(), RECHECK_MS);
   }
@@ -79,6 +81,7 @@ class LiveHub {
       type: 'hello', devices: this.devices.list(), tx: this.guard.states(), txSources: this.guard.sources(),
       radios: this.radios.list().map((r) => this.#radio(r)), runs: this.engine.runs(),
       queued: this.engine.queued, revision: this.config.revision, update: this.updates ? this.updates.state() : null,
+      simulator: this.simulator ? this.simulator.state() : null,
     });
   }
 

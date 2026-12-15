@@ -14,7 +14,11 @@ FlexRadio automation by frequency rules.
 - **Docker (Linux):** `compose.yml` + `update.sh` from [docker/](docker/).
 - StreamDeck / scripts: `http://<host>:<port>/execute?command=<button>&token=<token>`.
 
-Details: [docs/INSTALL.md](docs/INSTALL.md).
+Details: [docs/INSTALL.md](docs/INSTALL.md). User manual: [docs/manual/](docs/manual/README.md).
+
+## Try it without hardware
+At the first start SSA² offers a **demo setup**: simulated relay boards and a simulated FlexRadio run in the
+built-in simulator on the same computer. Any device or radio can be marked **Simulated** (Settings).
 
 ## Supported devices
 - qro.cz controllers with DM5XX firmware (porcellus) and WT32-ETH01 boards with DeviceClass3 / caesar firmware
@@ -46,12 +50,18 @@ The first visit asks for the first admin account. Environment variables:
 
 ## Tests
 ```
-npm test             # unit + API tests (node:test), code index check
+npm test             # unit + API tests (node:test) with coverage gate, code index check
+npm run test:fast    # the same tests without coverage
 npm run test:ui      # browser tests (Playwright)
+npm run manual       # screenshots for docs/manual (after every UI change)
 ```
 The device simulator [station-sim](https://github.com/dm5xx/station-sim) provides DC3 controllers, a FlexRadio and
-an HTTP test service for development without hardware.
+an HTTP test service for development without hardware; SSA² also uses it as its built-in simulator.
 
 ## License
 See [LICENSE](LICENSE) (personal, educational and research use; no commercial use; modifications go back to this
 repository). The logo mark comes from the caesar UI of DeviceClass3 (same author).
+
+The built-in simulator is [station-sim](https://github.com/dm5xx/station-sim) (same author), licensed under
+GPL-2.0-only (its license text ships in `node_modules/station-sim/LICENSE`). It runs as a separate program that
+SSA² starts and talks to over the network only; its source code is available at the link above.

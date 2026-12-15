@@ -41,7 +41,7 @@ class LoginView {
     try {
       const r = await Api.post(this.setup ? '/api/auth/setup' : '/api/auth/login', { name, password });
       $('login').hidden = true;
-      this.onLoggedIn(r.user);
+      this.onLoggedIn(r.user, this.setup);
     } catch (e) {
       $('loginMsg').textContent = e.status === 401 ? 'Wrong name or password.' : e.message;
     }
@@ -155,7 +155,8 @@ class Shell {
     this.backupCard = new BackupCard(this);
     this.updateCard = new UpdateCard(this, this.live);
     this.networkCard = new NetworkCard(this.live);
-    this.login = new LoginView((user) => this.enter(user));
+    this.simulatorCard = new SimulatorCard(this, this.live);
+    this.login = new LoginView((user, firstRun) => this.enter(user, firstRun));
     Api.onUnauthorized = () => this.start();
     Api.onReachable = (ok) => { if (!ok) this.#link('offline'); };
     this.live.on('link', (state) => this.#link(state));
@@ -202,12 +203,14 @@ class Shell {
     if (state.user) this.#apply(state.user);
   }
 
-  enter(user) {
+  /** `firstRun`: the admin was just created -> offer the demo setup (phase 8). */
+  enter(user, firstRun = false) {
     this.#apply(user);
     $('login').hidden = true;
     $('shell').hidden = false;
     if (!this.live.running) this.live.start();
     this.#showTab();
+    if (firstRun && this.can('config.write')) this.simulatorCard.offerDemo();
   }
 
   #apply(user) {
@@ -234,7 +237,7 @@ class Shell {
       const b = el('span', {
         className: `b dev flex ${info && info.online ? 'connected' : 'disconnected'}`,
         title: `${r.name}: ${info && info.online ? `online, interlock ${info.interlock || '?'}` : 'offline'}${tx ? `, TX slice ${tx.letter || tx.index}` : ''}`,
-      }, el('span', { className: `ptt ${state}` }), text);
+      }, el('span', { className: `ptt ${state}` }), text, r.simulated ? el('span', { className: 'simmark', textContent: 'SIM' }) : null);
       b.dataset.radio = r.id;
       b.dataset.tx = state;
       return b;
@@ -244,7 +247,7 @@ class Shell {
       const online = Boolean(info && info.online);
       const tx = this.live.tx[d.id] || 'idle';
       const b = el('span', { className: `b dev ${online ? 'connected' : 'disconnected'}`, title: `${d.name}: ${online ? 'online' : 'offline'}, TX ${tx}` },
-        this.live.hasTx(d.id) ? el('span', { className: `ptt ${tx}` }) : null, d.name);
+        this.live.hasTx(d.id) ? el('span', { className: `ptt ${tx}` }) : null, d.name, d.simulated ? el('span', { className: 'simmark', textContent: 'SIM' }) : null);
       b.dataset.device = d.id;
       b.dataset.tx = tx;
       return b;
@@ -272,6 +275,7 @@ class Shell {
     if (tab === 'settings' && this.can('tokens.manage')) this.tokensCard.load();
     if (tab === 'settings' && this.can('config.write')) this.networkCard.load();
     if (tab === 'settings') this.updateCard.render();
+    if (tab === 'settings') this.simulatorCard.render();
     if (tab === 'settings') {
       this.devicesCard.render();
       this.groupsCard.render();

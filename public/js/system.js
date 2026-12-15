@@ -378,3 +378,68 @@ class NetworkCard {
     }
   }
 }
+
+/**
+ * Settings > Simulator (phase 8): state of the built-in simulator, link to its page, "Load demo setup" for an empty
+ * station; offerDemo() asks right after the first admin was created.
+ */
+class SimulatorCard {
+  constructor(shell, live) {
+    this.shell = shell;
+    this.live = live;
+    live.on('simulator', () => this.render());
+    live.on('config', () => this.render());
+    $('simDemo').addEventListener('click', () => this.#loadDemo());
+  }
+
+  get empty() {
+    const c = this.live.config;
+    return Boolean(c) && ['devices', 'flexRadios', 'buttons', 'groups'].every((k) => !c[k].length);
+  }
+
+  render() {
+    const s = this.live.simulator;
+    const text = !s || s.status === 'off'
+      ? 'Not running: no simulated device or radio is configured.'
+      : s.status === 'starting' ? 'Starting…'
+        : s.status === 'running' ? `Running: ${s.devices} simulated device(s), ${s.radios} simulated radio(s).`
+          : `Error: ${s.error}`;
+    $('simState').textContent = text;
+    $('simState').className = `l ${s && s.status === 'error' ? 'warn' : ''}`;
+    const page = $('simPage');
+    page.hidden = !(s && s.status === 'running' && s.controlUrl);
+    if (!page.hidden) {
+      page.href = s.controlUrl;
+      page.title = 'Opens on the computer that runs SSA² (127.0.0.1)';
+    }
+    $('simDemo').disabled = !this.empty;
+    $('simDemo').title = this.empty ? 'Fill the empty station with a demo setup on the simulator' : 'Only for an empty station (no devices, radios, buttons or groups)';
+  }
+
+  offerDemo() {
+    formDialog({
+      title: 'Start with a demo setup?',
+      okText: 'Load demo setup',
+      cancelText: 'Start empty',
+      rows: [el('p', {
+        className: 'l full',
+        textContent: 'The demo adds three simulated relay boards, a simulated FlexRadio, buttons for 20 m, 40 m and an amplifier, '
+          + 'and two frequency rules. Everything runs in the built-in simulator on this computer, so nothing real is switched. '
+          + 'You can change or delete all of it later, or load it from Settings > Simulator.',
+      })],
+      onOk: () => this.#loadDemo(),
+    });
+  }
+
+  async #loadDemo() {
+    try {
+      await Api.post('/api/simulator/demo');
+      await this.live.loadConfig();
+      Toast.show('Demo setup loaded. The simulated devices come online in a few seconds.');
+      location.hash = 'dashboard';
+    } catch (e) {
+      Toast.show(e.message, 'err', 7000);
+      throw e;
+    }
+  }
+}

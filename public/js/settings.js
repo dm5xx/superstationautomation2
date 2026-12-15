@@ -38,9 +38,9 @@ async function applyConfig(live, fn) {
 }
 
 /** Modal form dialog; onOk throws to keep it open with the message shown. */
-function formDialog({ title, rows, okText = 'Save', onOk, wide = false }) {
+function formDialog({ title, rows, okText = 'Save', cancelText = 'Cancel', onOk, wide = false }) {
   const msg = el('div', { className: 'msg err' });
-  const cancel = el('button', { className: 'x', type: 'button', textContent: 'Cancel' });
+  const cancel = el('button', { className: 'x', type: 'button', textContent: cancelText });
   const form = el('form', {}, el('h2', { textContent: title }), el('div', { className: 'form' }, ...rows), msg,
     el('div', { className: 'row' }, el('button', { className: 'x p', textContent: okText }), cancel));
   const dlg = el('dialog', { className: wide ? 'wide' : '' }, form);
@@ -83,7 +83,7 @@ class DevicesCard {
       edit.addEventListener('click', () => this.edit(d));
       const del = el('button', { className: 'x d', textContent: 'Delete' });
       del.addEventListener('click', () => this.remove(d));
-      const row = el('tr', {}, el('td', { textContent: d.name }), el('td', { className: 'pv', textContent: d.id }),
+      const row = el('tr', {}, el('td', {}, d.name, ' ', simTag(d)), el('td', { className: 'pv', textContent: d.id }),
         el('td', { className: 'br', textContent: `${d.host}:${d.port}` }), el('td', { textContent: d.transport.toUpperCase() }),
         el('td', { textContent: String(d.banks) }),
         el('td', { textContent: this.live.txSourceText(d) }),
@@ -97,7 +97,7 @@ class DevicesCard {
   /** `preset` (new device only): {name, host, port, banks} from "Find devices". */
   edit(device, preset = null) {
     const cfg = this.live.config;
-    const d = device ? clone(device) : { id: '', name: '', kind: 'dc3', host: '', port: 80, transport: 'ws', banks: 1, txSource: 'none', holdMs: 0, ...(preset || {}) };
+    const d = device ? clone(device) : { id: '', name: '', kind: 'dc3', host: '', port: 80, transport: 'ws', banks: 1, txSource: 'none', holdMs: 0, simulated: false, ...(preset || {}) };
     const name = el('input', { id: 'dName', value: d.name, required: true, maxLength: 60 });
     const id = el('input', { id: 'dId', value: d.id, readOnly: true, className: 'pv' });
     const newId = () => { id.value = idFrom(name.value, cfg.devices.map((x) => x.id), 'device'); };
@@ -109,15 +109,34 @@ class DevicesCard {
     const banks = el('input', { id: 'dBanks', type: 'number', min: 1, max: 64, value: d.banks, required: true });
     const txSource = el('select', { id: 'dTx' }, opt('none', 'none (no PTT wired)', d.txSource === 'none'), opt('ptt', 'PTT of the device', d.txSource === 'ptt'));
     const hold = el('input', { id: 'dHold', type: 'number', min: 0, max: 60000, value: d.holdMs, required: true });
+    const sim = el('input', { id: 'dSim', type: 'checkbox', checked: d.simulated });
+    const real = { host: d.simulated ? '' : d.host, port: d.simulated ? 80 : d.port };
+    // simulated: SSA² runs the device in the built-in simulator on 127.0.0.1 with a port of its own
+    const applySim = async () => {
+      host.readOnly = sim.checked;
+      port.readOnly = sim.checked;
+      banks.max = sim.checked ? 16 : 64;
+      if (sim.checked) {
+        host.value = '127.0.0.1';
+        port.value = d.simulated ? d.port : (await Api.get('/api/simulator')).nextPort;
+      } else {
+        host.value = real.host;
+        port.value = real.port;
+      }
+    };
+    sim.addEventListener('change', () => applySim().catch((e) => Toast.show(e.message, 'err')));
+    applySim().catch(() => {});
     formDialog({
       title: device ? `Device ${device.name}` : 'New device',
-      rows: [...field('Name', name), ...field('Id', id), ...field('Host', host), ...field('Port', port),
+      rows: [...field('Name', name), ...field('Id', id),
+        ...field('Simulated', el('label', { className: 'chk' }, sim, ' Run this device in the built-in simulator (for trying things out, up to 16 banks)')),
+        ...field('Host', host), ...field('Port', port),
         ...field('Transport', transport), ...field('Banks', banks), ...field('TX source', txSource), ...field('TX hold (ms)', hold),
         el('span'), el('p', { className: 'l', textContent: 'While the TX source shows TX (and during the hold time after it), switching on this device waits in the TX queue. A FlexRadio is added as TX source automatically when one of its frequency rules switches this device.' })],
       onOk: async () => {
         Object.assign(d, {
           id: id.value, name: name.value.trim(), host: host.value.trim(), port: port.valueAsNumber, transport: transport.value,
-          banks: banks.valueAsNumber, txSource: txSource.value, holdMs: hold.valueAsNumber,
+          banks: banks.valueAsNumber, txSource: txSource.value, holdMs: hold.valueAsNumber, simulated: sim.checked,
         });
         await mutateConfig(this.live, (c) => {
           const i = c.devices.findIndex((x) => x.id === d.id);

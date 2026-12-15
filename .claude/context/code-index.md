@@ -21,12 +21,14 @@ Types and public methods per header, line counts, constants and UI functions. Op
   classes: `JsonlRunLog`
 - **ScryptHasher.js (37)**
   classes: `ScryptHasher`
+- **SimProcess.js (72)**
+  classes: `SimProcess`
 - **UdpDiscovery.js (130)**
   classes: `UdpDiscovery`
 
 ### src/app/
 
-- **App.js (129)**
+- **App.js (138)**
 
 ### src/core/
 
@@ -88,12 +90,12 @@ Types and public methods per header, line counts, constants and UI functions. Op
 
 ### src/core/model/
 
-- **ConfigValidator.js (274)**
+- **ConfigValidator.js (301)**
   classes: `ConfigValidator`
 - **Issues.js (98)**
   classes: `ValidationError, Issues`
-- **Limits.js (17)**
-- **Migrations.js (54)**
+- **Limits.js (19)**
+- **Migrations.js (65)**
   classes: `Migrations`
 - **SnapshotValidator.js (39)**
   classes: `SnapshotValidator`
@@ -102,6 +104,13 @@ Types and public methods per header, line counts, constants and UI functions. Op
 
 - **StepText.js (116)**
 
+### src/core/sim/
+
+- **DemoSetup.js (80)**
+- **SimSpec.js (41)**
+- **SimulatorService.js (133)**
+  classes: `SimulatorService`
+
 ### src/server/
 
 - **ApiRoutes.js (88)**
@@ -109,10 +118,11 @@ Types and public methods per header, line counts, constants and UI functions. Op
 - **FlexRoutes.js (22)**
 - **HttpServer.js (183)**
   classes: `HttpServer`
-- **LiveHub.js (113)**
+- **LiveHub.js (116)**
   classes: `LiveHub`
 - **Router.js (56)**
   classes: `HttpError, Router`
+- **SimulatorRoutes.js (24)**
 - **StationRoutes.js (45)**
 - **SystemRoutes.js (81)**
 
@@ -124,54 +134,60 @@ Types and public methods per header, line counts, constants and UI functions. Op
 
 - **api.test.js (171)**
 - **dc3-sim.test.js (123)**
-- **delivery.test.js (76)**
+- **delivery.test.js (94)**
 - **exec.test.js (290)**
 - **fixtures.js (171)**
 - **flex-sim.test.js (132)**
 - **flex.test.js (286)**
 - **harness.js (51)**
 - **health.test.js (11)**
-- **model.test.js (133)**
+- **manual.test.js (26)**
+- **model.test.js (171)**
+- **sim.test.js (252)**
 - **station.test.js (162)**
 - **store-auth.test.js (146)**
 - **system.test.js (320)**
 
 ### web-tests/
 
+- **demo.spec.js (77)**
+- **manual.spec.js (55)**
+- **serve-demo.js (17)**
 - **serve.js (46)**
-- **ui.spec.js (557)**
+- **ui.spec.js (561)**
 
 ### tools/
 
+- **coverage-gate.js (54)**
 - gen_context.py (155)
 - **release.js (74)**
 
 ### public/
 
-- **index.html (204)**
-- style.css (271)
+- **index.html (212)**
+- style.css (276)
 
 ### public/js/
 
-- **app.js (287)**
+- **app.js (291)**
   classes: `LoginView, PasswordDialog, UsersCard, Shell`
-- **core.js (142)**
+- **core.js (145)**
   classes: `ApiError`
 - **dashboard.js (188)**
   classes: `Dashboard`
-- **devices.js (126)**
+- **devices.js (127)**
   classes: `BankView`
 - **editor.js (540)**
   classes: `ButtonEditor`
-- **flex.js (206)**
+- **flex.js (224)**
   classes: `FlexView`
-- **live.js (190)**
+- **live.js (197)**
   classes: `Live`
 - **log.js (48)**
   classes: `LogView`
-- **settings.js (248)**
+- **settings.js (267)**
   classes: `DevicesCard, GroupsCard, ButtonsCard`
 - **snapshots.js (154)**
   classes: `SnapshotView`
-- **system.js (380)**
-  classes: `DiscoveryDialog, TokensCard, BackupCard, UpdateCard, NetworkCard`
+- **system.js (445)**
+  classes: `DiscoveryDialog, TokensCard, BackupCard, UpdateCard, NetworkCard, SimulatorCard`

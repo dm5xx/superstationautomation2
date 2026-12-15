@@ -169,7 +169,7 @@ test('backup: export, preview, restore replaces config/users/tokens/snapshots an
   assert.strictEqual((await admin.call('GET', '/api/config')).status, 401, 'the session ended');
   assert.strictEqual((await op2.call('POST', '/api/auth/login', { name: 'op', password: 'bediener1' })).status, 200, 'restored user');
   assert.strictEqual(app.config.get().buttons.length, cfg.buttons.length);
-  assert.deepStrictEqual(app.config.get().settings, { updateCheck: true });
+  assert.deepStrictEqual(app.config.get().settings, { updateCheck: true, simulator: { controlPort: 15900 } });
   assert.deepStrictEqual((await op2.call('GET', '/api/snapshots')).data.snapshots.map((s) => s.name), ['keep']);
   assert.strictEqual(app.tokens.list()[0].token, backup.tokens.tokens[0].token);
 });

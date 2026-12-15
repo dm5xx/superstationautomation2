@@ -47,7 +47,7 @@ test('app.start listens per settings; GET /api/network (admin) shows stored vs. 
   const app = await createApp({ dataDir: tempDir(t), log: () => {} });
   t.after(() => app.close());
   const free = await freePort();
-  await app.config.save({ ...app.config.get(), settings: { updateCheck: false, network: { lan: false, port: free } } }, app.config.revision);
+  await app.config.save({ ...app.config.get(), settings: { ...app.config.get().settings, updateCheck: false, network: { lan: false, port: free } } }, app.config.revision);
   const { host, port } = await app.start({ SSA_HOST: '127.0.0.1' });
   assert.deepStrictEqual({ host, port }, { host: '127.0.0.1', port: free });
   const base = `http://127.0.0.1:${port}`;
@@ -73,4 +73,22 @@ test('release: next version for patch / minor / major, anything else refused', (
   assert.strictEqual(nextVersion('0.1.9', 'minor'), '0.2.0');
   assert.strictEqual(nextVersion('1.4.2', 'major'), '2.0.0');
   assert.throws(() => nextVersion('0.1.0', 'huge'), /patch, minor or major/);
+});
+
+test('coverage gate: lcov parsed per layer, below the minimum fails', () => {
+  const { parseLcov, evaluate } = require('../tools/coverage-gate');
+  const lcov = [
+    'TN:', 'SF:src\\core\\A.js', 'LF:100', 'LH:95', 'BRF:20', 'BRH:16', 'end_of_record',
+    'SF:src/adapters/B.js', 'LF:10', 'LH:7', 'BRF:0', 'BRH:0', 'end_of_record',
+    'SF:tools/x.js', 'LF:10', 'LH:0', 'end_of_record',
+  ].join('\r\n');
+  const files = parseLcov(lcov);
+  assert.equal(files.length, 3);
+  const r = Object.fromEntries(evaluate(files).map((x) => [x.layer, x]));
+  assert.equal(r.core.lines, 95);
+  assert.equal(r.core.branches, 80);
+  assert.equal(r.core.ok, false, 'branches 80 < 85');
+  assert.equal(r.adapters.ok, false, 'lines 70 < 80');
+  assert.equal(r.server.files, 0);
+  assert.equal(r.server.ok, true, 'a layer without files passes');
 });

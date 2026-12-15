@@ -140,3 +140,6 @@ const OverrideDialog = {
     });
   },
 };
+
+/** "SIM" tag for a simulated device or radio (phase 8: built-in simulator), else null. */
+const simTag = (x) => (x && x.simulated ? el('span', { className: 'b simdev', textContent: 'SIM', title: 'Simulated by the built-in simulator' }) : null);

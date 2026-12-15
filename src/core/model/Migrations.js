@@ -29,7 +29,8 @@ class Migrations {
   }
 }
 
-const CONFIG_VERSION = 3;
+const CONFIG_VERSION = 4;
+const SIM_CONTROL_PORT = 15900; // default port of the simulator page (phase 8); simulated devices use the ports above it
 const USERS_VERSION = 1;
 const SNAPSHOT_VERSION = 1;
 const TOKENS_VERSION = 1;
@@ -39,16 +40,26 @@ const configMigrations = new Migrations('config', CONFIG_VERSION, {
   1: (doc) => ({ ...doc, flexRadios: (doc.flexRadios || []).map((r) => ({ rulesEnabled: false, ...r })) }),
   // v3 (phase 5): station-wide settings; the daily update check starts switched on (user decision 2026-12-15)
   2: (doc) => ({ ...doc, settings: { updateCheck: true, ...(doc.settings || {}) } }),
+  // v4 (phase 8): built-in simulator; existing devices and radios are real ones
+  3: (doc) => ({
+    ...doc,
+    devices: (doc.devices || []).map((d) => ({ simulated: false, ...d })),
+    flexRadios: (doc.flexRadios || []).map((r) => ({ simulated: false, ...r })),
+    settings: { simulator: { controlPort: SIM_CONTROL_PORT }, ...(doc.settings || {}) },
+  }),
 });
 const usersMigrations = new Migrations('users', USERS_VERSION);
 const snapshotMigrations = new Migrations('snapshot', SNAPSHOT_VERSION);
 const tokensMigrations = new Migrations('tokens', TOKENS_VERSION);
 
 function emptyConfig() {
-  return { schemaVersion: CONFIG_VERSION, devices: [], flexRadios: [], buttons: [], groups: [], settings: { updateCheck: true } };
+  return {
+    schemaVersion: CONFIG_VERSION, devices: [], flexRadios: [], buttons: [], groups: [],
+    settings: { updateCheck: true, simulator: { controlPort: SIM_CONTROL_PORT } },
+  };
 }
 
 module.exports = {
   Migrations, configMigrations, usersMigrations, snapshotMigrations, tokensMigrations, emptyConfig,
-  CONFIG_VERSION, USERS_VERSION, SNAPSHOT_VERSION, TOKENS_VERSION,
+  CONFIG_VERSION, USERS_VERSION, SIM_CONTROL_PORT, SNAPSHOT_VERSION, TOKENS_VERSION,
 };

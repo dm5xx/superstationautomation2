@@ -116,18 +116,56 @@ test('migrations run step by step and refuse newer or unversioned documents', ()
   assert.throws(() => m.run({ schemaVersion: 4 }), /newer than this software/);
   assert.throws(() => m.run({}), /schemaVersion missing/);
   assert.throws(() => new Migrations('gap', 3, { 1: (d) => d }).run({ schemaVersion: 1 }), /no migration from schemaVersion 2/);
-  assert.strictEqual(configMigrations.current, 3);
+  assert.strictEqual(configMigrations.current, 4);
 });
 
-test('config migration 1 -> 2 -> 3 adds rulesEnabled (off) to every Flex radio, settings, and keeps the rest', () => {
+test('config migration 1 -> 4 adds rulesEnabled (off), settings, simulated (false) + simulator page port, keeps the rest', () => {
   const v1 = validConfig();
   v1.schemaVersion = 1;
   delete v1.flexRadios[0].rulesEnabled;
   delete v1.settings;
+  for (const x of [...v1.devices, ...v1.flexRadios]) delete x.simulated;
   const { doc } = configMigrations.run(v1);
-  assert.strictEqual(doc.schemaVersion, 3);
+  assert.strictEqual(doc.schemaVersion, 4);
   assert.strictEqual(doc.flexRadios[0].rulesEnabled, false);
-  assert.deepStrictEqual(doc.settings, { updateCheck: true });
+  assert.deepStrictEqual(doc.settings, { updateCheck: true, simulator: { controlPort: 15900 } });
+  assert.ok([...doc.devices, ...doc.flexRadios].every((x) => x.simulated === false));
   assert.deepStrictEqual(new ConfigValidator().validate(doc), []);
   assert.deepStrictEqual(configMigrations.run({ schemaVersion: 1, devices: [], buttons: [], groups: [] }).doc.flexRadios, []);
+});
+
+test('config migration 3 -> 4 keeps network settings and an existing simulated flag', () => {
+  const v3 = validConfig();
+  v3.schemaVersion = 3;
+  v3.settings = { updateCheck: false, network: { lan: true, port: 8080 } };
+  delete v3.devices[1].simulated;
+  const { doc } = configMigrations.run(v3);
+  assert.deepStrictEqual(doc.settings, { updateCheck: false, network: { lan: true, port: 8080 }, simulator: { controlPort: 15900 } });
+  assert.strictEqual(doc.devices[0].simulated, false);
+  assert.strictEqual(doc.devices[1].simulated, false);
+});
+
+test('simulated devices/radios: host 127.0.0.1, at most 16 banks, unique ports apart from the simulator page', () => {
+  const cfg = validConfig();
+  Object.assign(cfg.devices[0], { simulated: true, host: '127.0.0.1', port: 15901, banks: 5 });
+  Object.assign(cfg.devices[1], { simulated: true, host: '127.0.0.1', port: 15902, banks: 2 });
+  Object.assign(cfg.flexRadios[0], { simulated: true, host: '127.0.0.1', port: 15903 });
+  assert.deepStrictEqual(new ConfigValidator().validate(cfg), []);
+  cfg.devices[0].banks = 17;
+  cfg.devices[1].host = 'wt32.local';
+  cfg.flexRadios[0].port = 15902;
+  cfg.devices[0].port = 15900;
+  cfg.flexRadios[0].host = '10.0.0.1';
+  const paths = new ConfigValidator().validate(cfg).map((i) => `${i.path}: ${i.message}`);
+  assert.deepStrictEqual(paths.sort(), [
+    'devices[0].banks: a simulated device has at most 16 banks',
+    'devices[0].port: port 15900 is used by the simulator page',
+    'devices[1].host: a simulated device runs on 127.0.0.1',
+    'flexRadios[0].host: a simulated radio runs on 127.0.0.1',
+    'flexRadios[0].port: port 15902 is already used by simulated "WT32"',
+  ]);
+  cfg.devices[0].simulated = 'yes';
+  delete cfg.settings.simulator;
+  const more = new ConfigValidator().validate(cfg).map((i) => i.path);
+  assert.ok(more.includes('devices[0].simulated') && more.includes('settings.simulator'));
 });
