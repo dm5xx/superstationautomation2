@@ -1,0 +1,17 @@
+'use strict';
+
+/** Value limits of the data model. Device limits follow DeviceClass3 src/core/Limits.h (16 pins per bank). */
+module.exports = Object.freeze({
+  PINS_PER_BANK: 16,
+  MAX_BANK_VALUE: 0xffff,
+  MAX_BANKS: 64, // DC3_MAX_BANKS is a build option of the firmware; 64 covers every bank mask width it allows
+  MAX_HOLD_MS: 60000,
+  MAX_SETTLE_MS: 10000,
+  MAX_QUIET_MS: 60000,
+  MAX_DELAY_MS: 600000,
+  MAX_TIMEOUT_MS: 3600000,
+  MIN_INTERVAL_MS: 100,
+  MAX_STEPS: 200,
+  MAX_BODY: 100000,
+  MAX_HZ: 100000000,
+});

@@ -1,0 +1,156 @@
+'use strict';
+const { Issues } = require('../model/Issues');
+const { usersMigrations, USERS_VERSION } = require('../model/Migrations');
+const { ROLE_NAMES } = require('./Roles');
+
+const FILE = 'users.json';
+const NAME = /^[A-Za-z0-9_.-]{1,40}$/;
+const MIN_PASSWORD = 8;
+
+class AuthError extends Error {
+  constructor(message, status = 400) {
+    super(message);
+    this.name = 'AuthError';
+    this.status = status;
+  }
+}
+
+/**
+ * Users in users.json: { name, role, hash, createdAt }. Names match case-insensitively. There is always at
+ * least one admin once set up: the last admin can be neither removed nor demoted. Until the first admin exists
+ * the UI offers the setup form (setupNeeded).
+ */
+class UserService {
+  /**
+   * @param {import('../ports').IStore} store
+   * @param {import('../ports').IPasswordHasher} hasher
+   * @param {import('../ports').IClock} clock
+   */
+  constructor(store, hasher, clock) {
+    this.store = store;
+    this.hasher = hasher;
+    this.clock = clock;
+    this.users = [];
+    this.listeners = new Set();
+    this.dummyHash = null;
+    this.settingUp = false;
+  }
+
+  async load() {
+    const raw = await this.store.read(FILE);
+    if (raw !== null) {
+      const { doc, migrated } = usersMigrations.run(raw);
+      if (!Array.isArray(doc.users)) throw new Error(`${FILE}: users must be a list`);
+      this.users = doc.users;
+      if (migrated) await this.#persist();
+    }
+    this.dummyHash = await this.hasher.hash('timing-equalizer');
+  }
+
+  get setupNeeded() {
+    return this.users.length === 0;
+  }
+
+  list() {
+    return this.users.map(({ name, role, createdAt }) => ({ name, role, createdAt }));
+  }
+
+  find(name) {
+    const key = String(name).toLowerCase();
+    return this.users.find((u) => u.name.toLowerCase() === key) || null;
+  }
+
+  /** The first admin; only possible while no user exists. */
+  async setup(name, password) {
+    if (!this.setupNeeded || this.settingUp) throw new AuthError('setup is already done', 409);
+    this.settingUp = true; // two setup requests at once must not create two admins
+    try {
+      return await this.create(name, password, 'admin');
+    } finally {
+      this.settingUp = false;
+    }
+  }
+
+  /** @returns {Promise<{name:string, role:string}|null>} */
+  async authenticate(name, password) {
+    const user = typeof name === 'string' ? this.find(name) : null;
+    const ok = await this.hasher.verify(String(password), user ? user.hash : this.dummyHash);
+    return user && ok ? { name: user.name, role: user.role } : null;
+  }
+
+  async create(name, password, role) {
+    const is = new Issues();
+    is.string(name, 'name', { pattern: NAME });
+    is.oneOf(role, 'role', ROLE_NAMES);
+    this.#checkPassword(is, password);
+    is.throwIfAny();
+    if (this.find(name)) throw new AuthError(`user "${name}" exists already`, 409);
+    const hash = await this.hasher.hash(password);
+    if (this.find(name)) throw new AuthError(`user "${name}" exists already`, 409); // created while hashing
+    const user = { name, role, hash, createdAt: new Date(this.clock.now()).toISOString() };
+    this.users.push(user);
+    await this.#persist();
+    return { name, role };
+  }
+
+  async setPassword(name, password) {
+    const user = this.#mustFind(name);
+    const is = new Issues();
+    this.#checkPassword(is, password);
+    is.throwIfAny();
+    user.hash = await this.hasher.hash(password);
+    await this.#persist();
+    this.#emit('password', user.name);
+  }
+
+  async setRole(name, role) {
+    const user = this.#mustFind(name);
+    const is = new Issues();
+    is.oneOf(role, 'role', ROLE_NAMES);
+    is.throwIfAny();
+    if (user.role === 'admin' && role !== 'admin' && this.#adminCount() === 1) {
+      throw new AuthError('the last admin cannot be demoted', 409);
+    }
+    user.role = role;
+    await this.#persist();
+  }
+
+  async remove(name) {
+    const user = this.#mustFind(name);
+    if (user.role === 'admin' && this.#adminCount() === 1) throw new AuthError('the last admin cannot be removed', 409);
+    this.users = this.users.filter((u) => u !== user);
+    await this.#persist();
+    this.#emit('removed', user.name);
+  }
+
+  /** fn(event, name) on 'password' and 'removed', so sessions of that user can be ended. */
+  onChange(fn) {
+    this.listeners.add(fn);
+  }
+
+  #emit(event, name) {
+    for (const fn of this.listeners) fn(event, name);
+  }
+
+  #checkPassword(is, password) {
+    if (typeof password !== 'string' || password.length < MIN_PASSWORD) {
+      is.add('password', `must have at least ${MIN_PASSWORD} characters`);
+    } else if (password.length > 200) is.add('password', 'must have at most 200 characters');
+  }
+
+  #mustFind(name) {
+    const user = this.find(name);
+    if (!user) throw new AuthError(`user "${name}" does not exist`, 404);
+    return user;
+  }
+
+  #adminCount() {
+    return this.users.filter((u) => u.role === 'admin').length;
+  }
+
+  #persist() {
+    return this.store.write(FILE, { schemaVersion: USERS_VERSION, users: this.users });
+  }
+}
+
+module.exports = { UserService, AuthError, MIN_PASSWORD };

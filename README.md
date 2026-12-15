@@ -1,0 +1,51 @@
+# SuperStationAutomation²
+
+One click changes the whole station: a button runs a chain of switching steps over many controllers (antenna,
+filter, BPF and amplifier switches), with a delay after each step. Whole station states can be stored and loaded
+again (e.g. `cqww2025cw`), and buttons can be fired from outside (StreamDeck, Node-RED).
+
+Successor of [SuperStationAutomation](https://github.com/dm5xx/SuperStationAutomation): one Node.js server as the
+only runtime, a browser UI in the caesar style, a TX guard that never switches a relay while transmitting, and
+FlexRadio automation by frequency rules.
+
+**Status:** under construction (phase 1 of 7: data model, storage, login and roles, UI shell).
+
+## Supported devices
+- qro.cz controllers with DM5XX firmware (porcellus) and WT32-ETH01 boards with DeviceClass3 / caesar firmware
+  (WebSocket `/xxws` and HTTP, port 59)
+- FlexRadio FLEX-6000/8000 (SmartSDR TCP API, port 4992)
+- any HTTP(S) URL as a step or as a check
+
+## Run (development)
+Requires Node.js 22 or newer.
+
+```
+npm install
+npm start            # http://127.0.0.1:3000
+```
+
+The first visit asks for the first admin account. Environment variables:
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `SSA_DATA_DIR` | `./data` | configuration, users, snapshots, logs |
+| `PORT` | `3000` | HTTP port |
+| `SSA_HOST` | `127.0.0.1` | `0.0.0.0` makes the UI reachable in the LAN |
+
+Docker and a Windows app (Electron) follow in phase 6.
+
+## Roles
+- **Admin:** everything.
+- **Operator (Bediener):** fire buttons, switch banks in the bank view, load and save snapshots.
+
+## Tests
+```
+npm test             # unit + API tests (node:test), code index check
+npm run test:ui      # browser tests (Playwright)
+```
+The device simulator [station-sim](https://github.com/dm5xx/station-sim) provides DC3 controllers, a FlexRadio and
+an HTTP test service for development without hardware.
+
+## License
+See [LICENSE](LICENSE) (personal, educational and research use; no commercial use; modifications go back to this
+repository). The logo mark comes from the caesar UI of DeviceClass3 (same author).

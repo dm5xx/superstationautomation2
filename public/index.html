@@ -1,14 +1,95 @@
 <!DOCTYPE html>
-<html lang="de">
+<html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>SuperStationAutomation 2</title>
-  <link rel="stylesheet" href="style.css">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,">
+<title>SuperStationAutomation²</title>
+<link rel="stylesheet" href="style.css">
+<script src="app.js" defer></script>
 </head>
 <body>
-  <header><h1>SuperStationAutomation 2</h1></header>
-  <main><p id="status">Verbinde ...</p></main>
-  <script src="app.js"></script>
+<div id="login" hidden>
+  <div class="card">
+    <img src="logo.svg" alt="SuperStationAutomation² – NG Automation">
+    <h2 id="loginTitle">Log in</h2>
+    <p id="setupHint" class="l" hidden>No user exists yet. Create the first admin (password: at least 8 characters).</p>
+    <form id="loginForm" class="form">
+      <label for="lName">Name</label><input id="lName" name="name" autocomplete="username" required>
+      <label for="lPass">Password</label><input id="lPass" name="password" type="password" autocomplete="current-password" required>
+      <label for="lPass2" class="setup" hidden>Repeat</label><input id="lPass2" type="password" class="setup" autocomplete="new-password" hidden>
+      <span></span><button class="x p" id="loginBtn">Log in</button>
+    </form>
+    <div class="msg err" id="loginMsg"></div>
+  </div>
+</div>
+
+<div id="shell" hidden>
+<header>
+  <h1><img src="logo.svg" alt="SuperStationAutomation² – NG Automation"></h1>
+  <nav id="tabs">
+    <button data-tab="dashboard">Dashboard</button>
+    <button data-tab="devices">Devices</button>
+    <button data-tab="snapshots">Snapshots</button>
+    <button data-tab="flex">Flex</button>
+    <button data-tab="settings" data-perm="config.write">Settings</button>
+    <button data-tab="log">Log</button>
+  </nav>
+  <div class="badges">
+    <span id="live" class="b disconnected">offline</span>
+    <button id="who" class="who" title="Change password"></button>
+    <button id="logout" class="x">Log out</button>
+  </div>
+</header>
+<main>
+  <section id="tab-dashboard">
+    <div class="card"><h2>Dashboard</h2><p class="todo">Groups and buttons follow in phase 2.</p></div>
+  </section>
+  <section id="tab-devices">
+    <div class="card"><h2>Devices</h2><p class="todo">Bank view per device follows in phase 3.</p></div>
+  </section>
+  <section id="tab-snapshots">
+    <div class="card"><h2>Snapshots</h2><p class="todo">Saving and loading station states follows in phase 3.</p></div>
+  </section>
+  <section id="tab-flex">
+    <div class="card"><h2>FlexRadio</h2><p class="todo">Status, frequency rules and interlock follow in phase 4.</p></div>
+  </section>
+  <section id="tab-settings">
+    <div class="card">
+      <h2>Users</h2>
+      <p class="l">Admin: everything. Operator: fire buttons, switch banks, load and save snapshots.</p>
+      <table>
+        <thead><tr><th>Name</th><th>Role</th><th>Created</th><th class="w1"></th><th class="w1"></th></tr></thead>
+        <tbody id="users"></tbody>
+      </table>
+      <form id="userForm" class="row">
+        <input id="uName" placeholder="Name" autocomplete="off" required>
+        <input id="uPass" type="password" placeholder="Password (min. 8)" autocomplete="new-password" required>
+        <select id="uRole"><option value="operator">Operator</option><option value="admin">Admin</option></select>
+        <button class="x p">Create</button>
+      </form>
+      <div class="msg" id="userMsg"></div>
+    </div>
+    <div class="card"><h2>Buttons, devices, import, backup, update</h2><p class="todo">Follow in phases 2 to 5.</p></div>
+  </section>
+  <section id="tab-log">
+    <div class="card"><h2>Log</h2><p class="todo">Recent runs and errors follow in phase 2.</p></div>
+  </section>
+</main>
+</div>
+
+<dialog id="pwDialog">
+  <form id="pwForm" method="dialog">
+    <h2 id="pwTitle">Change password</h2>
+    <div class="form">
+      <label for="pwCur" id="pwCurLabel">Current</label><input id="pwCur" type="password" autocomplete="current-password">
+      <label for="pwNew">New</label><input id="pwNew" type="password" autocomplete="new-password" required>
+      <label for="pwNew2">Repeat</label><input id="pwNew2" type="password" autocomplete="new-password" required>
+    </div>
+    <div class="msg err" id="pwMsg"></div>
+    <div class="row"><button class="x p" value="ok">Save</button><button class="x" value="cancel" formnovalidate>Cancel</button></div>
+  </form>
+</dialog>
+<div id="toasts"></div>
 </body>
 </html>

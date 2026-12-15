@@ -2,41 +2,170 @@
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
+const { HttpError } = require('./Router');
+const { can } = require('../core/auth/Roles');
 
-const TYPES = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.json': 'application/json' };
+const TYPES = {
+  '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
+  '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon',
+};
+const MAX_BODY = 1024 * 1024;
+const COOKIE = 'ssa_sid';
+const SECURITY_HEADERS = {
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'no-referrer',
+  'Content-Security-Policy': "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; frame-ancestors 'none'",
+};
 
-/** Serves public/ and the REST API (GET /api/health). */
+/**
+ * HTTP front: the REST API under /api (routes from ApiRoutes) and the static UI from public/ (nothing else is
+ * served). Resolves the session cookie to a user before a route runs and enforces its permission.
+ */
 class HttpServer {
-  constructor(health, publicDir) {
-    this.health = health;
-    this.publicDir = publicDir;
-    this.server = http.createServer((req, res) => this.#handle(req, res));
-  }
-
-  #handle(req, res) {
-    const url = new URL(req.url, 'http://localhost');
-    if (url.pathname === '/api/health') {
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify(this.health.snapshot()));
-      return;
-    }
-    const rel = url.pathname === '/' ? 'index.html' : path.normalize(url.pathname).replace(/^([/\\]|\.\.)+/, '');
-    const file = path.join(this.publicDir, rel);
-    if (!file.startsWith(this.publicDir)) { res.writeHead(403).end(); return; }
-    fs.readFile(file, (err, data) => {
-      if (err) { res.writeHead(404).end('not found'); return; }
-      res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream' });
-      res.end(data);
+  /**
+   * @param {{router: import('./Router').Router, publicDir: string, sessions: object, users: object,
+   *          log?: (msg:string) => void}} deps
+   */
+  constructor({ router, publicDir, sessions, users, log = (m) => console.error(m) }) {
+    this.router = router;
+    this.publicDir = path.resolve(publicDir);
+    this.sessions = sessions;
+    this.users = users;
+    this.log = log;
+    this.server = http.createServer((req, res) => {
+      this.#handle(req, res).catch((e) => {
+        this.log(`request failed: ${e.stack || e}`);
+        if (!res.headersSent) this.#json(res, 500, { error: 'internal error' });
+        else res.end();
+      });
     });
   }
 
+  async #handle(req, res) {
+    const url = new URL(req.url, 'http://localhost');
+    if (url.pathname.startsWith('/api/')) return this.#api(req, res, url);
+    if (req.method !== 'GET' && req.method !== 'HEAD') return this.#json(res, 405, { error: 'method not allowed' });
+    return this.#static(req, res, url.pathname);
+  }
+
+  async #api(req, res, url) {
+    const found = this.router.match(req.method, url.pathname);
+    if (!found.route) return this.#json(res, found.status, { error: found.status === 404 ? 'not found' : 'method not allowed' });
+    const { route, params } = found;
+    const sid = this.#cookie(req, COOKIE);
+    const name = sid ? this.sessions.touch(sid) : null;
+    const record = name ? this.users.find(name) : null;
+    const user = record ? { name: record.name, role: record.role } : null;
+    if (!route.opts.public) {
+      if (!user) return this.#json(res, 401, { error: 'login required' });
+      if (route.opts.perm && !can(user.role, route.opts.perm)) return this.#json(res, 403, { error: 'not allowed for your role' });
+    }
+    try {
+      const ctx = {
+        req, res, params, query: url.searchParams, user, sid: user ? sid : null,
+        ip: req.socket.remoteAddress || '',
+        body: await this.#body(req),
+        setSession: (id, maxAgeMs) => this.#setCookie(res, id, maxAgeMs),
+      };
+      const result = await route.handler(ctx);
+      if (!res.headersSent) this.#json(res, result === undefined ? 204 : 200, result);
+    } catch (e) {
+      const status = e.status || this.#statusOf(e);
+      if (status === 500) this.log(`${req.method} ${url.pathname}: ${e.stack || e}`);
+      const body = { error: status === 500 ? 'internal error' : e.message };
+      if (e.issues) body.issues = e.issues;
+      if (e.extra) Object.assign(body, e.extra);
+      if (e.headers) for (const [k, v] of Object.entries(e.headers)) res.setHeader(k, v);
+      this.#json(res, status, body);
+    }
+  }
+
+  #statusOf(e) {
+    if (e.name === 'ValidationError') return 400;
+    if (e.name === 'ConflictError') return 409;
+    return 500;
+  }
+
+  #body(req) {
+    if (req.method === 'GET' || req.method === 'HEAD') return Promise.resolve(null);
+    return new Promise((resolve, reject) => {
+      const chunks = [];
+      let size = 0;
+      req.on('data', (c) => {
+        size += c.length;
+        if (size <= MAX_BODY) chunks.push(c); // beyond the limit: drain without keeping, answer 413 at the end
+      });
+      req.on('error', reject);
+      req.on('end', () => {
+        if (size > MAX_BODY) return reject(new HttpError(413, 'request too large'));
+        if (size === 0) return resolve(null);
+        // JSON only: a cross-site HTML form cannot send this content type (CSRF defence besides SameSite)
+        if (!/^application\/json\b/i.test(req.headers['content-type'] || '')) {
+          return reject(new HttpError(415, 'body must be application/json'));
+        }
+        try {
+          resolve(JSON.parse(Buffer.concat(chunks).toString('utf8')));
+        } catch {
+          reject(new HttpError(400, 'body is not valid JSON'));
+        }
+      });
+    });
+  }
+
+  #cookie(req, name) {
+    for (const part of (req.headers.cookie || '').split(';')) {
+      const i = part.indexOf('=');
+      if (i > 0 && part.slice(0, i).trim() === name) return part.slice(i + 1).trim();
+    }
+    return null;
+  }
+
+  #setCookie(res, id, maxAgeMs) {
+    const value = id ? `${COOKIE}=${id}; Max-Age=${Math.floor(maxAgeMs / 1000)}` : `${COOKIE}=; Max-Age=0`;
+    res.setHeader('Set-Cookie', `${value}; Path=/; HttpOnly; SameSite=Strict`);
+  }
+
+  #json(res, status, data) {
+    res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...SECURITY_HEADERS });
+    res.end(status === 204 ? undefined : JSON.stringify(data));
+  }
+
+  #static(req, res, pathname) {
+    let rel;
+    try {
+      rel = decodeURIComponent(pathname);
+    } catch {
+      return this.#json(res, 400, { error: 'bad path' });
+    }
+    if (rel.endsWith('/')) rel += 'index.html';
+    const file = path.resolve(this.publicDir, `.${rel}`);
+    if (!file.startsWith(this.publicDir + path.sep)) return this.#json(res, 404, { error: 'not found' });
+    fs.readFile(file, (err, data) => {
+      if (err) {
+        res.writeHead(404, { 'Content-Type': 'text/plain', ...SECURITY_HEADERS }).end('not found');
+        return;
+      }
+      res.writeHead(200, {
+        'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream',
+        'Cache-Control': 'no-cache',
+        ...SECURITY_HEADERS,
+      });
+      res.end(req.method === 'HEAD' ? undefined : data);
+    });
+    return undefined;
+  }
+
   listen(port, host = '127.0.0.1') {
-    return new Promise((resolve) => this.server.listen(port, host, () => resolve(this.server.address().port)));
+    return new Promise((resolve, reject) => {
+      this.server.once('error', reject);
+      this.server.listen(port, host, () => resolve(this.server.address().port));
+    });
   }
 
   close() {
+    this.server.closeAllConnections();
     return new Promise((resolve) => this.server.close(resolve));
   }
 }
 
-module.exports = { HttpServer };
+module.exports = { HttpServer, COOKIE };

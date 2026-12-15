@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="2 4 560 100" role="img" aria-label="SuperStationAutomation²">
+<!-- Bildzeichen (Lorbeer, roter Stern, XX) aus dem caesar-Logo, DeviceClass3/web/index.html -->
+  <path d="M10 60Q8 18 50 12" fill="none" stroke="#d4af37" stroke-width="1.8" stroke-linecap="round"/>
+  <path d="M0 0Q3.2 -2.6 13.0 0Q3.2 2.6 0 0Z" fill="#d4af37" transform="translate(9.9 54.2) rotate(-130)"/>
+  <path d="M0 0Q3.2 -2.6 13.0 0Q3.2 2.6 0 0Z" fill="#d4af37" transform="translate(9.9 54.2) rotate(-46)"/>
+  <path d="M0 0Q3.2 -2.6 13.0 0Q3.2 2.6 0 0Z" fill="#d4af37" transform="translate(11.2 43.7) rotate(-120)"/>
+  <path d="M0 0Q3.2 -2.6 13.0 0Q3.2 2.6 0 0Z" fill="#d4af37" transform="translate(11.2 43.7) rotate(-36)"/>
+  <path d="M0 0Q3.2 -2.6 13.0 0Q3.2 2.6 0 0Z" fill="#d4af37" transform="translate(14.2 34.6) rotate(-107)"/>
+  <path d="M0 0Q3.2 -2.6 13.0 0Q3.2 2.6 0 0Z" fill="#d4af37" transform="translate(14.2 34.6) rotate(-23)"/>
+  <path d="M0 0Q3.2 -2.6 13.0 0Q3.2 2.6 0 0Z" fill="#d4af37" transform="translate(19.0 27.0) rotate(-92)"/>
+  <path d="M0 0Q3.2 -2.6 13.0 0Q3.2 2.6 0 0Z" fill="#d4af37" transform="translate(19.0 27.0) rotate(-8)"/>
+  <path d="M0 0Q3.2 -2.6 13.0 0Q3.2 2.6 0 0Z" fill="#d4af37" transform="translate(25.6 20.9) rotate(-78)"/>
+  <path d="M0 0Q3.2 -2.6 13.0 0Q3.2 2.6 0 0Z" fill="#d4af37" transform="translate(25.6 20.9) rotate(6)"/>
+  <path d="M0 0Q3.2 -2.6 13.0 0Q3.2 2.6 0 0Z" fill="#d4af37" transform="translate(34.0 16.2) rotate(-65)"/>
+  <path d="M0 0Q3.2 -2.6 13.0 0Q3.2 2.6 0 0Z" fill="#d4af37" transform="translate(34.0 16.2) rotate(19)"/>
+  <path d="M0 0Q3.2 -2.6 13.0 0Q3.2 2.6 0 0Z" fill="#d4af37" transform="translate(44.2 13.0) rotate(-54)"/>
+  <path d="M0 0Q3.2 -2.6 13.0 0Q3.2 2.6 0 0Z" fill="#d4af37" transform="translate(44.2 13.0) rotate(30)"/>
+  <path d="M0 0Q3.2 -2.6 13.0 0Q3.2 2.6 0 0Z" fill="#d4af37" transform="translate(50.0 12.0) rotate(-8)"/>
+  <path d="M106 60Q108 18 66 12" fill="none" stroke="#d4af37" stroke-width="1.8" stroke-linecap="round"/>
+  <path d="M0 0Q3.2 -2.6 13.0 0Q3.2 2.6 0 0Z" fill="#d4af37" transform="translate(106.1 54.2) rotate(-134)"/>
+  <path d="M0 0Q3.2 -2.6 13.0 0Q3.2 2.6 0 0Z" fill="#d4af37" transform="translate(106.1 54.2) rotate(-50)"/>
+  <path d="M0 0Q3.2 -2.6 13.0 0Q3.2 2.6 0 0Z" fill="#d4af37" transform="translate(104.8 43.7) rotate(-144)"/>
+  <path d="M0 0Q3.2 -2.6 13.0 0Q3.2 2.6 0 0Z" fill="#d4af37" transform="translate(104.8 43.7) rotate(-60)"/>
+  <path d="M0 0Q3.2 -2.6 13.0 0Q3.2 2.6 0 0Z" fill="#d4af37" transform="translate(101.8 34.6) rotate(-157)"/>
+  <path d="M0 0Q3.2 -2.6 13.0 0Q3.2 2.6 0 0Z" fill="#d4af37" transform="translate(101.8 34.6) rotate(-73)"/>
+  <path d="M0 0Q3.2 -2.6 13.0 0Q3.2 2.6 0 0Z" fill="#d4af37" transform="translate(97.0 27.0) rotate(-172)"/>
+  <path d="M0 0Q3.2 -2.6 13.0 0Q3.2 2.6 0 0Z" fill="#d4af37" transform="translate(97.0 27.0) rotate(-88)"/>
+  <path d="M0 0Q3.2 -2.6 13.0 0Q3.2 2.6 0 0Z" fill="#d4af37" transform="translate(90.4 20.9) rotate(-186)"/>
+  <path d="M0 0Q3.2 -2.6 13.0 0Q3.2 2.6 0 0Z" fill="#d4af37" transform="translate(90.4 20.9) rotate(-102)"/>
+  <path d="M0 0Q3.2 -2.6 13.0 0Q3.2 2.6 0 0Z" fill="#d4af37" transform="translate(82.0 16.2) rotate(-199)"/>
+  <path d="M0 0Q3.2 -2.6 13.0 0Q3.2 2.6 0 0Z" fill="#d4af37" transform="translate(82.0 16.2) rotate(-115)"/>
+  <path d="M0 0Q3.2 -2.6 13.0 0Q3.2 2.6 0 0Z" fill="#d4af37" transform="translate(71.8 13.0) rotate(-210)"/>
+  <path d="M0 0Q3.2 -2.6 13.0 0Q3.2 2.6 0 0Z" fill="#d4af37" transform="translate(71.8 13.0) rotate(-126)"/>
+  <path d="M0 0Q3.2 -2.6 13.0 0Q3.2 2.6 0 0Z" fill="#d4af37" transform="translate(66.0 12.0) rotate(-172)"/>
+  <path d="M58.0 12.5L63.5 29.6L81.5 29.6L67.0 40.1L72.5 57.2L58.0 46.6L43.5 57.2L49.0 40.1L34.5 29.6L52.5 29.6Z" fill="#e00000"/>
+  <text x="61" y="100" text-anchor="middle" font-family="Arial Black,Arial,sans-serif" font-weight="900" font-size="58" fill="none" stroke="#32cd32" stroke-width="2.6" stroke-linejoin="round" letter-spacing="5">XX</text>
+  <text x="128" y="58" font-family="Arial Black,Arial,sans-serif" font-weight="900" font-size="38" fill="#32cd32" textLength="428" lengthAdjust="spacingAndGlyphs">SuperStationAutomation²</text>
+  <path d="M130 76.5h426" stroke="#fff" stroke-width="2"/>
+  <text x="130" y="100" font-family="Arial,sans-serif" font-weight="700" font-size="22" fill="#d4af37" textLength="300" lengthAdjust="spacing">NG Automation</text>
+</svg>

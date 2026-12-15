@@ -1,0 +1,122 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert');
+const http = require('node:http');
+const { createApp } = require('../src/app/App');
+const { validConfig, tempDir } = require('./fixtures');
+
+/** Tiny client that keeps the session cookie like a browser. */
+function client(base) {
+  let cookie = '';
+  const call = async (method, path, body, headers = {}) => {
+    const res = await fetch(base + path, {
+      method,
+      headers: { ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...(cookie ? { Cookie: cookie } : {}), ...headers },
+      body: body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body),
+    });
+    const set = res.headers.get('set-cookie');
+    if (set) cookie = set.split(';')[0].endsWith('=') ? '' : set.split(';')[0];
+    const text = await res.text();
+    return { status: res.status, headers: res.headers, data: text ? JSON.parse(text) : null, setCookie: set };
+  };
+  return { call, get cookie() { return cookie; } };
+}
+
+async function startApp(t) {
+  const app = await createApp({ dataDir: tempDir(t), log: () => {} });
+  const port = await app.listen(0);
+  t.after(() => app.close());
+  return { app, base: `http://127.0.0.1:${port}` };
+}
+
+test('first run: setup creates the admin once and logs in', async (t) => {
+  const { base } = await startApp(t);
+  const c = client(base);
+  assert.deepStrictEqual((await c.call('GET', '/api/auth/state')).data, { setupNeeded: true, user: null });
+  assert.strictEqual((await c.call('GET', '/api/config')).status, 401);
+  const r = await c.call('POST', '/api/auth/setup', { name: 'dm5xx', password: 'geheim123' });
+  assert.strictEqual(r.status, 200);
+  assert.match(r.setCookie, /^ssa_sid=[\w-]+; Max-Age=\d+; Path=\/; HttpOnly; SameSite=Strict$/);
+  assert.strictEqual(r.data.user.role, 'admin');
+  assert.strictEqual((await client(base).call('POST', '/api/auth/setup', { name: 'evil', password: 'geheim123' })).status, 409);
+  const state = (await c.call('GET', '/api/auth/state')).data;
+  assert.strictEqual(state.setupNeeded, false);
+  assert.ok(state.user.permissions.includes('users.manage'));
+});
+
+test('roles: operator reads config but cannot change it or manage users', async (t) => {
+  const { base } = await startApp(t);
+  const admin = client(base);
+  await admin.call('POST', '/api/auth/setup', { name: 'admin', password: 'geheim123' });
+  assert.strictEqual((await admin.call('POST', '/api/users', { name: 'op', password: 'bediener1', role: 'operator' })).status, 200);
+  const op = client(base);
+  assert.strictEqual((await op.call('POST', '/api/auth/login', { name: 'op', password: 'bediener1' })).status, 200);
+  const cfg = await op.call('GET', '/api/config');
+  assert.strictEqual(cfg.status, 200);
+  assert.strictEqual((await op.call('PUT', '/api/config', { revision: cfg.data.revision, config: validConfig() })).status, 403);
+  assert.strictEqual((await op.call('GET', '/api/users')).status, 403);
+  // demote/promote applies at once, without new login
+  await admin.call('PUT', '/api/users/op', { role: 'admin' });
+  assert.strictEqual((await op.call('GET', '/api/users')).status, 200);
+  // removing the user ends its sessions
+  await admin.call('PUT', '/api/users/op', { role: 'operator' });
+  assert.strictEqual((await admin.call('DELETE', '/api/users/op')).status, 204);
+  assert.strictEqual((await op.call('GET', '/api/config')).status, 401);
+  assert.strictEqual((await admin.call('DELETE', '/api/users/admin')).status, 409, 'last admin stays');
+});
+
+test('config: save with revision, validation issues, conflict', async (t) => {
+  const { base } = await startApp(t);
+  const c = client(base);
+  await c.call('POST', '/api/auth/setup', { name: 'admin', password: 'geheim123' });
+  const { revision } = (await c.call('GET', '/api/config')).data;
+  const bad = validConfig();
+  bad.buttons[0].steps[0].pin = 99;
+  const r1 = await c.call('PUT', '/api/config', { revision, config: bad });
+  assert.strictEqual(r1.status, 400);
+  assert.deepStrictEqual(r1.data.issues.map((i) => i.path), ['buttons[0].steps[0].pin']);
+  const r2 = await c.call('PUT', '/api/config', { revision, config: validConfig() });
+  assert.deepStrictEqual(r2, { ...r2, status: 200, data: { revision: revision + 1 } });
+  assert.strictEqual((await c.call('PUT', '/api/config', { revision, config: validConfig() })).status, 409);
+  assert.deepStrictEqual((await c.call('GET', '/api/config')).data.config, validConfig());
+});
+
+test('login: wrong password, throttle, logout, own password change', async (t) => {
+  const { base } = await startApp(t);
+  const c = client(base);
+  await c.call('POST', '/api/auth/setup', { name: 'admin', password: 'geheim123' });
+  const other = client(base);
+  assert.strictEqual((await other.call('POST', '/api/auth/login', { name: 'admin', password: 'geheim123' })).status, 200);
+  assert.strictEqual((await c.call('PUT', '/api/auth/password', { current: 'falsch', password: 'neuesPasswort' })).status, 403);
+  assert.strictEqual((await c.call('PUT', '/api/auth/password', { current: 'geheim123', password: 'neuesPasswort' })).status, 204);
+  assert.strictEqual((await c.call('GET', '/api/config')).status, 200, 'own session continues');
+  assert.strictEqual((await other.call('GET', '/api/config')).status, 401, 'other sessions end');
+  assert.strictEqual((await c.call('POST', '/api/auth/logout')).status, 204);
+  assert.strictEqual((await c.call('GET', '/api/config')).status, 401);
+  for (let i = 0; i < 5; i++) assert.strictEqual((await c.call('POST', '/api/auth/login', { name: 'admin', password: 'x' })).status, 401);
+  const locked = await c.call('POST', '/api/auth/login', { name: 'admin', password: 'neuesPasswort' });
+  assert.strictEqual(locked.status, 429);
+  assert.strictEqual(locked.headers.get('retry-after'), '60');
+});
+
+test('request hygiene: JSON only, size limit, unknown routes, static files only from public/', async (t) => {
+  const { base } = await startApp(t);
+  const c = client(base);
+  assert.strictEqual((await c.call('POST', '/api/auth/login', 'name=a&password=b', { 'Content-Type': 'application/x-www-form-urlencoded' })).status, 415);
+  assert.strictEqual((await c.call('POST', '/api/auth/login', '{bad')).status, 400);
+  assert.strictEqual((await c.call('POST', '/api/auth/login', { name: 'x'.repeat(2 * 1024 * 1024), password: 'y' })).status, 413);
+  assert.strictEqual((await c.call('GET', '/api/nope')).status, 404);
+  assert.strictEqual((await c.call('DELETE', '/api/config')).status, 405);
+  const index = await fetch(`${base}/`);
+  assert.strictEqual(index.status, 200);
+  assert.match(index.headers.get('content-security-policy'), /default-src 'self'/);
+  assert.strictEqual(index.headers.get('x-content-type-options'), 'nosniff');
+  assert.strictEqual((await fetch(`${base}/..%2fpackage.json`)).status, 404);
+  assert.strictEqual((await fetch(`${base}/%2e%2e/%2e%2e/package.json`)).status, 404);
+  // raw request without URL normalisation by fetch
+  const status = await new Promise((resolve) => {
+    http.get(`${base}/../package.json`, (res) => { res.resume(); resolve(res.statusCode); });
+  });
+  assert.strictEqual(status, 404);
+  assert.strictEqual((await c.call('GET', '/api/health')).data.name, 'superstationautomation2');
+});

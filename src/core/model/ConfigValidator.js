@@ -1,0 +1,265 @@
+'use strict';
+const { Issues } = require('./Issues');
+const L = require('./Limits');
+
+const ID = /^[A-Za-z0-9_-]{1,40}$/;
+const HOST = /^[A-Za-z0-9.-]{1,253}$/;
+const COLOR = /^#[0-9a-fA-F]{6}$/;
+// a.b[0].c, optionally with a leading "$."
+const JSON_PATH = /^(\$\.)?[A-Za-z_][\w-]*(\.[A-Za-z_][\w-]*|\[\d+\])*$/;
+const COMPARE = ['eq', 'ne', 'lt', 'gt', 'le', 'ge'];
+
+/**
+ * Validates the whole station configuration (config.json, schema version CURRENT): devices, Flex radios with
+ * frequency rules, buttons with their chains, dashboard groups. Cross references (device of a step, bank/pin
+ * inside the device limits, button of a rule or group) are checked too. Data shapes: architecture.md.
+ */
+class ConfigValidator {
+  /** @returns {{path:string,message:string}[]} */
+  validate(config) {
+    const is = new Issues();
+    if (!is.object(config, '$')) return is.list;
+    is.int(config.schemaVersion, 'schemaVersion', 1, Number.MAX_SAFE_INTEGER);
+    const devices = this.#list(is, config.devices, 'devices', (d, p) => this.#device(is, d, p));
+    const radios = this.#list(is, config.flexRadios, 'flexRadios', (r, p) => this.#radio(is, r, p));
+    const ctx = {
+      // first entry wins for a duplicate id (the duplicate itself is reported by #list)
+      devices: new Map(devices.filter((d) => d && typeof d.id === 'string').reverse().map((d) => [d.id, d])),
+      radios: new Set(radios.filter((r) => r && typeof r.id === 'string').map((r) => r.id)),
+    };
+    const buttons = this.#list(is, config.buttons, 'buttons', (b, p) => this.#button(is, b, p, ctx));
+    const buttonIds = new Set(buttons.filter((b) => b && typeof b.id === 'string').map((b) => b.id));
+    this.#list(is, config.groups, 'groups', (g, p) => this.#group(is, g, p, buttonIds));
+    radios.forEach((r, i) => {
+      if (r && Array.isArray(r.rules)) {
+        r.rules.forEach((rule, j) => {
+          if (rule && typeof rule.buttonId === 'string' && !buttonIds.has(rule.buttonId)) {
+            is.add(`flexRadios[${i}].rules[${j}].buttonId`, `button "${rule.buttonId}" does not exist`);
+          }
+        });
+      }
+    });
+    return is.list;
+  }
+
+  assertValid(config) {
+    const issues = this.validate(config);
+    if (issues.length) {
+      const is = new Issues();
+      is.list = issues;
+      is.throwIfAny();
+    }
+    return config;
+  }
+
+  #list(is, v, path, each) {
+    if (!is.array(v, path)) return [];
+    v.forEach((item, i) => {
+      if (is.object(item, `${path}[${i}]`)) each(item, `${path}[${i}]`);
+    });
+    is.unique(v, 'id', path);
+    return v;
+  }
+
+  #device(is, d, p) {
+    is.string(d.id, `${p}.id`, { pattern: ID });
+    is.string(d.name, `${p}.name`, { max: 60 });
+    is.oneOf(d.kind, `${p}.kind`, ['dc3']);
+    is.string(d.host, `${p}.host`, { pattern: HOST });
+    is.int(d.port, `${p}.port`, 1, 65535);
+    is.oneOf(d.transport, `${p}.transport`, ['ws', 'http']);
+    is.int(d.banks, `${p}.banks`, 1, L.MAX_BANKS);
+    is.oneOf(d.txSource, `${p}.txSource`, ['none', 'ptt']);
+    is.int(d.holdMs, `${p}.holdMs`, 0, L.MAX_HOLD_MS);
+  }
+
+  #radio(is, r, p) {
+    is.string(r.id, `${p}.id`, { pattern: ID });
+    is.string(r.name, `${p}.name`, { max: 60 });
+    is.string(r.host, `${p}.host`, { pattern: HOST });
+    is.int(r.port, `${p}.port`, 1, 65535);
+    is.int(r.settleMs, `${p}.settleMs`, 0, L.MAX_SETTLE_MS);
+    is.int(r.quietMs, `${p}.quietMs`, 0, L.MAX_QUIET_MS);
+    if (!is.array(r.rules, `${p}.rules`)) return;
+    r.rules.forEach((rule, i) => {
+      const rp = `${p}.rules[${i}]`;
+      if (!is.object(rule, rp)) return;
+      is.string(rule.id, `${rp}.id`, { pattern: ID });
+      is.string(rule.name, `${rp}.name`, { max: 60 });
+      this.#hzRange(is, rule, rp);
+      is.string(rule.buttonId, `${rp}.buttonId`, { pattern: ID });
+    });
+    is.unique(r.rules, 'id', `${p}.rules`);
+  }
+
+  #hzRange(is, o, p) {
+    const a = is.int(o.minHz, `${p}.minHz`, 0, L.MAX_HZ);
+    const b = is.int(o.maxHz, `${p}.maxHz`, 0, L.MAX_HZ);
+    if (a && b && o.minHz >= o.maxHz) is.add(`${p}.maxHz`, 'must be above minHz');
+  }
+
+  #group(is, g, p, buttonIds) {
+    is.string(g.id, `${p}.id`, { pattern: ID });
+    is.string(g.name, `${p}.name`, { max: 60 });
+    is.bool(g.collapsed, `${p}.collapsed`);
+    if (!is.array(g.buttonIds, `${p}.buttonIds`)) return;
+    const seen = new Set();
+    g.buttonIds.forEach((id, i) => {
+      if (typeof id !== 'string' || !buttonIds.has(id)) is.add(`${p}.buttonIds[${i}]`, `button "${id}" does not exist`);
+      else if (seen.has(id)) is.add(`${p}.buttonIds[${i}]`, `button "${id}" is listed twice`);
+      seen.add(id);
+    });
+  }
+
+  #button(is, b, p, ctx) {
+    is.string(b.id, `${p}.id`, { pattern: ID });
+    is.string(b.title, `${p}.title`, { max: 60 });
+    is.string(b.alt, `${p}.alt`, { max: 200, allowEmpty: true });
+    if (is.object(b.style, `${p}.style`)) {
+      for (const k of ['accent', 'bg', 'fg']) is.string(b.style[k], `${p}.style.${k}`, { pattern: COLOR });
+    }
+    if (is.array(b.steps, `${p}.steps`)) {
+      if (b.steps.length === 0) is.add(`${p}.steps`, 'needs at least one step');
+      if (b.steps.length > L.MAX_STEPS) is.add(`${p}.steps`, `at most ${L.MAX_STEPS} steps`);
+      b.steps.forEach((s, i) => this.#step(is, s, `${p}.steps[${i}]`, ctx, true));
+    }
+    if (is.array(b.errorSteps, `${p}.errorSteps`)) {
+      if (b.errorSteps.length > L.MAX_STEPS) is.add(`${p}.errorSteps`, `at most ${L.MAX_STEPS} steps`);
+      b.errorSteps.forEach((s, i) => this.#step(is, s, `${p}.errorSteps[${i}]`, ctx, true));
+    }
+  }
+
+  #step(is, s, p, ctx, allowSub) {
+    if (!is.object(s, p)) return;
+    const types = allowSub ? ['dc3', 'flex', 'http', 'sub'] : ['dc3', 'flex', 'http'];
+    if (!is.oneOf(s.type, `${p}.type`, types)) return;
+    is.int(s.delayMs, `${p}.delayMs`, 0, L.MAX_DELAY_MS);
+    if (s.type === 'dc3') this.#dc3Step(is, s, p, ctx);
+    else if (s.type === 'flex') {
+      this.#radioRef(is, s.radioId, `${p}.radioId`, ctx);
+      is.string(s.command, `${p}.command`, { max: 500 });
+    } else if (s.type === 'http') is.url(s.url, `${p}.url`);
+    else if (s.type === 'sub' && is.array(s.checks, `${p}.checks`)) {
+      if (s.checks.length === 0) is.add(`${p}.checks`, 'needs at least one check');
+      s.checks.forEach((c, i) => this.#check(is, c, `${p}.checks[${i}]`, ctx));
+    }
+  }
+
+  #dc3Step(is, s, p, ctx) {
+    const dev = this.#deviceRef(is, s.deviceId, `${p}.deviceId`, ctx);
+    if (!is.oneOf(s.action, `${p}.action`, ['pin', 'bank'])) return;
+    this.#bank(is, s.bank, `${p}.bank`, dev);
+    if (s.action === 'pin') {
+      is.int(s.pin, `${p}.pin`, 0, L.PINS_PER_BANK - 1);
+      is.bool(s.on, `${p}.on`);
+    } else {
+      is.int(s.value, `${p}.value`, 0, L.MAX_BANK_VALUE);
+    }
+  }
+
+  #deviceRef(is, id, path, ctx) {
+    if (!is.string(id, path, { pattern: ID })) return null;
+    const dev = ctx.devices.get(id);
+    if (!dev) is.add(path, `device "${id}" does not exist`);
+    return dev || null;
+  }
+
+  #radioRef(is, id, path, ctx) {
+    if (is.string(id, path, { pattern: ID }) && !ctx.radios.has(id)) is.add(path, `radio "${id}" does not exist`);
+  }
+
+  #bank(is, bank, path, dev) {
+    const max = dev && Number.isInteger(dev.banks) ? dev.banks - 1 : L.MAX_BANKS - 1;
+    if (is.int(bank, path, 0, L.MAX_BANKS - 1) && bank > max) is.add(path, `device has only banks 0-${max}`);
+  }
+
+  #check(is, c, p, ctx) {
+    if (!is.object(c, p)) return;
+    is.int(c.delayMs, `${p}.delayMs`, 0, L.MAX_DELAY_MS);
+    is.bool(c.skipInTest, `${p}.skipInTest`);
+    is.bool(c.fireAndForget, `${p}.fireAndForget`);
+    if (!is.object(c.source, `${p}.source`)) return;
+    const kind = c.source.kind;
+    if (!is.oneOf(kind, `${p}.source.kind`, ['get', 'post', 'dc3', 'flex'])) return;
+    this.#source(is, c.source, `${p}.source`, ctx);
+    const isHttp = kind === 'get' || kind === 'post';
+    if (c.fireAndForget === true) {
+      if (!isHttp) is.add(`${p}.fireAndForget`, 'only for HTTP GET/POST checks');
+      if (Array.isArray(c.conditions) && c.conditions.length) is.add(`${p}.conditions`, 'fire-and-forget has no conditions');
+      return;
+    }
+    if (is.oneOf(c.mode, `${p}.mode`, ['once', 'repeat'])) {
+      const t = is.int(c.timeoutMs, `${p}.timeoutMs`, 1, L.MAX_TIMEOUT_MS);
+      if (c.mode === 'repeat' && is.int(c.intervalMs, `${p}.intervalMs`, L.MIN_INTERVAL_MS, L.MAX_TIMEOUT_MS)
+        && t && c.timeoutMs <= c.intervalMs) {
+        is.add(`${p}.timeoutMs`, 'must be longer than the interval');
+      }
+    }
+    if (!is.array(c.conditions, `${p}.conditions`)) return;
+    if (c.conditions.length === 0) is.add(`${p}.conditions`, 'needs at least one condition');
+    c.conditions.forEach((cond, i) => this.#condition(is, cond, `${p}.conditions[${i}]`, kind));
+  }
+
+  #source(is, s, p, ctx) {
+    if (s.kind === 'get' || s.kind === 'post') is.url(s.url, `${p}.url`);
+    if (s.kind === 'post') {
+      is.string(s.body, `${p}.body`, { max: L.MAX_BODY, allowEmpty: true });
+      if (is.object(s.headers, `${p}.headers`)) {
+        for (const [k, v] of Object.entries(s.headers)) {
+          is.string(k, `${p}.headers`, { pattern: /^[A-Za-z0-9-]{1,100}$/ });
+          is.string(v, `${p}.headers.${k}`, { max: 2000, allowEmpty: true });
+        }
+      }
+    }
+    if (s.kind === 'dc3') this.#bank(is, s.bank, `${p}.bank`, this.#deviceRef(is, s.deviceId, `${p}.deviceId`, ctx));
+    if (s.kind === 'flex') this.#radioRef(is, s.radioId, `${p}.radioId`, ctx);
+  }
+
+  #condition(is, c, p, sourceKind) {
+    if (!is.object(c, p)) return;
+    const kinds = {
+      get: ['status', 'json', 'text'], post: ['status', 'json', 'text'],
+      dc3: ['pin', 'bankValue'], flex: ['txFreq', 'mode', 'txOff'],
+    }[sourceKind];
+    if (!is.oneOf(c.kind, `${p}.kind`, kinds)) return;
+    switch (c.kind) {
+      case 'status':
+        if (is.oneOf(c.op, `${p}.op`, ['eq', '2xx']) && c.op === 'eq') is.int(c.value, `${p}.value`, 100, 599);
+        break;
+      case 'json':
+        is.string(c.path, `${p}.path`, { max: 200, pattern: JSON_PATH });
+        this.#compare(is, c, p, true);
+        break;
+      case 'text':
+        if (is.oneOf(c.op, `${p}.op`, ['contains', 'equals', 'regex'])) {
+          if (c.op === 'regex') is.regex(c.value, `${p}.value`);
+          else is.string(c.value, `${p}.value`, { max: 500 });
+        }
+        break;
+      case 'pin':
+        is.int(c.pin, `${p}.pin`, 0, L.PINS_PER_BANK - 1);
+        is.bool(c.on, `${p}.on`);
+        break;
+      case 'bankValue':
+        this.#compare(is, c, p, false);
+        if (Number.isInteger(c.value)) is.int(c.value, `${p}.value`, 0, L.MAX_BANK_VALUE);
+        break;
+      case 'txFreq':
+        this.#hzRange(is, c, p);
+        break;
+      case 'mode':
+        is.string(c.value, `${p}.value`, { max: 20 });
+        break;
+      default: // txOff has no parameters
+    }
+  }
+
+  #compare(is, c, p, allowText) {
+    if (!is.oneOf(c.op, `${p}.op`, COMPARE)) return;
+    const numeric = c.op !== 'eq' && c.op !== 'ne';
+    if (numeric || !allowText) is.number(c.value, `${p}.value`);
+    else if (typeof c.value !== 'number' && typeof c.value !== 'string') is.add(`${p}.value`, 'is required (number or text)');
+  }
+}
+
+module.exports = { ConfigValidator, JSON_PATH };

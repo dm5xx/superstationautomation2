@@ -5,26 +5,67 @@ Types and public methods per header, line counts, constants and UI functions. Op
 
 ### src/
 
-- **index.js (15)**
+- **index.js (21)**
+
+### src/adapters/
+
+- **JsonFileStore.js (91)**
+  classes: `JsonFileStore`
+- **ScryptHasher.js (37)**
+  classes: `ScryptHasher`
+
+### src/app/
+
+- **App.js (40)**
 
 ### src/core/
 
+- **ConfigService.js (70)**
+  classes: `ConflictError, ConfigService`
 - **Health.js (17)**
   classes: `Health`
+- **ports.js (26)**
+
+### src/core/auth/
+
+- **Roles.js (20)**
+- **SessionManager.js (96)**
+  classes: `SessionManager, LoginThrottle`
+- **UserService.js (156)**
+  classes: `AuthError, UserService`
+
+### src/core/model/
+
+- **ConfigValidator.js (265)**
+  classes: `ConfigValidator`
+- **Issues.js (98)**
+  classes: `ValidationError, Issues`
+- **Limits.js (17)**
+- **Migrations.js (47)**
+  classes: `Migrations`
+- **SnapshotValidator.js (37)**
+  classes: `SnapshotValidator`
 
 ### src/server/
 
-- **HttpServer.js (42)**
+- **ApiRoutes.js (88)**
+- **HttpServer.js (171)**
   classes: `HttpServer`
+- **Router.js (56)**
+  classes: `HttpError, Router`
 
 ### test/
 
+- **api.test.js (122)**
+- **fixtures.js (83)**
 - **health.test.js (11)**
-- **http.test.js (20)**
+- **model.test.js (120)**
+- **store-auth.test.js (146)**
 
 ### web-tests/
 
-- **ui.spec.js (7)**
+- **serve.js (9)**
+- **ui.spec.js (78)**
 
 ### tools/
 
@@ -32,6 +73,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
 
 ### public/
 
-- **app.js (14)**
-- **index.html (14)**
-- style.css (5)
+- **app.js (263)**
+  classes: `ApiError, LoginView, PasswordDialog, UsersCard, Shell`
+- **index.html (95)**
+- style.css (139)
