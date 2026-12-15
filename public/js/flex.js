@@ -110,12 +110,15 @@ class FlexView {
     }
   }
 
-  editRadio(radio) {
+  /** `preset` (new radio only): {name, host, port} from "Find devices". */
+  editRadio(radio, preset = null) {
     const cfg = this.live.config;
-    const r = radio ? clone(radio) : { id: '', name: '', host: '', port: 4992, settleMs: 200, quietMs: 500, rulesEnabled: true, rules: [] };
+    const r = radio ? clone(radio) : { id: '', name: '', host: '', port: 4992, settleMs: 200, quietMs: 500, rulesEnabled: true, rules: [], ...(preset || {}) };
     const name = el('input', { id: 'fName', value: r.name, required: true, maxLength: 60 });
     const id = el('input', { id: 'fId', value: r.id, readOnly: true, className: 'pv' });
-    if (!radio) name.addEventListener('input', () => { id.value = idFrom(name.value, cfg.flexRadios.map((x) => x.id), 'flex'); });
+    const newId = () => { id.value = idFrom(name.value, cfg.flexRadios.map((x) => x.id), 'flex'); };
+    if (!radio) name.addEventListener('input', newId);
+    if (!radio && r.name) newId();
     const host = el('input', { id: 'fHost', value: r.host, required: true, placeholder: 'IP address or host name' });
     const port = el('input', { id: 'fPort', type: 'number', min: 1, max: 65535, value: r.port, required: true });
     const settle = el('input', { id: 'fSettle', type: 'number', min: 0, max: 10000, value: r.settleMs, required: true });

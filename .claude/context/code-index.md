@@ -132,8 +132,8 @@ Types and public methods per header, line counts, constants and UI functions. Op
 
 ### web-tests/
 
-- **serve.js (31)**
-- **ui.spec.js (438)**
+- **serve.js (46)**
+- **ui.spec.js (541)**
 
 ### tools/
 
@@ -141,12 +141,12 @@ Types and public methods per header, line counts, constants and UI functions. Op
 
 ### public/
 
-- **index.html (168)**
-- style.css (265)
+- **index.html (197)**
+- style.css (270)
 
 ### public/js/
 
-- **app.js (279)**
+- **app.js (285)**
   classes: `LoginView, PasswordDialog, UsersCard, Shell`
 - **core.js (142)**
   classes: `ApiError`
@@ -156,13 +156,15 @@ Types and public methods per header, line counts, constants and UI functions. Op
   classes: `BankView`
 - **editor.js (540)**
   classes: `ButtonEditor`
-- **flex.js (203)**
+- **flex.js (206)**
   classes: `FlexView`
-- **live.js (186)**
+- **live.js (190)**
   classes: `Live`
-- **log.js (47)**
+- **log.js (48)**
   classes: `LogView`
-- **settings.js (245)**
+- **settings.js (248)**
   classes: `DevicesCard, GroupsCard, ButtonsCard`
 - **snapshots.js (154)**
   classes: `SnapshotView`
+- **system.js (330)**
+  classes: `DiscoveryDialog, TokensCard, BackupCard, UpdateCard`

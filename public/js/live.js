@@ -7,7 +7,7 @@ const fmtMHz = (hz) => (Number.isInteger(hz) ? (hz / 1e6).toFixed(6).replace(/(\
 /**
  * Store + /live client. Events (CustomEvent, detail): 'link' (state 'online'|'connecting'|'offline'),
  * 'devices' (devices or TX states changed), 'radios', 'runs', 'run' (run), 'warning' (text), 'config' (config),
- * 'loggedout'.
+ * 'loggedout', 'update' (UpdateChecker state).
  */
 class Live extends EventTarget {
   constructor() {
@@ -144,6 +144,7 @@ class Live extends EventTarget {
         this.emit('devices');
         this.emit('radios');
         this.emit('runs');
+        if (m.update) this.emit('update', m.update);
         if (m.revision !== this.revision) this.loadConfig().catch(() => {});
         break;
       case 'device':
@@ -170,6 +171,9 @@ class Live extends EventTarget {
         break;
       case 'warning':
         this.emit('warning', m.text);
+        break;
+      case 'update':
+        this.emit('update', m.update);
         break;
       case 'config':
         if (m.revision !== this.revision) this.loadConfig().catch(() => {});

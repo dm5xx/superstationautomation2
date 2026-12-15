@@ -2,7 +2,7 @@
 
 | Task | Command | Notes |
 |---|---|---|
-| Start | `npm start` | http://127.0.0.1:3000; env SSA_DATA_DIR (./data), PORT, SSA_HOST |
+| Start | `npm start` | http://127.0.0.1:3000; env SSA_DATA_DIR (./data), PORT, SSA_HOST, SSA_RELEASE_URL (`off` = no update check), SSA_BEACON_PORT, SSA_FLEX_DISCOVERY_PORT |
 | Unit tests | `npm test` | node --test + code-index check |
 | UI tests | `npm run test:ui` | Playwright; web-tests/serve.js starts station-sim (free ports, control API) and SSA² on 3100 with a fresh test-results/ui-data; sim addresses in test-results/ui-sim.json |
 | Code index | `python tools/gen_context.py` | `--check` runs inside `npm test` |
@@ -27,3 +27,10 @@
 - Flex tests: test/flex.test.js (fakeRadio + flexHarness, fake clock), test/flex-sim.test.js (real station-sim radio).
   UI: POST <control>/api/flex/1 {slice:{index,hz}, ptt}; ui-sim.json has flex ports. Sim interlocks survive a
   disconnect (FlexConnection removes the old one after reconnect).
+- Phase 5 tests: test/system.test.js (tokens with an injected localParts = UTC, /execute, backup, update checker with
+  fakeHttp + fakeTimer, discovery with a fake scanner, UdpDiscovery against station-sim beacon + Flex discovery on free
+  UDP ports and a fake mDNS). serve.js: K9AY beacon + Flex discovery on free UDP ports, SSA_RELEASE_URL = sim test
+  service route /release (v9.9.9). UI: the op password is `bediener2` after the password spec; the backup spec runs
+  last (restore logs everybody out).
+- createApp() has no update source unless `releaseUrl` is passed (src/index.js passes GitHub): tests never hit GitHub.
+- Reading node_modules/ is blocked for Claude here: read station-sim from ../station-sim instead.

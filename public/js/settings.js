@@ -94,12 +94,15 @@ class DevicesCard {
     }));
   }
 
-  edit(device) {
+  /** `preset` (new device only): {name, host, port, banks} from "Find devices". */
+  edit(device, preset = null) {
     const cfg = this.live.config;
-    const d = device ? clone(device) : { id: '', name: '', kind: 'dc3', host: '', port: 80, transport: 'ws', banks: 1, txSource: 'none', holdMs: 0 };
+    const d = device ? clone(device) : { id: '', name: '', kind: 'dc3', host: '', port: 80, transport: 'ws', banks: 1, txSource: 'none', holdMs: 0, ...(preset || {}) };
     const name = el('input', { id: 'dName', value: d.name, required: true, maxLength: 60 });
     const id = el('input', { id: 'dId', value: d.id, readOnly: true, className: 'pv' });
-    if (!device) name.addEventListener('input', () => { id.value = idFrom(name.value, cfg.devices.map((x) => x.id), 'device'); });
+    const newId = () => { id.value = idFrom(name.value, cfg.devices.map((x) => x.id), 'device'); };
+    if (!device) name.addEventListener('input', newId);
+    if (!device && d.name) newId();
     const host = el('input', { id: 'dHost', value: d.host, required: true, placeholder: 'IP address or host name' });
     const port = el('input', { id: 'dPort', type: 'number', min: 1, max: 65535, value: d.port, required: true });
     const transport = el('select', { id: 'dTransport' }, opt('ws', 'WebSocket (status pushed)', d.transport === 'ws'), opt('http', 'HTTP (polled)', d.transport === 'http'));

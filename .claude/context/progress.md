@@ -44,7 +44,7 @@ Plan: `plan-ssa2.md`. Phase 0 done (../station-sim, tag v0.1.0).
   in list order wins; maxHz inclusive; TX_FAULT/TIMEOUT/STUCK_INPUT count as TX; PTT_REQUESTED counts as TX unless
   our interlock is confirmed not_ready; enabling the rules while inside a range fires (like connect).
 
-## Phase 5 - Discovery, Backup/Restore, /execute + token, update notice: IN PROGRESS (plan-ssa2.md phase 5)
+## Phase 5 - Discovery, Backup/Restore, /execute + token, update notice: DONE 2026-12-15 (committed + pushed)
 - User decisions 2026-12-15 (phase 5):
   - Discovery: only a "Find devices" scan button (Settings > Devices), ~5 s: mDNS _http._tcp (hits verified with
     Get/ as DC3) + UDP 3334 (DC3 status beacon) + Flex UDP 4992; result list with "Add". Nothing in the background.
@@ -56,6 +56,18 @@ Plan: `plan-ssa2.md`. Phase 0 done (../station-sim, tag v0.1.0).
     (or Authorization: Bearer) fires like "fire" (TX rules apply), 202 + run id; outside window/disabled 403 + reason.
   - Update notice: server checks GitHub releases/latest of dm5xx/superstationautomation2 at start + daily; UI shows
     "Version x available" + link; config switch to turn it off; no release = no notice.
+- Backend: config schema v3 (settings.updateCheck), perms tokens.manage + backup.manage, core TokenService,
+  BackupService, DiscoveryService, UpdateChecker; adapters/UdpDiscovery (dep multicast-dns, MIT); server/SystemRoutes
+  (/execute outside /api), LiveHub 'update' (architecture.md "Phase 5").
+- UI: js/system.js (Find devices dialog, API tokens card, Backup card, Update card), header update badge, log texts.
+- Tests: npm test 73 green (test/system.test.js); npm run test:ui 25 green.
+- Own choices (tell the user, revert on request): token texts 32 chars base64url; tokens may fire every button;
+  /execute only GET; wrong tokens: 5 per IP in 15 min -> 60 s lock; beacon hits without mDNS get port 59 (packet has
+  no port) and are marked "port not confirmed"; restore refused while a live chain runs; a token use writes
+  tokens.json (lastUsedAt); token changes are not logged in the run log, restores are.
+
+## Phase 6 - Delivery (Electron + updater, Docker + update.sh, npm run release, docs): NEXT (plan-ssa2.md phase 6)
+- Docker: set TZ for the token time windows (server local time); the update check needs a PUBLIC repo with releases.
 
 ## Decisions since the plan
 - 2026-12-15 (phase 3): NO legacy import of old SSA files (user: not backwards compatible) - drops plan item

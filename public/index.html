@@ -16,6 +16,7 @@
 <script src="js/devices.js" defer></script>
 <script src="js/snapshots.js" defer></script>
 <script src="js/flex.js" defer></script>
+<script src="js/system.js" defer></script>
 <script src="js/app.js" defer></script>
 </head>
 <body>
@@ -49,6 +50,7 @@
     <span id="flexBadges" class="devs"></span>
     <span id="devBadges" class="devs"></span>
     <span id="queue" class="b tx" hidden></span>
+    <a id="updBadge" class="b upd" target="_blank" rel="noopener" hidden></a>
     <span id="live" class="b disconnected">offline</span>
     <button id="who" class="who" title="Change password"></button>
     <button id="logout" class="x">Log out</button>
@@ -114,7 +116,7 @@
       <div id="grpList"></div>
     </div>
     <div class="card">
-      <h2>Devices <button class="x mini" id="devAdd">New device</button></h2>
+      <h2>Devices <button class="x mini" id="devAdd">New device</button><button class="x mini" id="devFind">Find devices</button></h2>
       <p class="l" id="devEmpty" hidden>No devices yet. Add a DeviceClass3 / qro.cz controller (WebSocket or HTTP).</p>
       <table>
         <thead><tr><th>Name</th><th>Id</th><th>Address</th><th>Transport</th><th>Banks</th><th>TX source</th><th>State</th><th class="w1"></th><th class="w1"></th></tr></thead>
@@ -136,7 +138,34 @@
       </form>
       <div class="msg" id="userMsg"></div>
     </div>
-    <div class="card"><h2>Backup, update</h2><p class="todo">Follow in phase 5.</p></div>
+    <div class="card" data-perm="tokens.manage" id="tokCard">
+      <h2>API tokens <button class="x mini" id="tokAdd">New token</button></h2>
+      <p class="l">Fire a button from a StreamDeck, a script or another program: <span class="pv br" id="tokUrl"></span>
+        (or the header <span class="pv">Authorization: Bearer &lt;token&gt;</span>). The TX rules apply as on the dashboard.
+        Tokens are stored in plain text: anybody with the token can fire every button.</p>
+      <p class="l" id="tokEmpty" hidden>No tokens yet.</p>
+      <table>
+        <thead><tr><th>Name</th><th>Token</th><th>State</th><th>Usage times</th><th>Last use</th><th></th><th></th></tr></thead>
+        <tbody id="tokRows"></tbody>
+      </table>
+      <p class="l" id="tokTz"></p>
+    </div>
+    <div class="card" data-perm="backup.manage">
+      <h2>Backup</h2>
+      <p class="l">One file with the configuration, the users (password hashes), the API tokens (plain text) and the
+        snapshots; the log is not included. Keep the file safe. A restore replaces everything and logs everybody out.</p>
+      <div class="row">
+        <button class="x p" id="bkDownload">Download backup</button>
+        <button class="x" id="bkRestore">Restore from file ...</button>
+        <input type="file" id="bkFile" accept=".json,application/json" hidden>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Update</h2>
+      <label class="chk"><input type="checkbox" id="updCheck"> Check once a day for a new release (GitHub, needs internet access)</label>
+      <p class="l" id="updState"></p>
+      <div class="row"><button class="x" id="updNow">Check now</button></div>
+    </div>
   </section>
   <section id="tab-log">
     <div class="card">

@@ -263,3 +263,8 @@ dialog.ovr h2{color:var(--orange)}
 #flexList .fq{font-family:monospace;font-size:14px}
 .b.pend{color:var(--orange);border-color:var(--orange)}
 .b.dev.flex{font-family:monospace}
+.b.upd{color:var(--gold);text-decoration:none}
+.b.upd:hover{border-color:var(--orange)}
+.twin{margin-top:6px}
+.twin input[type=time]{width:110px}
+.tok{user-select:all}

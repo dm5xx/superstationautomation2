@@ -1,6 +1,7 @@
 # Architecture (hand-written, updated per phase)
 
-Target design and rules: `plan-ssa2.md` (binding). This file describes what exists. State: phases 1-4 done (phase 3: bank view, snapshots, TX override; no legacy import; phase 4: FlexRadio).
+Target design and rules: `plan-ssa2.md` (binding). This file describes what exists. State: phases 1-5 done (phase 3: bank view, snapshots, TX override; no legacy import; phase 4: FlexRadio; phase 5:
+discovery, backup/restore, API tokens + /execute, update notice).
 
 ## Layers (dependency inversion)
 ```
@@ -9,22 +10,29 @@ src/app/App.js createApp({dataDir, clock, publicDir, log})  = composition root, 
 src/core   pure logic, no fs/net: model/ (validators, Limits, Migrations), ConfigService, auth/ (Roles,
            UserService, SessionManager, LoginThrottle), Health, SnapshotService, exec/ (execution, below),
            flex/ (FlexRegistry, InterlockCoordinator, FrequencyRuleEngine + flexMembership), shared/StepText.js
-           (UMD, also served to the browser as /shared/StepText.js), ports.js (IStore, IClock, ITimer,
+           (UMD, also served to the browser as /shared/StepText.js), auth/TokenService, BackupService, DiscoveryService,
+           UpdateChecker, ports.js (IStore, IClock, ITimer,
            IPasswordHasher, IRandom, IDeviceConnection, IRadioConnection, IHttpClient, IRunLog)
-src/adapters JsonFileStore, ScryptHasher + cryptoRandom, Dc3Connection, FlexConnection, FetchHttpClient, JsonlRunLog
-src/server HttpServer (+userOf, sharedFiles, ctx.can), Router, ApiRoutes, ExecRoutes, StationRoutes, FlexRoutes,
+src/adapters JsonFileStore, ScryptHasher + cryptoRandom, Dc3Connection, FlexConnection, FetchHttpClient, JsonlRunLog,
+           UdpDiscovery (DC3 beacon UDP 3334, Flex UDP 4992, mDNS via multicast-dns)
+src/server HttpServer (+userOf, sharedFiles, ctx.can, ctx.status, route maxBody, /execute), Router, ApiRoutes, ExecRoutes,
+           StationRoutes, FlexRoutes, SystemRoutes,
            LiveHub (WS /live)
-src/index.js CLI/Docker entry (env SSA_DATA_DIR, PORT, SSA_HOST)
+src/index.js CLI/Docker entry (env SSA_DATA_DIR, PORT, SSA_HOST, SSA_RELEASE_URL ('off'), SSA_BEACON_PORT, SSA_FLEX_DISCOVERY_PORT);
+           createApp defaults: releaseUrl null (no update checks, tests), scanner UdpDiscovery
 ```
 Core never requires adapters or server. node:crypto is only used in adapters.
 
 ## Persistence (data dir: SSA_DATA_DIR, default ./data, gitignored)
-- `config.json` {schemaVersion:2, devices, flexRadios, buttons, groups}. v1 -> v2 adds flexRadios[].rulesEnabled:false. Owned by ConfigService: load migrates +
+- `config.json` {schemaVersion:3, devices, flexRadios, buttons, groups, settings:{updateCheck}}. v1 -> v2 adds
+  flexRadios[].rulesEnabled:false; v2 -> v3 adds settings {updateCheck:true}. Owned by ConfigService: load migrates +
   validates (invalid file = start fails with path list), save validates, revision counter; PUT /api/config needs
   the read revision, else 409.
 - `users.json` {schemaVersion:1, users:[{name, role, hash, createdAt}]}; hash = `scrypt$N$r$p$salt$key`.
 - `snapshots/<name>.json` {schemaVersion:1, name, createdAt, createdBy, devices:[{deviceId, name, banks:[values]}]};
   names `[A-Za-z0-9_-]{1,60}`, unique case-insensitively (Windows). `log/*.jsonl` (phase 2).
+- `tokens.json` {schemaVersion:1, tokens:[{id, name, token (PLAIN, user decision), enabled, validFrom, validUntil (ISO|null),
+  windows:[{days 0-6 (0=Sun), from, to 'HH:MM'}], createdAt, lastUsedAt, lastUsedIp}]}. Owned by TokenService.
 - JsonFileStore: names `a/b.json` only (no ..), temp file + fsync + rename, retry on Windows EPERM/EBUSY,
   writes per file serialized.
 - Migrations: `steps[n]` turns v n into n+1; newer schemaVersion than the software is refused.
@@ -101,12 +109,31 @@ FlexConnection (TCP 4992) -> FlexRegistry (info: online, usable, interlock, ssaR
 - Flex step: one command, fails unless code 0 (5 s timeout), not through TxGuard; dry run only checks online.
   Flex check sample {txHz, mode, tx}; needs a usable radio.
 
+## Phase 5 (decisions 2026-12-15 in progress.md)
+- TokenService.use(text, ip): constant-time lookup over all tokens; 401 unknown, 403 disabled / before validFrom /
+  from validUntil / outside every window (server LOCAL time; from > to = over midnight, day = start day; Docker = UTC
+  unless TZ is set). Records lastUsedAt/Ip (file write per use).
+- GET /execute?command=<title|id>&token=.. (or Authorization: Bearer): public route, own LoginThrottle per IP (5 wrong
+  tokens -> 60 s, 429), engine.fire(command, {user:'token "<name>"', source:'execute'}), 202 {run, button, title, state}.
+- BackupService: export = {ssaBackup:1, app, createdAt, createdBy, config, users (users.json), tokens (tokens.json),
+  snapshots[]}; preview/restore validate everything first (migrations, ConfigValidator, UserService.validateDoc incl.
+  >= 1 admin, TokenService.validateDoc, SnapshotValidator, duplicate names); restore refused (409 busy) while a live
+  run is active; writes snapshots (removes others), tokens, config (ConfigService.replace, revision+1, onChange), log
+  'restore', then users.replace -> 'replaced' -> sessions.destroyAll. Route body limit 32 MiB.
+- DiscoveryService.scan({flex}) (config.write, one at a time, 5 s): scanner results -> mDNS hits checked with GET /Get/
+  (parseStatus; non-DC3 dropped), beacons (no port in the packet -> port 59, verified:false unless /Get/ answers;
+  a beacon joins the single mDNS hit of its address), Flex packets (ip, port, nickname, model, serial). Each hit
+  carries `configured` {id, name} when host+port match. UdpDiscovery binds with reuseAddr and closes after the scan.
+- UpdateChecker: GET releaseUrl (User-Agent superstationautomation2, 10 s) at start + every 24 h while
+  settings.updateCheck; 404 = no release; errors kept in state, last result stays; 'state' event -> LiveHub 'update'.
+  newer only when enabled and latest > current (semver x.y.z).
+
 ## Auth
 - First run: no user -> UI shows setup form, POST /api/auth/setup creates the first admin (once, race-safe).
 - Session: random id in memory (restart = logout), cookie `ssa_sid` HttpOnly SameSite=Strict, sliding 14 days.
   Role looked up per request (role change applies at once); password change/removal ends the user's sessions.
 - Roles (core/auth/Roles.js): admin = all; operator = config.read, chain.fire, bank.switch, snapshot.load/save,
-  tx.override, flex.rules, log.read. Routes declare `{public}` or `{perm}`.
+  tx.override, flex.rules, log.read. Admin only: tokens.manage, backup.manage. Routes declare `{public}` or `{perm}`.
 - Login throttle: 5 failures per IP in 15 min -> 60 s lock (429 + Retry-After).
 - CSRF: SameSite=Strict + bodies must be application/json (415 otherwise). Body limit 1 MiB.
 - Static: only public/, CSP `default-src 'self'` (no inline script/style in the UI).
@@ -121,8 +148,12 @@ Phase 3: POST /api/devices/:id/switch {bank, pin, on | value, override?} (bank.s
 {deviceId} (tx.override), GET /api/snapshots, GET /api/snapshots/:name, POST /api/snapshots {name, devices, overwrite?}
 (snapshot.save), DELETE /api/snapshots/:name (snapshot.save), POST /api/snapshots/:name/load|test (snapshot.load).
 Phase 4: GET /api/flex (radios + rule {fired, pending}), PUT /api/flex/:id/rules {enabled} (flex.rules).
-WS /live (session cookie, same Origin): hello (+radios, txSources), device, tx, txSources, flex, run, warning,
-config messages.
+Phase 5: GET /execute (token), GET/POST /api/tokens, PUT/DELETE /api/tokens/:id {.., regenerate?} (tokens.manage; GET
+also returns server {now, timeZone, offsetMin}), GET /api/backup (attachment), POST /api/backup/preview|restore {backup}
+(backup.manage), POST /api/discovery/scan {flex} (config.write), GET /api/update (any user), POST /api/update/check
+(config.write).
+WS /live (session cookie, same Origin): hello (+radios, txSources, update), device, tx, txSources, flex, run, warning,
+config, update messages.
 
 ## UI (public/)
 Classic deferred scripts, one shared global scope, load order in index.html: /shared/StepText.js, js/core.js ($, el,
@@ -136,7 +167,10 @@ free text via StepText.parseCommand, sub-chain checks/conditions, Save, Test via
 updates), js/log.js (LogView), js/devices.js (BankView: device blocks, bank cards with fold state `ssa.bfold.<id>.<bank>`,
 relay keys, 409 override -> dialog), js/flex.js (FlexView: radio state, rules toggle (flex.rules), radio + rule
 forms for admin), js/snapshots.js (SnapshotView: save form with device picks, list with values,
-test/load -> run in the dashboard panel, delete), js/app.js (LoginView, PasswordDialog, UsersCard, Shell: header badges per device with
+test/load -> run in the dashboard panel, delete), js/system.js (DiscoveryDialog "Find devices" -> DevicesCard.edit /
+FlexView.editRadio with a preset; TokensCard (admin): token in plain text + Copy (clipboard, else select), on/off,
+validity (datetime-local <-> ISO), weekday chips + time windows; BackupCard: download via location.href, restore =
+file -> preview dialog -> restore -> shell.start(); UpdateCard: settings.updateCheck via mutateConfig, header #updBadge), js/app.js (LoginView, PasswordDialog, UsersCard, Shell: header badges per device with
 TX dot (live.hasTx = PTT or Flex source), Flex badges (#flexBadges, TX frequency), queue badge, tabs). live.js: fmtMHz,
 radios, txSources, txSourceText. Every settings change is saved at once (no global draft); issues come from the server
 validator and are mapped to step cards (humanPath). Tabs via URL hash; `data-perm` hides elements; all texts English.
