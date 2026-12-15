@@ -241,3 +241,101 @@ test('log tab lists the runs of today', async ({ page }) => {
   await expect(page.locator('#logRows')).toContainText('20 m');
   await expect(page.locator('#logRows')).toContainText('waits (TX)');
 });
+
+// ---- phase 3: bank view, snapshots, override dialog ----
+const devValues = async (page) => (await (await page.request.get('/api/devices')).json()).find((d) => d.id === 'remotius').status.values;
+const simDev = (request, body) => request.post(`${sim().control}/api/dc3/REMOTIUS`, { data: body });
+
+test('bank view: operator switches a relay; refused with a hint while transmitting', async ({ page, request }) => {
+  const errors = [];
+  // the refused click is an expected 409; the browser logs every failed request as a console error
+  page.on('console', (m) => { if (m.type() === 'error' && !/status of 409/.test(m.text())) errors.push(m.text()); });
+  await login(page, 'op', 'bediener2');
+  await page.click('#tabs button[data-tab="devices"]');
+  const dev = page.locator('#bankList .devblock[data-device="remotius"]');
+  await expect(dev.locator('.bank')).toHaveCount(5);
+  await expect(dev.locator('h2 .b').first()).toHaveText('online');
+  const key = dev.locator('.bank[data-bank="4"] .key[data-pin="0"]');
+  const was = (await devValues(page))[4] & 1;
+  await key.click();
+  await expect.poll(async () => (await devValues(page))[4] & 1).toBe(was ? 0 : 1);
+  await expect(key).toHaveClass(was ? /^(?!.*\bon\b)/ : /\bon\b/);
+  await ptt(request, true);
+  await expect(dev).toHaveAttribute('data-tx', 'tx');
+  await key.click();
+  await expect(page.locator('.toast.warn')).toContainText('REMOTIUS is transmitting: not switched');
+  expect((await devValues(page))[4] & 1).toBe(was ? 0 : 1);
+  await ptt(request, false);
+  await expect(dev).toHaveAttribute('data-tx', 'idle');
+  expect(errors).toEqual([]);
+});
+
+test('snapshots: save, change a relay, load restores it (run in the dashboard), show values, delete', async ({ page }) => {
+  await login(page, 'op', 'bediener2');
+  await page.click('#tabs button[data-tab="snapshots"]');
+  await expect(page.locator('#snapPick input[data-device="remotius"]')).toBeChecked();
+  const before = await devValues(page);
+  await page.fill('#snapName', 'cq_test');
+  await page.click('#snapForm button');
+  await expect(page.locator('#snapRows tr[data-snapshot="cq_test"]')).toHaveCount(1);
+  await page.locator('#snapRows tr[data-snapshot="cq_test"] .x.t').click();
+  await expect(page.locator('#snapRows .snapvals')).toContainText(`REMOTIUS: B0=${before[0]}`);
+  // same name again: replace prompt (cancel keeps the old one)
+  page.once('dialog', (d) => d.dismiss());
+  await page.fill('#snapName', 'CQ_TEST');
+  await page.click('#snapForm button');
+  await expect(page.locator('#snapRows tr')).toHaveCount(2); // row + values row
+  // change bank 4 in the bank view, then load the snapshot
+  await page.click('#tabs button[data-tab="devices"]');
+  await page.locator('.devblock[data-device="remotius"] .bank[data-bank="4"] .key[data-pin="5"]').click();
+  await expect.poll(async () => (await devValues(page))[4]).not.toBe(before[4]);
+  await page.click('#tabs button[data-tab="snapshots"]');
+  page.once('dialog', (d) => d.accept());
+  await page.locator('#snapRows tr[data-snapshot="cq_test"] button', { hasText: 'Load' }).click();
+  await expect(page).toHaveURL(/#dashboard$/);
+  const run = liveRun(page);
+  await expect(run.locator('summary b')).toHaveText('Snapshot cq_test');
+  await expect(run.locator('.rs')).toHaveText('done', { timeout: 10000 });
+  await expect(run.locator('.sc.done')).toHaveCount(5);
+  expect(await devValues(page)).toEqual(before);
+  await page.click('#tabs button[data-tab="snapshots"]');
+  page.once('dialog', (d) => d.accept());
+  await page.locator('#snapRows tr[data-snapshot="cq_test"] button', { hasText: 'Delete' }).click();
+  await expect(page.locator('#snapEmpty')).toBeVisible();
+});
+
+test('snapshots: saving is refused while a chosen device is offline', async ({ page, request }) => {
+  await login(page, 'op', 'bediener2');
+  await page.click('#tabs button[data-tab="snapshots"]');
+  await simDev(request, { online: false });
+  await expect(page.locator('#snapPick label.warn')).toContainText('REMOTIUS (no status)', { timeout: 15000 });
+  await page.fill('#snapName', 'nope');
+  await page.click('#snapForm button');
+  await expect(page.locator('#snapMsg')).toContainText('not saved: no status from REMOTIUS');
+  await simDev(request, { online: true });
+  await expect(page.locator('#snapPick label.warn')).toHaveCount(0, { timeout: 15000 });
+});
+
+test('override: a run waiting for an unknown TX state offers the dialog; the decision is logged', async ({ page, request }) => {
+  await login(page, 'op', 'bediener2');
+  await simDev(request, { online: false });
+  await expect(page.locator('#devBadges .dev[data-device="remotius"]')).toHaveAttribute('data-tx', 'unknown', { timeout: 15000 });
+  await page.click('#runsClear');
+  await page.locator('#groups .bw[data-button="20-m"] .mbtn').click();
+  const run = liveRun(page);
+  await expect(run.locator('.rs')).toContainText('REMOTIUS is in an unknown TX state');
+  // cancel keeps waiting
+  await run.locator('.ovr').click();
+  await expect(page.locator('#ovrDialog')).toContainText('hot switching');
+  await page.locator('#ovrDialog button[value="cancel"]').click();
+  await expect(run.locator('.rs')).toContainText('unknown TX state');
+  // confirm: the command goes out (device offline here, so the step fails and the run ends)
+  await run.locator('.ovr').click();
+  await page.locator('#ovrDialog button[value="ok"]').click();
+  await expect(run.locator('.warns')).toContainText('op overrode the unknown TX state of REMOTIUS');
+  await expect(run.locator('.rs')).toHaveText('failed', { timeout: 15000 });
+  await simDev(request, { online: true });
+  await expect(page.locator('#devBadges .dev[data-device="remotius"]')).toHaveAttribute('data-tx', 'idle', { timeout: 15000 });
+  await page.click('#tabs button[data-tab="log"]');
+  await expect(page.locator('#logRows')).toContainText('TX override');
+});

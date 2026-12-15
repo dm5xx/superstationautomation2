@@ -22,7 +22,7 @@ Design (decisions 2026-12-15 below): SnapshotService (core) save/list/get/delete
 synthetic bank steps; TxGuard.switch option mayOverride(); engine.override(runId, deviceId); bank view
 POST /api/devices/:id/switch (refused at once when not idle, unknown -> override flag); UI tabs Devices + Snapshots.
 Sub-steps: [x] core snapshot+override (BankSwitcher, SnapshotService, RefusedError, engine.override/runAdHoc/runOn, TxGuard mayOverride/wake, perm tx.override)  [x] routes (StationRoutes)  [x] unit tests (test/station.test.js, harness.js, api phase-3 test; npm test 51 green)  [x] UI bank view (js/devices.js)  [x] UI snapshots (js/snapshots.js)
-[x] override dialog (OverrideDialog in core.js, run panel button)  [ ] UI tests  [ ] docs/gen_context  [ ] commit+push
+[x] override dialog (OverrideDialog in core.js, run panel button)  [x] UI tests (17 green)  [ ] docs/gen_context  [ ] commit+push
 
 ## Decisions since the plan
 - 2026-12-15 (phase 3): NO legacy import of old SSA files (user: not backwards compatible) - drops plan item
