@@ -283,6 +283,30 @@ Plan: `plan-ssa2.md`. Phase 0 done (../station-sim, tag v0.1.0).
   local day; snapshot file body limit 4 MiB; positions rounded to 4 decimals, unchanged = no save; token with no
   rights allowed (e.g. clone only).
 
+## Phase 12 - Wizards + help: DONE 2026-12-16 (committed + pushed)
+- User decisions 2026-12-16 (phase 12):
+  - "New ..." opens the wizard by default (steps, explanations, prefilled examples); a link "Use the plain form"
+    jumps to today's form at any time. Editing an existing item keeps the plain form.
+  - "?" help icon: popover next to the icon with the detailed text + "More in the manual" link (manual chapter;
+    Help tab comes in phase 14). All help texts in one file public/js/help.js.
+  - Chain wizard templates: Band switch, Amp on / off, Antenna select, All off (+ always "Empty chain").
+  - First start after the admin setup: "Load demo setup" / "Start empty" / "Guided setup" (network LAN + port,
+    first device via wizard, optional Flex radio, first button from a template, done).
+- DONE 2026-12-16: src/core/shared/ChainTemplates.js (+ test/templates.test.js), DiscoveryService.probe +
+  POST /api/discovery/probe (+ tests), public/js/help.js + help.svg + test/help.test.js, public/js/wizard.js (Wizard,
+  Device/Flex/Chain/Check/Token wizards, FirstStart), help icons on every card and the main form fields, Flex rule band
+  preset, manual chapter wizards.md + 8 new screenshots (getting-started/simulator/remote-control/backup texts
+  updated), specs adapted (.wizplain) + 5 new demo specs. npm test 146 green (coverage ok), UI 46/46, manual 6/6.
+  PHASE 12 COMPLETE. NEXT: phase 13 (DC3 API versioning, DeviceClass3 repo) per plan-ssa2.md.
+- Own choices (tell the user, revert on request): no snapshot/webhook/rule wizard (snapshot save is one inline form,
+  webhooks and rules are short forms; they got help icons, rules a band preset select); "More in the manual" links to
+  the manual on GitHub (master) until the Help tab of phase 14; band presets = IARU Region 1 (6 m 50-54 MHz) with a
+  "check your licence" note; Flex tune step = "slice tune 0 <MHz>" (slice 0); template relay steps 100 ms apart;
+  amp off waits 1 s between operate and power; check "Wait up to" 0 = once, else repeat every 500 ms; device wizard
+  defaults port 59 (DC3/qro.cz API port) and WebSocket; new radios from the wizard have rules ON; wizard rules pick the
+  button whose title names the band, else the first button; first start "guided" saves the network only when changed;
+  Cancel in a guided-setup wizard skips that part; the help on "Running now" explains the emergency stop.
+
 ## Decisions since the plan
 - 2026-12-15 (phase 3): NO legacy import of old SSA files (user: not backwards compatible) - drops plan item
   "Import der alten JSON-Dateien" / LegacyImporter.

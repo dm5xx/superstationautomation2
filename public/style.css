@@ -324,3 +324,39 @@ td.num,th.num{text-align:right}
 .tokurls{margin:4px 0 8px;padding-left:18px}
 .tokurls li{margin-bottom:4px}
 .tokrights{font-size:12px}
+/* phase 12: help icon ("?" cut out of a filled circle, neutral grey, colored on hover) + popover, wizards */
+.hlp{display:inline-block;flex:none;width:16px;height:16px;padding:0;margin:0 0 0 6px;border:0;border-radius:50%;background:var(--gray);cursor:help;vertical-align:-2px;-webkit-mask:url(help.svg) center/contain no-repeat;mask:url(help.svg) center/contain no-repeat;transition:background .15s}
+.hlp:hover,.hlp:focus-visible,.hlp.open{background:var(--orange);outline:none}
+.hpop{position:fixed;inset:auto;margin:0;max-width:min(380px,92vw);background:var(--field);color:var(--text);border:1px solid var(--orange);border-radius:8px;padding:10px 12px;font-size:13px;line-height:1.45;box-shadow:0 6px 24px rgba(0,0,0,.5)}
+.hpop b{display:block;color:var(--orange);margin-bottom:4px}
+.hpop p{margin:0 0 6px}
+.hpop .hman{color:var(--blue);font-size:12px}
+label .hlp{margin-left:4px}
+dialog.wiz{width:min(720px,96vw);max-height:92vh;overflow:auto}
+.wizsteps{display:flex;gap:6px;flex-wrap:wrap;margin:-4px 0 12px}
+.wizsteps span{font-size:11px;padding:2px 8px;border-radius:10px;border:1px solid var(--line);color:var(--gray)}
+.wizsteps span.on{border-color:var(--orange);color:var(--orange)}
+.wizsteps span.done{border-color:var(--lime);color:var(--lime)}
+.wizbody{min-height:140px}
+.wizbody>p.l{margin:0 0 10px}
+.wizbar{display:flex;gap:8px;align-items:center;margin-top:14px}
+.wizbar .sp{flex:1}
+.wizplain{font-size:12px;color:var(--blue);background:none;border:0;padding:0;cursor:pointer;text-decoration:underline}
+.tpls{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px}
+.tpl{display:block;text-align:left;border:1px solid var(--line);background:var(--field);color:var(--text);border-radius:8px;padding:10px;cursor:pointer}
+.tpl b{display:block;margin-bottom:4px}
+.tpl span{font-size:12px;opacity:.75}
+.tpl:hover{border-color:var(--orange)}
+.tpl.on{border-color:var(--orange);background:rgba(255,179,71,.12)}
+.pins{display:flex;flex-wrap:wrap;gap:4px}
+.pins .chip{cursor:pointer;min-width:28px;justify-content:center}
+.wsw{border:1px solid var(--line);border-radius:8px;padding:8px;margin-bottom:8px}
+.wsum{margin:0;padding-left:18px;font-size:13px}
+.wsum li{margin:2px 0}
+.probe{font-size:13px}
+.probe.ok{color:var(--lime)}
+.probe.bad{color:var(--orange)}
+.wiz .row select{width:auto;min-width:150px}
+.wiz .form .row{margin-top:0}
+.wsw>.row{margin-top:0}
+.wsw>.row>.row{margin-top:0;flex-wrap:nowrap}

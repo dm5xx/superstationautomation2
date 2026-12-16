@@ -54,8 +54,8 @@ class ButtonEditor {
         el('div', { className: 'form' }, ...field('Title', title), ...field('Second line', alt), ...field('Group', this.group)),
         el('div', { className: 'colors' }, this.#colorRow('Accent', 'accent', Color.PALETTE), this.#colorRow('Background', 'bg', Color.BG),
           this.#colorRow('Text', 'fg', ['#ffffff', '#000000', '#d4af37', '#32cd32']), el('div', { className: 'row' }, this.preview), this.contrast)),
-      el('h3', { textContent: 'Steps (run in this order; the delay is waited after the step)' }), this.lists.steps, this.#addRow('steps'),
-      el('h3', { textContent: 'Error chain (runs after a failed step, e.g. to reach a safe state; optional)' }), this.lists.errorSteps, this.#addRow('errorSteps'),
+      el('h3', {}, 'Steps (run in this order; the delay is waited after the step)', Help.icon('editor.steps')), this.lists.steps, this.#addRow('steps'),
+      el('h3', {}, 'Error chain (runs after a failed step, e.g. to reach a safe state; optional)', Help.icon('editor.errorChain')), this.lists.errorSteps, this.#addRow('errorSteps'),
       this.issues, this.testBox,
       el('div', { className: 'row savebar' }, save, test, cancel));
     const dlg = el('dialog', { className: 'wide editor', id: 'btnEditor' }, form);
@@ -161,7 +161,18 @@ class ButtonEditor {
       this.expanded.add(s);
       this.#renderSteps();
     });
-    return el('div', { className: 'row' }, type, add);
+    if (listKey === 'errorSteps') return el('div', { className: 'row' }, type, add);
+    // phase 12: a sub-chain with one check from the check wizard
+    const guided = el('button', { className: 'x', type: 'button', id: 'eGuidedCheck', textContent: 'Add a check (guided) …' });
+    guided.addEventListener('click', async () => {
+      const c = await CheckWizard.open(this.live);
+      if (!c) return;
+      const s = { type: 'sub', delayMs: 0, checks: [c] };
+      this.draft.steps.push(s);
+      this.expanded.add(s);
+      this.#renderSteps();
+    });
+    return el('div', { className: 'row' }, type, add, guided, Help.icon('editor.sub'));
   }
 
   #newStep(type) {
@@ -398,8 +409,13 @@ class ButtonEditor {
     });
     const add = el('button', { className: 'x', type: 'button', textContent: 'Add check' });
     add.addEventListener('click', () => { s.checks.push(this.#newCheck()); redo(); });
+    const guided = el('button', { className: 'x', type: 'button', textContent: 'Add check (guided) …' });
+    guided.addEventListener('click', async () => {
+      const c = await CheckWizard.open(this.live);
+      if (c) { s.checks.push(c); redo(); }
+    });
     return el('div', { className: 'sub' }, el('p', { className: 'l', textContent: 'Checks run one after the other; the first failing check aborts the chain.' }),
-      el('ol', { className: 'elist' }, ...items), el('div', { className: 'row' }, add));
+      el('ol', { className: 'elist' }, ...items), el('div', { className: 'row' }, add, guided, Help.icon('editor.sub')));
   }
 
   #checkForm(c, redo) {
@@ -448,7 +464,7 @@ class ButtonEditor {
         }
         redo();
       });
-      rows.push(el('span'), el('label', { className: 'chk' }, ff, 'Fire and forget (call it, do not wait, no conditions)'));
+      rows.push(el('span'), el('label', { className: 'chk' }, ff, 'Fire and forget (call it, do not wait, no conditions)', Help.icon('check.options')));
     }
     if (!c.fireAndForget) {
       const mode = this.#select(c, 'mode', [['once', 'once'], ['repeat', 'repeat until true']], (v) => {
@@ -456,10 +472,10 @@ class ButtonEditor {
         if (v === 'once') delete c.intervalMs;
         redo();
       });
-      rows.push(...field('Check', mode));
+      rows.push(...field('Check', mode, 'check.mode'));
       if (c.mode === 'repeat') rows.push(...field('Interval (ms)', this.#num(c, 'intervalMs', { min: 100 })));
       rows.push(...field('Timeout (ms)', this.#num(c, 'timeoutMs', { min: 1 })));
-      rows.push(...field('Conditions (all)', this.#conditions(c, redo)));
+      rows.push(...field('Conditions (all)', this.#conditions(c, redo), 'check.conditions'));
     }
     const skip = el('input', { type: 'checkbox', checked: c.skipInTest });
     skip.addEventListener('change', () => { c.skipInTest = skip.checked; this.#refresh(); });

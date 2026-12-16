@@ -121,9 +121,11 @@ function pinLabelText(labels, bank, pin) {
   return typeof l === 'string' ? l : '';
 }
 
-/** Small number input with label for forms built in code. */
-function field(label, input) {
-  return [el('label', { textContent: label }), input];
+/** Label + input for forms built in code; `help` = key of a help text (public/js/help.js) shown as "?" icon. */
+function field(label, input, help = null) {
+  const l = el('label', { textContent: label });
+  if (help) l.append(Help.icon(help));
+  return [l, input];
 }
 
 const fmtTime = (t) => new Date(t).toLocaleTimeString();

@@ -53,7 +53,10 @@ const { LiveHub } = require('../server/LiveHub');
 const pkg = require('../../package.json');
 
 const PUBLIC_DIR = path.join(__dirname, '..', '..', 'public');
-const SHARED_FILES = { '/shared/StepText.js': path.join(__dirname, '..', 'core', 'shared', 'StepText.js') };
+const SHARED_FILES = {
+  '/shared/StepText.js': path.join(__dirname, '..', 'core', 'shared', 'StepText.js'),
+  '/shared/ChainTemplates.js': path.join(__dirname, '..', 'core', 'shared', 'ChainTemplates.js'),
+};
 
 /**
  * Composition root: the only place that creates concrete classes and wires them. Used by src/index.js (CLI,

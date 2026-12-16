@@ -6,7 +6,9 @@ no token is needed.
 
 ## API tokens
 
-Admins create tokens under **Settings > API tokens > New token**:
+Admins create tokens under **Settings > API tokens > New token**. The wizard first asks what will use the token
+(StreamDeck, home automation, emergency stop key, another SSA²) and ticks the matching rights for you; see
+[Wizards and help](wizards.md#api-tokens). **Use the plain form** (or **Edit** later) shows all fields at once:
 
 ![A new token that may fire buttons, load snapshots and press the emergency stop](img/token-rights.png)
 
@@ -22,7 +24,7 @@ Admins create tokens under **Settings > API tokens > New token**:
 - **Valid from / until** and **Usage times** limit when the token works, for example only on weekdays from 08:00 to
   20:00.
 
-A new token may fire buttons, nothing else, until you tick more.
+In the plain form a new token may fire buttons, nothing else, until you tick more.
 
 ![The token card with the example addresses](img/token-card.png)
 

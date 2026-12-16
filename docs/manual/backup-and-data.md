@@ -52,7 +52,7 @@ Before every import SSA² makes an automatic backup.
 Do you run SSA² on two computers (for example at home and at a contest site)? You can copy the whole station from
 one to the other over the network.
 
-1. On the **other** SSA², create an API token (Settings > API tokens > New token) and tick **Clone**. This token is
+1. On the **other** SSA², create an API token (Settings > API tokens > New token, choose **Another SSA² (clone)**) with the **Clone** right. This token is
    very powerful: whoever has it can read and replace the whole station. Keep it secret and delete it when you are
    done.
 

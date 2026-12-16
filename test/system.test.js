@@ -272,6 +272,36 @@ test('discovery service: DC3 verified via /Get/, beacon joins its mDNS hit, othe
   assert.deepStrictEqual(res.errors, ['FlexRadio discovery (UDP 4992): EADDRINUSE']);
 });
 
+test('discovery probe ("Test connection"): DC3 status with bank count, other answers, unreachable, bad input', async (t) => {
+  const http = fakeHttp((req) => {
+    if (req.url === 'http://10.0.0.5:59/Get/') return { status: 200, text: '{"B0":1,"B1":0,"B2":0,"B3":7}' };
+    if (req.url === 'http://printer:80/Get/') return { status: 404, text: 'not found' };
+    if (req.url === 'http://[fe80::1]:80/Get/') return { status: 200, text: 'not json' };
+    return new Error('connect ECONNREFUSED');
+  });
+  const svc = new DiscoveryService({ scanner: {}, http, config: { get: () => validConfig() } });
+  assert.deepStrictEqual(await svc.probe({ host: ' 10.0.0.5 ', port: 59 }), { reachable: true, verified: true, banks: 4, error: null });
+  assert.deepStrictEqual(await svc.probe({ host: 'printer', port: 80 }), { reachable: true, verified: false, banks: null, error: 'answers (HTTP 404), but not like a DC3 device' });
+  assert.strictEqual((await svc.probe({ host: 'fe80::1', port: 80 })).verified, false);
+  assert.deepStrictEqual(await svc.probe({ host: '10.0.0.6', port: 59 }), { reachable: false, verified: false, banks: null, error: 'connect ECONNREFUSED' });
+  await assert.rejects(svc.probe({ host: 'a/b@evil', port: 80 }), { status: 400 });
+  await assert.rejects(svc.probe({ host: '', port: 80 }), { status: 400 });
+  await assert.rejects(svc.probe({ host: 'x', port: 70000 }), { status: 400 });
+
+  // over the API with a real socket: admin only
+  const board = require('node:http').createServer((req, res) => {
+    res.setHeader('Content-Type', 'application/json');
+    res.end(req.url === '/Get/' ? '{"B0":0,"B1":5}' : '{}');
+  });
+  await new Promise((r) => board.listen(0, '127.0.0.1', r));
+  t.after(() => board.close());
+  const { base, admin } = await startApp(t);
+  const r = await admin.call('POST', '/api/discovery/probe', { host: '127.0.0.1', port: board.address().port });
+  assert.deepStrictEqual([r.status, r.data.verified, r.data.banks], [200, true, 2]);
+  assert.strictEqual((await admin.call('POST', '/api/discovery/probe', { host: 'x y', port: 80 })).status, 400);
+  assert.strictEqual((await client(base).call('POST', '/api/discovery/probe', { host: '127.0.0.1', port: 80 })).status, 401);
+});
+
 function freeUdpPort() {
   return new Promise((resolve) => {
     const s = dgram.createSocket('udp4');

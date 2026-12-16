@@ -6,6 +6,8 @@ const SCAN_MS = 5000;
 const DC3_PORT = 59; // API port of real devices (DeviceClass3, qro.cz); the beacon does not carry it
 const PROBE_TIMEOUT_MS = 2000;
 const MAX_PROBES = 64;
+const badInput = (msg) => Object.assign(new Error(msg), { status: 400 });
+const HOST = /^[A-Za-z0-9._:-]{1,253}$/; // IPv4, IPv6 or host name; nothing that could change the URL
 
 /**
  * "Find devices" (user decision 2026-12-15): one scan on request, nothing in the background. The scanner (port
@@ -60,6 +62,30 @@ class DiscoveryService {
       host: f.ip || f.address, port: Number(f.port) || 4992, callsign: f.callsign || null, status: f.status || null,
     })).map((f) => ({ ...f, configured: this.#configured(cfg.flexRadios, f.host, f.port) }));
     return { dc3, flex: flexList, errors: raw.errors || [], ms: this.scanMs };
+  }
+
+  /**
+   * "Test connection" of the device wizard (phase 12): asks one address for a DC3 status (GET /Get/, 2 s).
+   * @returns {Promise<{reachable:boolean, verified:boolean, banks:number|null, error:string|null}>}
+   */
+  async probe({ host, port }) {
+    const h = String(host || '').trim();
+    if (!HOST.test(h)) throw badInput('host must be an IP address or host name');
+    if (!Number.isInteger(port) || port < 1 || port > 65535) throw badInput('port must be 1-65535');
+    let res;
+    try {
+      res = await this.http.request({ method: 'GET', url: `http://${h.includes(':') ? `[${h}]` : h}:${port}/Get/`, timeoutMs: PROBE_TIMEOUT_MS });
+    } catch (e) {
+      return { reachable: false, verified: false, banks: null, error: e.message };
+    }
+    let status = null;
+    try {
+      if (res.status === 200) status = parseStatus(JSON.parse(res.text));
+    } catch { /* answers, but not with a DC3 status */ }
+    return {
+      reachable: true, verified: Boolean(status), banks: status ? status.values.length || null : null,
+      error: status ? null : `answers (HTTP ${res.status}), but not like a DC3 device`,
+    };
   }
 
   // mDNS hits that do not answer /Get/ with a DC3 status are other web servers and dropped; beacon hits stay

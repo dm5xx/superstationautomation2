@@ -66,7 +66,7 @@ const usesDevice = (b, id) => JSON.stringify([b.steps, b.errorSteps]).includes(`
 class DevicesCard {
   constructor(live) {
     this.live = live;
-    $('devAdd').addEventListener('click', () => this.edit(null));
+    $('devAdd').addEventListener('click', () => this.add());
     live.on('devices', () => this.render());
     live.on('config', () => this.render());
   }
@@ -96,7 +96,22 @@ class DevicesCard {
     }));
   }
 
-  /** `preset` (new device only): {name, host, port, banks} from "Find devices". */
+  /** New device: the wizard (phase 12); `preset` {name, host, port, banks} from "Find devices". */
+  add(preset = null) {
+    return DeviceWizard.open(this.live, this, preset);
+  }
+
+  /** Stores a new or changed device; the Overview place is kept (it may have moved meanwhile). */
+  async save(d) {
+    await mutateConfig(this.live, (c) => {
+      const i = c.devices.findIndex((x) => x.id === d.id);
+      if (i >= 0) c.devices[i] = { ...d, pos: c.devices[i].pos };
+      else c.devices.push(d);
+    });
+    Toast.show(`${d.name} saved.`);
+  }
+
+  /** Plain form; `preset` (new device only): values from "Find devices" or the wizard. */
   edit(device, preset = null) {
     const cfg = this.live.config;
     const d = device ? clone(device) : {
@@ -141,14 +156,14 @@ class DevicesCard {
     formDialog({
       title: device ? `Device ${device.name}` : 'New device',
       rows: [...field('Name', name), ...field('Id', id),
-        ...field('Simulated', el('label', { className: 'chk' }, sim, ' Run this device in the built-in simulator (for trying things out, up to 16 banks)')),
-        ...field('Host', host), ...field('Port', port),
-        ...field('Transport', transport), ...field('Banks', banks), ...field('TX source', txSource), ...field('TX hold (ms)', hold),
+        ...field('Simulated', el('label', { className: 'chk' }, sim, ' Run this device in the built-in simulator (for trying things out, up to 16 banks)'), 'device.simulated'),
+        ...field('Host', host, 'device.host'), ...field('Port', port),
+        ...field('Transport', transport, 'device.transport'), ...field('Banks', banks, 'device.banks'), ...field('TX source', txSource, 'device.txSource'), ...field('TX hold (ms)', hold, 'device.hold'),
         el('span'), el('p', { className: 'l', textContent: 'While the TX source shows TX (and during the hold time after it), switching on this device waits in the TX queue. A FlexRadio is added as TX source automatically when one of its frequency rules switches this device.' }),
         el('h3', { className: 'fsec', textContent: 'Connection watch' }), el('span'),
-        ...field('Heartbeat (ms)', beat), ...field('Misses until lost', fails),
+        ...field('Heartbeat (ms)', beat, 'device.heartbeat'), ...field('Misses until lost', fails),
         el('span'), el('p', { className: 'l', textContent: 'SSA² asks the device for its status every heartbeat. After this many missed answers in a row the WebSocket counts as lost; commands then go via HTTP (HTTP fallback). The device is offline only when HTTP does not answer either.' }),
-        ...field('Offline chain', offChain), ...field('Run after (s)', offAfter), ...field('Online chain', onChain),
+        ...field('Offline chain', offChain, 'device.offlineChain'), ...field('Run after (s)', offAfter), ...field('Online chain', onChain),
         el('span'), el('p', { className: 'l', textContent: 'Optional. The offline chain runs once per outage when the device has been offline this long (for example: switch other devices to a safe state). It must not switch this device. The online chain runs when the device comes back, but only if the offline chain ran. Both obey the normal TX rules.' })],
       onOk: async () => {
         Object.assign(d, {
@@ -157,12 +172,7 @@ class DevicesCard {
           heartbeatMs: beat.valueAsNumber, failLimit: fails.valueAsNumber, offlineAfterMs: offAfter.valueAsNumber * 1000,
           offlineButtonId: offChain.value || null, onlineButtonId: onChain.value || null,
         });
-        await mutateConfig(this.live, (c) => {
-          const i = c.devices.findIndex((x) => x.id === d.id);
-          if (i >= 0) c.devices[i] = { ...d, pos: c.devices[i].pos }; // the place in the Overview may have moved meanwhile
-          else c.devices.push(d);
-        });
-        Toast.show(`${d.name} saved.`);
+        await this.save(d);
       },
     });
   }
@@ -244,7 +254,7 @@ class ButtonsCard {
   constructor(live, editor) {
     this.live = live;
     this.editor = editor;
-    $('btnAdd').addEventListener('click', () => editor.open(null));
+    $('btnAdd').addEventListener('click', () => ChainWizard.open(live, editor));
     live.on('config', () => this.render());
   }
 

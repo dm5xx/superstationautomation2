@@ -61,7 +61,7 @@ class DiscoveryDialog {
         const row = el('tr', {}, el('td', { textContent: d.name }), el('td', { className: 'br', textContent: `${d.host}:${d.port}` }),
           el('td', { textContent: d.banks ? `${d.banks} banks` : '' }), el('td', { className: 'l', textContent: how }),
           el('td', { className: 'w1' }, d.configured ? known(d.configured)
-            : add('Add', () => this.devicesCard.edit(null, { name: d.name, host: d.host, port: d.port, banks: d.banks || 1 }))));
+            : add('Add', () => this.devicesCard.add({ name: d.name, host: d.host, port: d.port, banks: d.banks || 1 }))));
         row.dataset.found = d.name;
         return row;
       }))));
@@ -71,7 +71,7 @@ class DiscoveryDialog {
         const row = el('tr', {}, el('td', { textContent: f.name }), el('td', { className: 'br', textContent: `${f.host}:${f.port}` }),
           el('td', { textContent: [f.model, f.serial, f.callsign].filter(Boolean).join(' · ') }),
           el('td', { className: 'w1' }, f.configured ? known(f.configured)
-            : add('Add', () => this.flexView.editRadio(null, { name: f.name, host: f.host, port: f.port }))));
+            : add('Add', () => this.flexView.addRadio({ name: f.name, host: f.host, port: f.port }))));
         row.dataset.found = f.name;
         return row;
       }))));
@@ -100,12 +100,35 @@ const TOKEN_RIGHTS = [
   { key: 'stop', text: 'Emergency stop', query: ['stop=all'] },
 ];
 
+/** Weekly usage windows of a token: day chips + from/to; @returns {{node:HTMLElement, read:() => object[]}} */
+function windowsEditor(windows) {
+  const list = el('div', { id: 'tWindows' });
+  const addWin = el('button', { className: 'x mini', type: 'button', id: 'tAddWin', textContent: 'Add time window' });
+  const renderWin = (w) => {
+    const days = DAYS.map((d, i) => el('button', { type: 'button', className: `chip ${w.days.includes(DAY_NUM[i]) ? 'on' : ''}`, textContent: d }));
+    days.forEach((b) => b.addEventListener('click', () => b.classList.toggle('on')));
+    const a = el('input', { type: 'time', value: w.from, required: true, className: 'tfrom' });
+    const b = el('input', { type: 'time', value: w.to, required: true, className: 'tto' });
+    const rm = el('button', { className: 'x d mini', type: 'button', textContent: 'Remove' });
+    const row = el('div', { className: 'row twin' }, el('div', { className: 'chips' }, ...days), a, el('span', { textContent: 'to' }), b, rm);
+    row.read = () => ({ days: DAY_NUM.filter((_, i) => days[i].classList.contains('on')), from: a.value, to: b.value });
+    rm.addEventListener('click', () => row.remove());
+    list.append(row);
+  };
+  windows.forEach(renderWin);
+  addWin.addEventListener('click', () => renderWin({ days: [1, 2, 3, 4, 5], from: '08:00', to: '20:00' }));
+  return {
+    node: el('div', {}, list, addWin, el('p', { className: 'l', textContent: 'No time window = any time. A window whose end is before its start runs over midnight.' })),
+    read: () => [...list.querySelectorAll('.twin')].map((r) => r.read()),
+  };
+}
+
 class TokensCard {
   constructor(shell) {
     this.shell = shell;
     this.tokens = [];
     this.server = null;
-    $('tokAdd').addEventListener('click', () => this.edit(null));
+    $('tokAdd').addEventListener('click', () => TokenWizard.open(this));
   }
 
   async load() {
@@ -163,8 +186,17 @@ class TokensCard {
     }
   }
 
-  edit(token) {
-    const t = token ? clone(token) : { name: '', enabled: true, clone: false, rights: ['fire'], validFrom: null, validUntil: null, windows: [] };
+  /** Creates a token (wizard); @returns {Promise<object>} the new token */
+  async create(body) {
+    const t = await Api.post('/api/tokens', body);
+    Toast.show(`Token ${body.name} saved.`);
+    await this.load();
+    return t;
+  }
+
+  /** `preset` (new token only): values from the token wizard ("Use the plain form"). */
+  edit(token, preset = null) {
+    const t = token ? clone(token) : { name: '', enabled: true, clone: false, rights: ['fire'], validFrom: null, validUntil: null, windows: [], ...(preset || {}) };
     const rightBoxes = TOKEN_RIGHTS.map((r) => {
       const box = el('input', { type: 'checkbox', checked: t.rights.includes(r.key) });
       box.dataset.right = r.key;
@@ -175,39 +207,24 @@ class TokensCard {
     const cloneRight = el('input', { type: 'checkbox', id: 'tClone', checked: Boolean(t.clone) });
     const from = el('input', { type: 'datetime-local', id: 'tFrom', value: isoToLocal(t.validFrom) });
     const until = el('input', { type: 'datetime-local', id: 'tUntil', value: isoToLocal(t.validUntil) });
-    const list = el('div', { id: 'tWindows' });
-    const addWin = el('button', { className: 'x mini', type: 'button', id: 'tAddWin', textContent: 'Add time window' });
-    const renderWin = (w) => {
-      const days = DAYS.map((d, i) => el('button', { type: 'button', className: `chip ${w.days.includes(DAY_NUM[i]) ? 'on' : ''}`, textContent: d }));
-      days.forEach((b, i) => b.addEventListener('click', () => b.classList.toggle('on')));
-      const a = el('input', { type: 'time', value: w.from, required: true, className: 'tfrom' });
-      const b = el('input', { type: 'time', value: w.to, required: true, className: 'tto' });
-      const rm = el('button', { className: 'x d mini', type: 'button', textContent: 'Remove' });
-      const row = el('div', { className: 'row twin' }, el('div', { className: 'chips' }, ...days), a, el('span', { textContent: 'to' }), b, rm);
-      row.read = () => ({ days: DAY_NUM.filter((_, i) => days[i].classList.contains('on')), from: a.value, to: b.value });
-      rm.addEventListener('click', () => row.remove());
-      list.append(row);
-    };
-    t.windows.forEach(renderWin);
-    addWin.addEventListener('click', () => renderWin({ days: [1, 2, 3, 4, 5], from: '08:00', to: '20:00' }));
+    const wins = windowsEditor(t.windows);
     const regen = el('input', { type: 'checkbox', id: 'tRegen' });
     const tz = this.server ? ` (${this.server.timeZone})` : '';
     formDialog({
       title: token ? `Token ${token.name}` : 'New API token',
       wide: true,
       rows: [...field('Name', name), el('span'), el('label', { className: 'chk' }, enabled, 'enabled'),
-        el('label', { textContent: 'May' }), el('div', { className: 'evts', id: 'tRights' }, ...rightBoxes),
+        el('label', {}, 'May', Help.icon('token.rights')), el('div', { className: 'evts', id: 'tRights' }, ...rightBoxes),
         el('span'), el('label', { className: 'chk', title: 'Only for "Clone to or from another SSA²"' }, cloneRight,
-          'Clone: may read and replace the WHOLE station (for another SSA²; keep this token secret)'),
+          'Clone: may read and replace the WHOLE station (for another SSA²; keep this token secret)', Help.icon('token.clone')),
         ...field('Valid from', from), ...field('Valid until', until),
-        el('label', { textContent: `Usage times${tz}` }), el('div', {}, list, addWin,
-          el('p', { className: 'l', textContent: 'No time window = any time. A window whose end is before its start runs over midnight.' })),
+        el('label', {}, `Usage times${tz}`, Help.icon('token.limits')), wins.node,
         ...(token ? [el('span'), el('label', { className: 'chk' }, regen, 'issue a new token (the old one stops working)')] : [])],
       onOk: async () => {
         const body = {
           name: name.value.trim(), enabled: enabled.checked, clone: cloneRight.checked, validFrom: localToIso(from.value), validUntil: localToIso(until.value),
           rights: rightBoxes.map((l) => l.firstChild).filter((b) => b.checked).map((b) => b.dataset.right),
-          windows: [...list.querySelectorAll('.twin')].map((r) => r.read()),
+          windows: wins.read(),
         };
         if (token) {
           if (regen.checked) body.regenerate = true;
@@ -433,7 +450,7 @@ const MakeReal = {
 
 /**
  * Settings > Simulator (phase 8): state of the built-in simulator, link to its page, "Load demo setup" for an empty
- * station; offerDemo() asks right after the first admin was created.
+ * station; FirstStart (wizard.js) offers it right after the first admin was created.
  */
 class SimulatorCard {
   constructor(shell, live) {
@@ -441,7 +458,7 @@ class SimulatorCard {
     this.live = live;
     live.on('simulator', () => this.render());
     live.on('config', () => this.render());
-    $('simDemo').addEventListener('click', () => this.#loadDemo());
+    $('simDemo').addEventListener('click', () => this.loadDemo());
     $('simTakeOver').addEventListener('click', () => this.#takeOver());
   }
 
@@ -482,22 +499,7 @@ class SimulatorCard {
     Toast.show(`${done} of ${list.length} simulated device(s)/radio(s) made real.`);
   }
 
-  offerDemo() {
-    formDialog({
-      title: 'Start with a demo setup?',
-      okText: 'Load demo setup',
-      cancelText: 'Start empty',
-      rows: [el('p', {
-        className: 'l full',
-        textContent: 'The demo adds three simulated relay boards, a simulated FlexRadio, buttons for 20 m, 40 m and an amplifier, '
-          + 'and two frequency rules. Everything runs in the built-in simulator on this computer, so nothing real is switched. '
-          + 'You can change or delete all of it later, or load it from Settings > Simulator.',
-      })],
-      onOk: () => this.#loadDemo(),
-    });
-  }
-
-  async #loadDemo() {
+  async loadDemo() {
     try {
       await Api.post('/api/simulator/demo');
       await this.live.loadConfig();

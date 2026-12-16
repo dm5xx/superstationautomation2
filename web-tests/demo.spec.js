@@ -22,8 +22,9 @@ test('first run offers the demo; it loads groups, buttons and simulated devices 
   await page.fill('#lPass', 'geheim123');
   await page.fill('#lPass2', 'geheim123');
   await page.click('#loginBtn');
-  await expect(page.locator('dialog[open] h2')).toHaveText('Start with a demo setup?');
-  await page.click('dialog[open] button.p');
+  await expect(page.locator('#firstStart h2')).toHaveText('Welcome to SSA²');
+  await page.click('#firstStart [data-choice="demo"]');
+  await page.click('#firstStartNext');
   await expect(page.locator('dialog[open]')).toHaveCount(0);
   await expect(page.locator('#groups .bw')).toHaveCount(5);
   for (const id of ['demo-ant', 'demo-bpf', 'demo-amp']) {
@@ -54,6 +55,7 @@ test('simulator card: running, page link, demo only for an empty station; a new 
   await expect(page.locator('#devRows tr[data-device="demo-ant"] .b.simdev')).toHaveText('SIM');
 
   await page.click('#devAdd');
+  await page.click('dialog[open] .wizplain'); // phase 12: the plain form behind the wizard
   await page.fill('#dName', 'Rotator box');
   await page.check('#dSim');
   await expect(page.locator('#dHost')).toHaveValue('127.0.0.1');
@@ -202,6 +204,7 @@ test('token rights: snapshot + stop only; example URLs; /api/status is open with
   await expect(page.locator('#tokUrls')).toContainText('/execute?stop=all&token=<token>');
   await expect(page.locator('#statusUrl')).toHaveText(/\/api\/status$/);
   await page.click('#tokAdd');
+  await page.click('dialog[open] .wizplain'); // phase 12: the plain form behind the wizard
   await page.fill('#tName', 'Deck');
   await page.uncheck('#tRights input[data-right="fire"]');
   await page.check('#tRights input[data-right="snapshot"]');
@@ -281,6 +284,7 @@ test('clone: a token with the clone right; pull shows the other station first, t
   await login(page);
   await page.click('#tabs button[data-tab="settings"]');
   await page.click('#tokAdd');
+  await page.click('dialog[open] .wizplain'); // phase 12: the plain form behind the wizard
   await page.fill('#tName', 'Clone');
   await page.check('#tClone');
   await page.click('dialog[open] button.p');
@@ -315,6 +319,198 @@ test('factory reset needs the typed word; afterwards the first-start setup appea
   await page.fill('#rsConfirm', 'RESET');
   await page.click('dialog[open] button.p');
   await expect(page.locator('#setupHint')).toBeVisible();
+});
+
+// ---------- phase 12: wizards + help (the station is empty after the factory reset above) ----------
+
+const cfgOf = async (page) => (await (await page.request.get('/api/config')).json()).config;
+
+test('guided first start: network, simulated device, simulated radio, band switch button from a template', async ({ page }) => {
+  const errors = [];
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  await page.goto('/#dashboard');
+  await page.fill('#lName', 'admin');
+  await page.fill('#lPass', 'geheim123');
+  await page.fill('#lPass2', 'geheim123');
+  await page.click('#loginBtn');
+  await expect(page.locator('#firstStart h2')).toHaveText('Welcome to SSA²');
+  await page.click('#firstStartNext');
+  await expect(page.locator('#firstStart .msg')).toHaveText('Choose one of the three.');
+  await page.click('#firstStart [data-choice="guided"]');
+  await page.click('#firstStartNext');
+  await expect(page.locator('#firstStart .wizbody')).toHaveAttribute('data-step', 'network');
+  await page.locator('#firstStart label', { hasText: 'Allow access from the LAN' }).locator('input').check();
+  await page.click('#firstStartNext');
+  await page.locator('#firstStart label', { hasText: 'I have a FlexRadio' }).locator('input').check();
+  await expect(page.locator('#firstStartNext')).toHaveText('Start');
+  await page.click('#firstStartNext');
+
+  // device wizard
+  await expect(page.locator('#devWizard .wizsteps span')).toHaveText(['Kind', 'Name', 'Address', 'Banks and TX', 'Check and save']);
+  await page.click('#devWizard [data-choice="sim"]');
+  await expect(page.locator('#devWizard .wizsteps span')).toHaveText(['Kind', 'Name', 'Banks and TX', 'Check and save']);
+  await page.click('#devWizardNext');
+  await page.click('#devWizard .chip:has-text("Antenna switch")');
+  await expect(page.locator('#wdName')).toHaveValue('Antenna switch');
+  await page.click('#devWizardNext');
+  await page.fill('#wdBanks', '20');
+  await page.click('#devWizardNext');
+  await expect(page.locator('#wdBanks:invalid')).toHaveCount(1); // the browser refuses > 16 for a simulated board
+  await expect(page.locator('#devWizard .wizbody')).toHaveAttribute('data-step', 'tx');
+  await page.fill('#wdBanks', '2');
+  await page.click('#devWizardNext');
+  await expect(page.locator('#devWizard .wsum')).toContainText('simulated (built-in simulator)');
+  await page.click('#devWizardNext');
+
+  // radio wizard: no buttons yet -> no band rules
+  await page.click('#flexWizard [data-choice="sim"]');
+  await page.click('#flexWizardNext');
+  await page.fill('#wfName', 'FLEX-SIM');
+  await page.click('#flexWizardNext');
+  await expect(page.locator('#wfSettle')).toHaveValue('200');
+  await page.click('#flexWizardNext');
+  await expect(page.locator('#flexWizard .wizbody')).toContainText('There are no buttons yet');
+  await page.click('#flexWizardNext');
+  await page.click('#flexWizardNext');
+
+  // button wizard: band switch with Flex tune
+  await expect(page.locator('#chainWizard')).toBeVisible();
+  await page.click('#chainWizard [data-choice="bandSwitch"]');
+  await page.click('#chainWizardNext');
+  await expect(page.locator('#wcTitle')).toHaveValue('20 m');
+  await page.click('#chainWizard .wsw[data-sw="0"] .chip[data-pin="1"]');
+  await page.locator('#chainWizard label', { hasText: 'Also tune a FlexRadio' }).locator('input').check();
+  await page.fill('#wcMhz', '14.2');
+  await page.click('#chainWizardNext');
+  await page.click('#chainWizardNext');
+  await expect(page.locator('#chainWizard .wsum li')).toHaveText([/Bank 0 of Antenna switch: value 2 \(pins 1 on\)/, /FLEX-SIM: "slice tune 0 14.2"/]);
+  await page.click('#chainWizardNext');
+  await expect(page.locator('dialog[open]')).toHaveCount(0);
+
+  const cfg = await cfgOf(page);
+  expect(cfg.devices.map((d) => [d.id, d.simulated, d.banks, d.host])).toEqual([['antenna-switch', true, 2, '127.0.0.1']]);
+  expect(cfg.flexRadios.map((r) => [r.id, r.simulated, r.rulesEnabled, r.rules.length])).toEqual([['flex-sim', true, true, 0]]);
+  expect(cfg.buttons.map((b) => [b.id, b.steps.length])).toEqual([['20-m', 2]]);
+  expect(cfg.settings.network.lan).toBe(true);
+  expect(cfg.settings.network.port).toBe((await (await page.request.get('/api/network')).json()).port);
+  await expect(page.locator('#groups .bw[data-button="20-m"]')).toBeVisible();
+  expect(errors, 'no console errors').toEqual([]);
+});
+
+test('help icon: popover with text and manual link, also inside a dialog; Esc closes it', async ({ page }) => {
+  await login(page);
+  await page.click('#tabs button[data-tab="settings"]');
+  await page.click('h2[data-help-at="devices"] .hlp');
+  const pop = page.locator('#helpPop');
+  await expect(pop).toBeVisible();
+  await expect(pop.locator('b')).toHaveText('Devices');
+  await expect(pop.locator('a.hman')).toHaveAttribute('href', /docs\/manual\/wizards\.md#devices$/);
+  await page.keyboard.press('Escape');
+  await expect(pop).toBeHidden();
+  await page.click('#devRows tr[data-device="antenna-switch"] button:has-text("Edit")');
+  await page.locator('dialog[open] .hlp[data-help="device.transport"]').click();
+  await expect(pop).toBeVisible();
+  await expect(pop).toContainText('WebSocket: the board tells SSA² at once');
+  await page.keyboard.press('Escape');
+  await expect(pop).toBeHidden();
+  await expect(page.locator('dialog[open]')).toHaveCount(1); // Esc closed only the help
+  await page.click('dialog[open] button:has-text("Cancel")');
+});
+
+test('device wizard: Test connection reads the bank count; "Use the plain form" keeps the answers', async ({ page }) => {
+  await login(page);
+  const dev = (await cfgOf(page)).devices[0];
+  await page.click('#tabs button[data-tab="settings"]');
+  await page.click('#devAdd');
+  await page.click('#devWizard [data-choice="real"]');
+  await page.click('#devWizardNext');
+  await page.fill('#wdName', 'Antenna switch');
+  await page.click('#devWizardNext');
+  await expect(page.locator('#devWizard .msg')).toHaveText('A device named Antenna switch exists already.');
+  await page.fill('#wdName', 'Probe box');
+  await page.click('#devWizardNext');
+  await page.fill('#wdHost', '127.0.0.1');
+  await page.fill('#wdPort', String(dev.port));
+  await page.click('#wdTest');
+  await expect(page.locator('#wdProbe')).toHaveText('OK: DC3 device with 2 bank(s). Banks set to 2.');
+  await page.click('#devWizardNext');
+  await expect(page.locator('#wdBanks')).toHaveValue('2');
+  await page.click('#devWizard .wizplain');
+  await expect(page.locator('#dName')).toHaveValue('Probe box');
+  await expect(page.locator('#dHost')).toHaveValue('127.0.0.1');
+  await expect(page.locator('#dPort')).toHaveValue(String(dev.port));
+  await expect(page.locator('#dBanks')).toHaveValue('2');
+  await page.click('dialog[open] button:has-text("Cancel")');
+});
+
+test('button wizard: amp on/off makes two buttons; antenna select -> editor -> guided check', async ({ page }) => {
+  await login(page);
+  await page.click('#tabs button[data-tab="settings"]');
+  await page.click('#btnAdd');
+  await page.click('#chainWizard [data-choice="ampOnOff"]');
+  await page.click('#chainWizardNext');
+  await page.locator('#chainWizard label', { hasText: 'Has an "operate" relay' }).locator('input').check();
+  await page.fill('#wcWarm', '2');
+  await page.locator('#chainWizard label', { hasText: 'Power on only when a relay is on' }).locator('input').check();
+  await page.click('#chainWizardNext');
+  await page.click('#chainWizardNext');
+  await expect(page.locator('#chainWizard .wizbody h3')).toHaveText(['Amp on', 'Amp off']);
+  await expect(page.locator('#chainWizard button:has-text("Open in the editor")')).toBeHidden();
+  await page.click('#chainWizardNext');
+  await expect(page.locator('#btnRows tr[data-button="amp-on"]')).toBeVisible();
+  await expect(page.locator('#btnRows tr[data-button="amp-off"]')).toBeVisible();
+
+  await page.click('#btnAdd');
+  await page.click('#chainWizard [data-choice="antennaSelect"]');
+  await page.click('#chainWizardNext');
+  await expect(page.locator('#wcTitle')).toHaveValue('Yagi');
+  await page.click('#chainWizardNext');
+  await page.click('#chainWizardNext');
+  await page.click('#chainWizard button:has-text("Open in the editor")');
+  await expect(page.locator('#eTitle')).toHaveValue('Yagi');
+  await page.click('#eGuidedCheck');
+  await expect(page.locator('#checkWizard [data-choice="flexBand"]')).toBeEnabled();
+  await page.click('#checkWizard [data-choice="relay"]');
+  await page.click('#checkWizardNext');
+  await page.fill('#wkWait', '5');
+  await page.click('#checkWizardNext');
+  await expect(page.locator('#checkWizard .wsum')).toContainText('every 500 ms up to 5000 ms');
+  await page.click('#checkWizardNext');
+  await expect(page.locator('#eSteps > li')).toHaveCount(2);
+  await page.click('#eSave');
+  await expect(page.locator('#btnEditor')).toHaveCount(0);
+  const yagi = (await cfgOf(page)).buttons.find((b) => b.id === 'yagi');
+  expect(yagi.steps.map((s) => s.type)).toEqual(['dc3', 'sub']);
+  expect(yagi.steps[1].checks[0]).toMatchObject({ mode: 'repeat', intervalMs: 500, timeoutMs: 5000 });
+});
+
+test('token wizard: "Emergency stop key" ticks only stop; Flex rule form fills a band and its button', async ({ page }) => {
+  await login(page);
+  await page.click('#tabs button[data-tab="settings"]');
+  await page.click('#tokAdd');
+  await page.click('#tokWizard [data-choice="stop"]');
+  await page.click('#tokWizardNext');
+  await expect(page.locator('#wtName')).toHaveValue('Stop key');
+  await expect(page.locator('#tokWizard input[data-right="stop"]')).toBeChecked();
+  await expect(page.locator('#tokWizard input[data-right="fire"]')).not.toBeChecked();
+  await page.click('#tokWizardNext');
+  await page.click('#tokWizardNext');
+  await expect(page.locator('#tokWizard .wsum')).toContainText('emergency stop');
+  await expect(page.locator('#tokWizardNext')).toHaveText('Create token');
+  await page.click('#tokWizardNext');
+  await expect(page.locator('#tokRows tr[data-token="Stop key"] .tokrights')).toHaveText('emergency stop');
+
+  await page.click('#tabs button[data-tab="flex"]');
+  await page.click('#flexList button:has-text("New rule")');
+  await page.selectOption('#rBand', { label: '20 m' });
+  await expect(page.locator('#rName')).toHaveValue('20 m');
+  await expect(page.locator('#rMin')).toHaveValue('14');
+  await expect(page.locator('#rMax')).toHaveValue('14.35');
+  await expect(page.locator('#rButton')).toHaveValue('20-m');
+  await page.click('dialog[open] button.p');
+  await expect(page.locator('dialog[open]')).toHaveCount(0);
+  const rules = (await cfgOf(page)).flexRadios[0].rules;
+  expect(rules.map((r) => [r.name, r.minHz, r.maxHz, r.buttonId])).toEqual([['20 m', 14000000, 14350000, '20-m']]);
 });
 
 test('recovery page: data newer than the software -> list with the matching backup, admin restores, SSA² starts', async ({ page }) => {

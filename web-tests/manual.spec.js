@@ -25,9 +25,10 @@ test('getting started: first admin and the demo offer', async ({ page }) => {
   await page.fill('#lPass2', 'geheim123');
   await shot(page, 'first-admin');
   await page.click('#loginBtn');
-  await expect(page.locator('dialog[open] h2')).toHaveText('Start with a demo setup?');
+  await expect(page.locator('#firstStart h2')).toHaveText('Welcome to SSA²');
+  await page.click('#firstStart [data-choice="demo"]');
   await shot(page, 'demo-offer');
-  await page.click('dialog[open] button.p');
+  await page.click('#firstStartNext');
   await expect(page.locator('dialog[open]')).toHaveCount(0);
   for (const id of ['demo-ant', 'demo-bpf', 'demo-amp']) {
     await expect(page.locator(`#devBadges .dev[data-device="${id}"]`)).toHaveClass(/connected/, { timeout: 15000 });
@@ -43,6 +44,7 @@ test('simulator: card, simulated device form, simulator page', async ({ page }) 
   await expect(page.locator('#simState')).toContainText('Running');
   await shot(page.locator('#simCard'), 'simulator-card');
   await page.click('#devAdd');
+  await page.click('dialog[open] .wizplain'); // phase 12: the plain form behind the wizard
   await page.fill('#dName', 'Rotator box');
   await page.check('#dSim');
   await expect(page.locator('#dHost')).toHaveValue('127.0.0.1');
@@ -93,6 +95,7 @@ test('backups and moving data: backup card, import dialog, clone, reset, audit l
   await page.fill('#clToken', 'k3V9xQ2mT7pL0aR5sW8yZ1cB4nD6fH0j');
   await shot(page.locator('#clCard'), 'clone-card');
   await page.click('#tokAdd');
+  await page.click('dialog[open] .wizplain'); // phase 12: the plain form behind the wizard
   await page.fill('#tName', 'Clone');
   await page.check('#tClone');
   await shot(page.locator('dialog[open]'), 'token-clone');
@@ -176,6 +179,7 @@ test('overview, emergency stop, snapshot preview, token rights, make real', asyn
   // API tokens with rights, example URLs
   await page.click('#tabs button[data-tab="settings"]');
   await page.click('#tokAdd');
+  await page.click('dialog[open] .wizplain'); // phase 12: the plain form behind the wizard
   await page.fill('#tName', 'StreamDeck');
   await page.check('#tRights input[data-right="snapshot"]');
   await page.check('#tRights input[data-right="stop"]');
@@ -190,4 +194,76 @@ test('overview, emergency stop, snapshot preview, token rights, make real', asyn
   await page.fill('#mrHost', '192.168.1.50');
   await shot(page.locator('dialog[open]'), 'make-real');
   await page.click('dialog[open] button:has-text("Cancel")');
+});
+
+test('wizards and help: help popover, device, radio, button and check wizards', async ({ page }) => {
+  await login(page);
+  const cfg = (await (await page.request.get('/api/config')).json()).config;
+  const ant = cfg.devices.find((d) => d.id === 'demo-ant');
+  await page.click('#tabs button[data-tab="settings"]');
+  await page.evaluate(() => document.querySelectorAll('.toast').forEach((t) => t.remove()));
+  await page.locator('h2[data-help-at="devices"]').scrollIntoViewIfNeeded();
+  await page.click('h2[data-help-at="devices"] .hlp');
+  await expect(page.locator('#helpPop')).toBeVisible();
+  const card = await page.locator('h2[data-help-at="devices"]').boundingBox();
+  await page.screenshot({ path: path.join(IMG, 'help-popover.png'), clip: { x: Math.max(0, card.x - 10), y: Math.max(0, card.y - 10), width: 620, height: 300 } });
+  await page.keyboard.press('Escape');
+
+  // device wizard: kind, then Test connection against a simulated board
+  await page.click('#devAdd');
+  await shot(page.locator('#devWizard'), 'wizard-device-kind');
+  await page.click('#devWizard [data-choice="real"]');
+  await page.click('#devWizardNext');
+  await page.fill('#wdName', 'Rotator box');
+  await page.click('#devWizardNext');
+  await page.fill('#wdHost', '127.0.0.1');
+  await page.fill('#wdPort', String(ant.port));
+  await page.click('#wdTest');
+  await expect(page.locator('#wdProbe')).toContainText('OK: DC3 device');
+  await shot(page.locator('#devWizard'), 'wizard-device-probe');
+  await page.click('#devWizard button:has-text("Cancel")');
+
+  // button wizard: templates, band switch, summary
+  await page.click('#btnAdd');
+  await shot(page.locator('#chainWizard'), 'wizard-chain-templates');
+  await page.click('#chainWizard [data-choice="bandSwitch"]');
+  await page.click('#chainWizardNext');
+  await page.click('#chainWizard .chip:has-text("15 m")');
+  await page.click('#chainWizard .wsw[data-sw="0"] .chip[data-pin="2"]');
+  await page.click('#wcAddSw');
+  await page.locator('#chainWizard .wsw[data-sw="1"] select').first().selectOption('demo-bpf');
+  await page.click('#chainWizard .wsw[data-sw="1"] .chip[data-pin="3"]');
+  await page.locator('#chainWizard label', { hasText: 'Also tune a FlexRadio' }).locator('input').check();
+  await page.fill('#wcMhz', '21.2');
+  await shot(page.locator('#chainWizard'), 'wizard-chain-band');
+  await page.click('#chainWizardNext');
+  await page.click('#chainWizardNext');
+  await expect(page.locator('#chainWizard .wsum li')).toHaveCount(3);
+  await shot(page.locator('#chainWizard'), 'wizard-chain-summary');
+  await page.click('#chainWizard button:has-text("Cancel")');
+
+  // check wizard from the editor
+  await page.click('#btnAdd');
+  await page.click('#chainWizard .wizplain');
+  await page.fill('#eTitle', 'Checked');
+  await page.click('#eGuidedCheck');
+  await page.click('#checkWizard [data-choice="relay"]');
+  await page.click('#checkWizardNext');
+  await page.fill('#wkWait', '10');
+  await shot(page.locator('#checkWizard'), 'wizard-check');
+  await page.click('#checkWizard button:has-text("Cancel")');
+  await page.click('#btnEditor button:has-text("Close")');
+
+  // radio wizard: band rules
+  await page.click('#tabs button[data-tab="flex"]');
+  await page.click('#flexAdd');
+  await page.click('#flexWizard [data-choice="sim"]');
+  await page.click('#flexWizardNext');
+  await page.fill('#wfName', 'FLEX-8600');
+  await page.click('#flexWizardNext');
+  await page.click('#flexWizardNext');
+  await page.check('#flexWizard input[data-band="20 m"]');
+  await page.check('#flexWizard input[data-band="40 m"]');
+  await shot(page.locator('#flexWizard'), 'wizard-flex-rules');
+  await page.click('#flexWizard button:has-text("Cancel")');
 });

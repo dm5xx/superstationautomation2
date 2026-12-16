@@ -256,6 +256,26 @@ createApp -> DataUpgrade.run() --ok--> createStation (as before)
   "Load from file", system.js TOKEN_RIGHTS checkboxes + example URLs, MakeReal (host/port only, usage count) used by
   Devices rows, Flex tab and Settings > Simulator "Take over demo".
 
+## Phase 12: wizards + help (decisions in progress.md)
+- src/core/shared/ChainTemplates.js (UMD, served as /shared/ChainTemplates.js like StepText): CHAINS (bandSwitch,
+  antennaSelect, ampOnOff = 2 buttons, allOff, empty), CHECKS (relay, httpOk, jsonValue, flexTxOff, flexBand, notify),
+  BANDS (IARU R1), buildChain(key, params, takenIds) / buildCheck(key, params): plain config objects; test/templates.test.js
+  runs every result through ConfigValidator. Missing parameters throw (no silent defaults).
+- DiscoveryService.probe({host, port}) -> {reachable, verified, banks, error}: GET /Get/ (2 s) for "Test connection";
+  bad host/port = 400.
+- UI: js/help.js (UMD; Help.TEXTS = every help text {title, text[], manual 'chapter.md#slug'|null}; Help.icon(key) =
+  grey "?" button (CSS mask help.svg), popover via the Popover API placed inside the open dialog (else inert);
+  Help.decorate(document) adds icons to `data-help-at` elements; field(label, input, helpKey)). test/help.test.js:
+  used keys exist, every text used, manual links hit an existing ASCII heading.
+- js/wizard.js: Wizard (step dialog: when/build/leave/nextText, Back/Next/Cancel, "Use the plain form" -> classic form
+  with the answers, optional extra button), W helpers, DeviceWizard (kind real/sim, name, address + Test connection,
+  banks/TX, summary; watch defaults), FlexWizard (+ band rules -> rules with matching button), ChainWizard (templates,
+  details, group, summary; "Open in the editor"), CheckWizard (editor: "Add a check (guided)" = new sub step, "Add
+  check (guided)" inside a sub-chain), TokenWizard (use -> rights, name, limits via windowsEditor), FirstStart (after
+  the first admin: demo / guided / empty; guided = network, then the device, Flex, button wizards in a row).
+- "New ..." buttons and Find devices "Add" open the wizards (DevicesCard.add/save, FlexView.addRadio/saveRadio,
+  TokensCard.create); Edit keeps the plain forms. Flex rule form: band preset select (bandButton picks "<n> m").
+
 ## Auth
 - First run: no user -> UI shows setup form, POST /api/auth/setup creates the first admin (once, race-safe).
 - Session: random id in memory (restart = logout), cookie `ssa_sid` HttpOnly SameSite=Strict, sliding 14 days.
@@ -287,11 +307,12 @@ Phase 9: GET /api/watch, GET /api/notifications, POST /api/notifications/test.
 Phase 11: GET /api/status (public, CORS *), POST /api/emergency-stop (emergency.stop), PUT /api/overview/positions
 {positions} (overview.arrange), GET /api/snapshots/:name/preview, POST /api/snapshots/:name/load {reachableOnly},
 POST /api/snapshot-file/preview|load {file, reachableOnly} (snapshot.load).
+Phase 12: POST /api/discovery/probe {host, port} (config.write).
 WS /live (session cookie, same Origin): hello (+radios, txSources, update, simulator), device, tx, txSources, flex, run,
 warning, notice, config, update, simulator messages.
 
 ## UI (public/)
-Classic deferred scripts, one shared global scope, load order in index.html: /shared/StepText.js, js/core.js ($, el,
+Classic deferred scripts, one shared global scope, load order in index.html: /shared/StepText.js, /shared/ChainTemplates.js, js/core.js, js/help.js (phase 12) ($, el,
 Api/ApiError with issues and data (code), Toast, OverrideDialog.ask (safety prompt), Color = WCAG contrast (fg swapped for black/white below 4.5, colors set as CSS
 variables via CSSOM because of the CSP), idFrom, pinLabelText), js/live.js (Live: store of config/revision, devices,
 tx, runs + /live client with reconnect 1-10 s; saveConfig = PUT with revision), js/dashboard.js (RunView step cards,

@@ -7,7 +7,9 @@
 <title>SuperStationAutomation²</title>
 <link rel="stylesheet" href="style.css">
 <script src="/shared/StepText.js" defer></script>
+<script src="/shared/ChainTemplates.js" defer></script>
 <script src="js/core.js" defer></script>
+<script src="js/help.js" defer></script>
 <script src="js/live.js" defer></script>
 <script src="js/dashboard.js" defer></script>
 <script src="js/settings.js" defer></script>
@@ -20,6 +22,7 @@
 <script src="js/notify.js" defer></script>
 <script src="js/data.js" defer></script>
 <script src="js/overview.js" defer></script>
+<script src="js/wizard.js" defer></script>
 <script src="js/app.js" defer></script>
 </head>
 <body>
@@ -64,7 +67,7 @@
 <main>
   <section id="tab-overview">
     <div class="card">
-      <h2>Station <button class="x mini" id="ovReset" hidden>Automatic layout</button></h2>
+      <h2 data-help-at="overview">Station <button class="x mini" id="ovReset" hidden>Automatic layout</button></h2>
       <p class="l"><span id="ovHint"></span> Line: green online (label = latency), orange HTTP fallback or connecting, grey offline, red transmitting.</p>
       <p class="l" id="ovEmpty" hidden>No devices or radios yet. An admin adds them under Settings (or loads the demo setup).</p>
       <div class="msg err" id="ovMsg"></div>
@@ -72,7 +75,7 @@
     </div>
     <div class="ovcols">
       <div class="card">
-        <h2>Running now</h2>
+        <h2 data-help-at="estop">Running now</h2>
         <p class="l" id="ovActiveEmpty">Nothing runs.</p>
         <table><tbody id="ovActive"></tbody></table>
         <h3>Last runs</h3>
@@ -91,20 +94,20 @@
   </section>
   <section id="tab-dashboard">
     <div class="card" id="runs" hidden>
-      <h2>Runs <button class="x mini" id="runsClear" title="Hide the finished runs">Clear finished</button></h2>
+      <h2 data-help-at="runs">Runs <button class="x mini" id="runsClear" title="Hide the finished runs">Clear finished</button></h2>
       <div id="runList"></div>
     </div>
     <div id="groups"></div>
     <div class="card" id="dashEmpty" hidden><h2>Dashboard</h2><p class="l">No buttons yet. An admin creates devices and buttons under Settings.</p></div>
   </section>
   <section id="tab-devices">
-    <p class="l" id="bankHint">One click switches one relay. While a device transmits (or is in TX hold) clicks are refused.</p>
+    <p data-help-at="bankview" class="l" id="bankHint">One click switches one relay. While a device transmits (or is in TX hold) clicks are refused.</p>
     <div class="card" id="bankEmpty" hidden><h2>Devices</h2><p class="l">No devices yet. An admin adds them under Settings.</p></div>
     <div id="bankList"></div>
   </section>
   <section id="tab-snapshots">
     <div class="card" id="snapSave">
-      <h2>Save the current state</h2>
+      <h2 data-help-at="snapSave">Save the current state</h2>
       <p class="l">Stores the value of every bank of the chosen devices. Every chosen device must be online and report its status.</p>
       <form id="snapForm">
         <div class="chips snappick" id="snapPick"></div>
@@ -117,7 +120,7 @@
       <div class="msg err" id="snapMsg"></div>
     </div>
     <div class="card">
-      <h2>Snapshots <button class="x mini" id="snapFromFile" data-perm="snapshot.load" title="Preview and load a snapshot file without saving it">Load from file ...</button></h2>
+      <h2 data-help-at="snapshots">Snapshots <button class="x mini" id="snapFromFile" data-perm="snapshot.load" title="Preview and load a snapshot file without saving it">Load from file ...</button></h2>
       <input type="file" id="snapFile" accept=".json,application/json" hidden>
       <p class="l" id="snapEmpty" hidden>No snapshots yet.</p>
       <table>
@@ -128,14 +131,14 @@
   </section>
   <section id="tab-flex">
     <div class="card">
-      <h2>FlexRadio <button class="x mini" id="flexAdd" data-perm="config.write">New radio</button></h2>
+      <h2 data-help-at="flex">FlexRadio <button class="x mini" id="flexAdd" data-perm="config.write">New radio</button></h2>
       <p class="l" id="flexEmpty" hidden>No FlexRadio configured. The admin adds one here (SmartSDR API, TCP 4992).</p>
     </div>
     <div id="flexList"></div>
   </section>
   <section id="tab-settings">
     <div class="card">
-      <h2>Buttons <button class="x p mini" id="btnAdd">New button</button></h2>
+      <h2 data-help-at="buttons">Buttons <button class="x p mini" id="btnAdd">New button</button></h2>
       <p class="l" id="btnEmpty" hidden>No buttons yet.</p>
       <table>
         <thead><tr><th>Button</th><th>Id</th><th>Steps</th><th>Groups</th><th class="w1"></th><th class="w1"></th><th class="w1"></th><th class="w1"></th></tr></thead>
@@ -143,13 +146,13 @@
       </table>
     </div>
     <div class="card">
-      <h2>Groups <button class="x mini" id="grpAdd">New group</button></h2>
+      <h2 data-help-at="groups">Groups <button class="x mini" id="grpAdd">New group</button></h2>
       <p class="l">Dashboard sections in this order. Buttons in no group are shown under "Other".</p>
       <p class="l" id="grpEmpty" hidden>No groups yet.</p>
       <div id="grpList"></div>
     </div>
     <div class="card">
-      <h2>Devices <button class="x mini" id="devAdd">New device</button><button class="x mini" id="devFind">Find devices</button></h2>
+      <h2 data-help-at="devices">Devices <button class="x mini" id="devAdd">New device</button><button class="x mini" id="devFind">Find devices</button></h2>
       <p class="l" id="devEmpty" hidden>No devices yet. Add a DeviceClass3 / qro.cz controller (WebSocket or HTTP).</p>
       <table>
         <thead><tr><th>Name</th><th>Id</th><th>Address</th><th>Transport</th><th>Banks</th><th>TX source</th><th>State</th><th class="w1"></th><th class="w1"></th></tr></thead>
@@ -157,7 +160,7 @@
       </table>
     </div>
     <div class="card" data-perm="users.manage">
-      <h2>Users</h2>
+      <h2 data-help-at="users">Users</h2>
       <p class="l">Admin: everything. Operator: fire buttons, switch banks, load and save snapshots, switch the Flex rules on/off.</p>
       <table>
         <thead><tr><th>Name</th><th>Role</th><th>Created</th><th class="w1"></th><th class="w1"></th></tr></thead>
@@ -172,7 +175,7 @@
       <div class="msg" id="userMsg"></div>
     </div>
     <div class="card" data-perm="tokens.manage" id="tokCard">
-      <h2>API tokens <button class="x mini" id="tokAdd">New token</button></h2>
+      <h2 data-help-at="tokens">API tokens <button class="x mini" id="tokAdd">New token</button></h2>
       <p class="l">Control SSA² from a StreamDeck, a script or another program with one HTTP GET. Each token may do only
         what is ticked in it. Instead of <span class="pv">&amp;token=</span> the header
         <span class="pv">Authorization: Bearer &lt;token&gt;</span> works too. The TX rules apply as on the dashboard; relays
@@ -188,7 +191,7 @@
       <p class="l" id="tokTz"></p>
     </div>
     <div class="card" data-perm="config.write" id="whCard">
-      <h2>Notifications <button class="x mini" id="whAdd">New webhook</button></h2>
+      <h2 data-help-at="webhooks">Notifications <button class="x mini" id="whAdd">New webhook</button></h2>
       <p class="l">Send a message to a chat, Home Assistant, Node-RED or any web service when a device goes offline or
         comes back, a chain fails, someone overrides the TX state, or a backup is restored (webhook: HTTP POST with JSON).</p>
       <p class="l" id="whEmpty" hidden>No webhooks yet.</p>
@@ -198,7 +201,7 @@
       </table>
     </div>
     <div class="card" data-perm="backup.manage" id="bkCard">
-      <h2>Backup</h2>
+      <h2 data-help-at="backup">Backup</h2>
       <p class="l">One file with the configuration, the users (password hashes), the API tokens (plain text) and the
         snapshots; the log is not included. Keep the file safe. A restore replaces everything and logs everybody out.</p>
       <div class="row">
@@ -206,7 +209,7 @@
         <button class="x" id="bkRestore">Restore from file ...</button>
         <input type="file" id="bkFile" accept=".json,application/json" hidden>
       </div>
-      <h3>Automatic backups</h3>
+      <h3 data-help-at="backupsAuto">Automatic backups</h3>
       <p class="l">SSA² saves the data here by itself before every update, restore, import, reset and clone. It keeps the
         last 5 update backups and the last 10 of every other kind.</p>
       <p class="l" id="bkEmpty" hidden>No automatic backup yet.</p>
@@ -216,7 +219,7 @@
       </table>
     </div>
     <div class="card" data-perm="config.write" id="xferCard">
-      <h2>Export and import</h2>
+      <h2 data-help-at="transfer">Export and import</h2>
       <p class="l">Move parts of your station to another SSA² (or keep them as a file): all chains, or the devices with
         the network setting. A single chain is exported from the button list, a single snapshot on the Snapshots tab.
         Importing asks which of your devices a chain should use and what to do with names that exist already.</p>
@@ -228,7 +231,7 @@
       </div>
     </div>
     <div class="card" data-perm="backup.manage" id="clCard">
-      <h2>Clone to or from another SSA²</h2>
+      <h2 data-help-at="clone">Clone to or from another SSA²</h2>
       <p class="l">Copies the whole station (configuration, users, API tokens, snapshots) between two SSA² over the
         network. On the other SSA², create an API token with "Clone" ticked and enter it here. The receiving side keeps
         its network setting and saves a backup first; everybody there is logged out.</p>
@@ -239,7 +242,7 @@
       <div class="row"><button class="x" id="clPull">Pull from there ...</button><button class="x" id="clPush">Push to there ...</button></div>
     </div>
     <div class="card" data-perm="backup.manage" id="rsCard">
-      <h2>Reset</h2>
+      <h2 data-help-at="reset">Reset</h2>
       <p class="l">Empties a part of the station. A backup is always saved first (see "Automatic backups"), so a reset
         can be undone with a restore.</p>
       <div class="row">
@@ -249,7 +252,7 @@
       </div>
     </div>
     <div class="card" data-perm="audit.read" id="auCard">
-      <h2>Audit log <select id="auMonth" class="gsel wide"></select><button class="x mini" id="auRefresh">Refresh</button></h2>
+      <h2 data-help-at="audit">Audit log <select id="auMonth" class="gsel wide"></select><button class="x mini" id="auRefresh">Refresh</button></h2>
       <p class="l">Who changed what: configuration, users, API tokens, restores, imports, resets and clones. Kept for
         12 months.</p>
       <p class="l" id="auEmpty" hidden>Nothing recorded yet.</p>
@@ -259,14 +262,14 @@
       </table>
     </div>
     <div class="card" data-perm="config.write" id="netCard">
-      <h2>Network</h2>
+      <h2 data-help-at="network">Network</h2>
       <label class="chk"><input type="checkbox" id="netLan"> Allow access from other computers in the LAN (browser, StreamDeck)</label>
       <div class="row"><label for="netPort">Port</label><input id="netPort" type="number" min="1" max="65535" class="narrow">
         <button class="x" id="netSave">Save</button></div>
       <p class="l" id="netState"></p>
     </div>
     <div class="card" id="simCard">
-      <h2>Simulator</h2>
+      <h2 data-help-at="simulator">Simulator</h2>
       <p class="l">The built-in simulator runs simulated devices and FlexRadios on this computer, so you can try SSA² without
         hardware. Tick "Simulated" when you add a device or radio. On the simulator page you can press PTT or tune a radio.</p>
       <p class="l" id="simState"></p>
@@ -275,7 +278,7 @@
         <button class="x" id="simTakeOver" hidden title="Replace the simulated devices and radios by your real hardware, one by one">Take over demo ...</button></div>
     </div>
     <div class="card">
-      <h2>Update</h2>
+      <h2 data-help-at="update">Update</h2>
       <label class="chk"><input type="checkbox" id="updCheck"> Check once a day for a new release (GitHub, needs internet access)</label>
       <p class="l" id="updState"></p>
       <p class="l" id="updDocker" hidden>SSA² runs in Docker. To update, run this on the Docker host in the folder with
@@ -286,7 +289,7 @@
   </section>
   <section id="tab-log">
     <div class="card">
-      <h2>Log <select id="logDay" class="gsel wide"></select><button class="x mini" id="logRefresh">Refresh</button></h2>
+      <h2 data-help-at="log">Log <select id="logDay" class="gsel wide"></select><button class="x mini" id="logRefresh">Refresh</button></h2>
       <p class="l" id="logEmpty" hidden>No runs logged yet (kept for 10 days).</p>
       <table>
         <thead><tr><th>Time</th><th>Button</th><th>User</th><th>Event</th><th>Details</th></tr></thead>

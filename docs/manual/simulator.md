@@ -6,7 +6,9 @@ before you use it on the real station, or to show SSA² to a friend.
 
 ## Simulated devices
 
-When you add a device under **Settings > Devices > New device**, tick **Simulated**:
+When you add a device under **Settings > Devices > New device**, choose **Simulated board** in the wizard (see
+[Wizards and help](wizards.md)). In the plain form (**Use the plain form**, or **Edit** later) the same is the
+**Simulated** box:
 
 ![A new device that runs in the simulator](img/device-simulated.png)
 
@@ -14,7 +16,7 @@ When you add a device under **Settings > Devices > New device**, tick **Simulate
 - A simulated device can have up to 16 banks.
 - Everything else works like a real device: buttons, the bank view, snapshots, PTT.
 
-FlexRadios have the same **Simulated** box under **Flex > New radio**.
+FlexRadios work the same way under **Flex > New radio** (**Simulated radio**).
 
 If you untick **Simulated** later, the device becomes a real one again and you type in its real address.
 

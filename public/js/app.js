@@ -138,6 +138,7 @@ class UsersCard {
 class Shell {
   constructor() {
     this.user = null;
+    Help.decorate(document); // "?" icons of the static page parts (data-help-at)
     this.live = new Live();
     this.pwDialog = new PasswordDialog();
     this.usersCard = new UsersCard(this, this.pwDialog);
@@ -220,7 +221,7 @@ class Shell {
     $('shell').hidden = false;
     if (!this.live.running) this.live.start();
     this.#showTab();
-    if (firstRun && this.can('config.write')) this.simulatorCard.offerDemo();
+    if (firstRun && this.can('config.write')) FirstStart.open(this);
   }
 
   #apply(user) {

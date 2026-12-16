@@ -71,3 +71,8 @@
 - Never put display:flex on a <td>: the cell leaves the table row alignment; wrap the content in a div.
 - Manual screenshots: remove `.toast` before a card shot; full-page shots for tall tabs (sticky header hides the top
   of a scrolled element screenshot).
+- Phase 12: "New ..." opens a wizard; specs that use the classic form click `dialog[open] .wizplain` after the New
+  button. Wizard ids: #firstStart #devWizard #flexWizard #chainWizard #checkWizard #tokWizard, next = `#<id>Next`,
+  choice cards `[data-choice=..]`. Input limits (max/required) are enforced by the browser before leave() runs.
+- New help text: add it to public/js/help.js AND use it (Help.icon / data-help-at / field 3rd arg / wizard `help:`),
+  else test/help.test.js fails; manual anchors only to ASCII headings (GitHub slug of "SSA²" is unsure).

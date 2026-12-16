@@ -10,12 +10,18 @@ const INTERLOCK_TEXT = {
 
 const usesRadio = (b, id) => JSON.stringify([b.steps, b.errorSteps]).includes(`"radioId":${JSON.stringify(id)}`);
 
+/** The button whose title names the band ("20 m", "20m", "Band 20 m"), or null. */
+function bandButton(buttons, bandName) {
+  const re = new RegExp(`(^|[^0-9])${parseInt(bandName, 10)}\\s*m($|[^a-z0-9])`, 'i');
+  return buttons.find((b) => re.test(b.title)) || null;
+}
+
 class FlexView {
   constructor(shell, live) {
     this.shell = shell;
     this.live = live;
     this.visible = false;
-    $('flexAdd').addEventListener('click', () => this.editRadio(null));
+    $('flexAdd').addEventListener('click', () => this.addRadio());
     live.on('radios', () => this.visible && this.render());
     live.on('devices', () => this.visible && this.render());
     live.on('config', () => this.visible && this.render());
@@ -113,7 +119,22 @@ class FlexView {
     }
   }
 
-  /** `preset` (new radio only): {name, host, port} from "Find devices". */
+  /** New radio: the wizard (phase 12); `preset` {name, host, port} from "Find devices". */
+  addRadio(preset = null) {
+    return FlexWizard.open(this.live, this, preset);
+  }
+
+  /** Stores a new or changed radio; rules, their on/off state and the Overview place stay as they are now. */
+  async saveRadio(r) {
+    await mutateConfig(this.live, (c) => {
+      const i = c.flexRadios.findIndex((x) => x.id === r.id);
+      if (i >= 0) c.flexRadios[i] = { ...c.flexRadios[i], ...r, rules: c.flexRadios[i].rules, rulesEnabled: c.flexRadios[i].rulesEnabled, pos: c.flexRadios[i].pos };
+      else c.flexRadios.push(r);
+    });
+    Toast.show(`${r.name} saved.`);
+  }
+
+  /** Plain form; `preset` (new radio only): values from "Find devices" or the wizard. */
   editRadio(radio, preset = null) {
     const cfg = this.live.config;
     const r = radio ? clone(radio) : { id: '', name: '', host: '', port: 4992, settleMs: 200, quietMs: 500, rulesEnabled: true, simulated: false, pos: null, rules: [], ...(preset || {}) };
@@ -145,20 +166,15 @@ class FlexView {
       title: radio ? `FlexRadio ${radio.name}` : 'New FlexRadio',
       rows: [...field('Name', name), ...field('Id', id),
         ...field('Simulated', el('label', { className: 'chk' }, sim, ' Run this radio in the built-in simulator (tune it on the simulator page)')),
-        ...field('Host', host), ...field('Port (TCP)', port),
-        ...field('Settle (ms)', settle), ...field('Rule quiet time (ms)', quiet),
+        ...field('Host', host, 'flex.host'), ...field('Port (TCP)', port),
+        ...field('Settle (ms)', settle, 'flex.settle'), ...field('Rule quiet time (ms)', quiet, 'flex.quiet'),
         el('span'), el('p', { className: 'l', textContent: 'SmartSDR API, TCP 4992. Settle: the SSA² interlock stays "not ready" this long after the last switching command. Quiet time: how long the TX frequency must stay in a rule before it fires.' })],
       onOk: async () => {
         Object.assign(r, {
           id: id.value, name: name.value.trim(), host: host.value.trim(), port: port.valueAsNumber,
           settleMs: settle.valueAsNumber, quietMs: quiet.valueAsNumber, simulated: sim.checked,
         });
-        await mutateConfig(this.live, (c) => {
-          const i = c.flexRadios.findIndex((x) => x.id === r.id);
-          if (i >= 0) c.flexRadios[i] = { ...c.flexRadios[i], ...r, rules: c.flexRadios[i].rules, rulesEnabled: c.flexRadios[i].rulesEnabled, pos: c.flexRadios[i].pos };
-          else c.flexRadios.push(r);
-        });
-        Toast.show(`${r.name} saved.`);
+        await this.saveRadio(r);
       },
     });
   }
@@ -190,9 +206,20 @@ class FlexView {
     const min = mhz(x.minHz, 'rMin');
     const max = mhz(x.maxHz, 'rMax');
     const button = el('select', { id: 'rButton' }, ...cfg.buttons.map((b) => opt(b.id, b.title, b.id === x.buttonId)));
+    // band presets (IARU Region 1): fill name, range and, if a button carries the band name, that button
+    const band = el('select', { id: 'rBand' }, opt('', 'Choose a band to fill in …'), ...ChainTemplates.BANDS.map((b, i) => opt(String(i), b.name)));
+    band.addEventListener('change', () => {
+      const b = ChainTemplates.BANDS[Number(band.value)];
+      if (!b) return;
+      if (!name.value.trim() || ChainTemplates.BANDS.some((y) => y.name === name.value.trim())) name.value = b.name;
+      min.value = b.minHz / 1e6;
+      max.value = b.maxHz / 1e6;
+      const hit = bandButton(cfg.buttons, b.name);
+      if (hit) button.value = hit.id;
+    });
     formDialog({
       title: rule ? `Rule ${rule.name} (${radio.name})` : `New rule (${radio.name})`,
-      rows: [...field('Name', name), ...field('From (MHz)', min), ...field('To (MHz)', max), ...field('Fires button', button)],
+      rows: [...field('Band', band, 'flex.rule'), ...field('Name', name), ...field('From (MHz)', min), ...field('To (MHz)', max), ...field('Fires button', button)],
       onOk: async () => {
         const minHz = Math.round(min.valueAsNumber * 1e6);
         const maxHz = Math.round(max.valueAsNumber * 1e6);

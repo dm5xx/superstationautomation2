@@ -15,17 +15,20 @@ Keep the password somewhere safe. Without an admin password nobody can change th
 
 ## 2. Demo setup or empty start?
 
-Right after that, SSA² asks whether you want a **demo setup**.
+Right after that, SSA² asks how you want to start.
 
-![SSA² offers the demo setup](img/demo-offer.png)
+![SSA² asks how to start](img/demo-offer.png)
 
 - **Load demo setup** fills SSA² with an example station: three relay boards, one FlexRadio, buttons for 20 m and
   40 m, buttons for an amplifier, and two frequency rules. All of it is **simulated**: it runs inside SSA² on your
   computer, so no real relay moves. This is the best way to look around and learn.
+- **Guided setup** walks you through your real station: first network access (may other computers in your LAN use
+  SSA²?), then your first device, a FlexRadio if you have one, and your first button. Each part is a short
+  wizard; see [Wizards and help](wizards.md). Cancel a wizard to skip that part.
 - **Start empty** gives you an empty station. You then add your real devices under **Settings**.
 
-You can change or delete everything from the demo later. If you started empty, you can still load the demo from
-**Settings > Simulator**, as long as the station is empty.
+Click a card, then the button at the bottom right. You can change or delete everything later. If you started empty,
+you can still load the demo from **Settings > Simulator**, as long as the station is empty.
 
 ## 3. The dashboard
 

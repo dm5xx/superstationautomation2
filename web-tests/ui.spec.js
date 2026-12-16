@@ -25,8 +25,10 @@ test('first run: setup form creates the admin, shell with logo and tabs', async 
   await page.click('#loginBtn');
   await expect(page.locator('#shell')).toBeVisible();
   // phase 8: the demo setup is offered once; this suite builds its own station, so it starts empty
-  await expect(page.locator('dialog[open] h2')).toHaveText('Start with a demo setup?');
-  await page.click('dialog[open] button:has-text("Start empty")');
+  await expect(page.locator('#firstStart h2')).toHaveText('Welcome to SSA²');
+  await page.click('#firstStart [data-choice="empty"]');
+  await expect(page.locator('#firstStartNext')).toHaveText('Start empty');
+  await page.click('#firstStartNext');
   await expect(page.locator('dialog[open]')).toHaveCount(0);
   await expect(page.locator('header h1 img')).toHaveAttribute('src', 'logo.svg');
   await expect(page.locator('#tabs button')).toHaveText(['Overview', 'Dashboard', 'Devices', 'Snapshots', 'Flex', 'Settings', 'Log']);
@@ -94,6 +96,7 @@ test('admin adds a device; header badge goes online', async ({ page }) => {
   await login(page, 'admin', 'geheim123');
   await page.click('#tabs button[data-tab="settings"]');
   await page.click('#devAdd');
+  await page.click('dialog[open] .wizplain'); // phase 12: the plain form behind the wizard
   await page.fill('#dName', 'REMOTIUS');
   await expect(page.locator('#dId')).toHaveValue('remotius');
   await page.fill('#dHost', '127.0.0.1');
@@ -113,6 +116,7 @@ test('button editor: guided step, free text, colors with contrast, test run, sav
   await login(page, 'admin', 'geheim123');
   await page.goto('/#settings');
   await page.click('#btnAdd');
+  await page.click('dialog[open] .wizplain'); // phase 12: the plain form behind the wizard
   const ed = page.locator('#btnEditor');
   await page.fill('#eTitle', '20 m');
   await page.fill('#eAlt', 'Yagi');
@@ -153,6 +157,7 @@ test('editor shows server validation issues on the step card', async ({ page }) 
   await login(page, 'admin', 'geheim123');
   await page.goto('/#settings');
   await page.click('#btnAdd');
+  await page.click('dialog[open] .wizplain'); // phase 12: the plain form behind the wizard
   const ed = page.locator('#btnEditor');
   await page.fill('#eTitle', 'Broken');
   await ed.locator('select.eType[data-list="steps"]').selectOption('http');
@@ -361,6 +366,7 @@ test('flex: admin adds the radio; header badge with TX frequency, tab shows slic
   await page.click('#tabs button[data-tab="flex"]');
   await expect(page.locator('#flexEmpty')).toBeVisible();
   await page.click('#flexAdd');
+  await page.click('dialog[open] .wizplain'); // phase 12: the plain form behind the wizard
   await page.fill('#fName', 'FLEX-SIM');
   await expect(page.locator('#fId')).toHaveValue('flex-sim');
   await page.fill('#fHost', '127.0.0.1');
@@ -432,6 +438,7 @@ test('flex: editor step "FlexRadio command" tunes the radio', async ({ page }) =
   await login(page, 'admin', 'geheim123');
   await page.goto('/#settings');
   await page.click('#btnAdd');
+  await page.click('dialog[open] .wizplain'); // phase 12: the plain form behind the wizard
   const ed = page.locator('#btnEditor');
   await page.fill('#eTitle', 'Tune 20');
   await ed.locator('select.eType[data-list="steps"]').selectOption('flex');
@@ -491,11 +498,14 @@ test('find devices: the beacon of K9AY and the Flex packet are listed; Add opens
   await expect(out.locator('tr[data-found="k9ay1"]')).toContainText('beacon, port not confirmed');
   await expect(out.locator('tr[data-found="FLEX-SIM"]')).toContainText('configured as FLEX-SIM');
   await out.locator('tr[data-found="k9ay1"] button').click();
-  await expect(page.locator('#dName')).toHaveValue('k9ay1');
-  await expect(page.locator('#dId')).toHaveValue('k9ay1');
-  await expect(page.locator('#dHost')).toHaveValue('127.0.0.1');
-  await expect(page.locator('#dPort')).toHaveValue('59');
-  await expect(page.locator('#dBanks')).toHaveValue('1');
+  // phase 12: "Add" opens the device wizard with the found values (no kind step)
+  await expect(page.locator('#devWizard .wizsteps span')).toHaveText(['Name', 'Address', 'Banks and TX', 'Check and save']);
+  await expect(page.locator('#wdName')).toHaveValue('k9ay1');
+  await page.click('#devWizardNext');
+  await expect(page.locator('#wdHost')).toHaveValue('127.0.0.1');
+  await expect(page.locator('#wdPort')).toHaveValue('59');
+  await page.click('#devWizardNext');
+  await expect(page.locator('#wdBanks')).toHaveValue('1');
   await page.locator('dialog[open] button', { hasText: 'Cancel' }).click();
 });
 
@@ -504,6 +514,7 @@ test('API tokens: admin creates and sees a token, /execute fires the button; dis
   await page.goto('/#settings');
   await expect(page.locator('#tokEmpty')).toBeVisible();
   await page.click('#tokAdd');
+  await page.click('dialog[open] .wizplain'); // phase 12: the plain form behind the wizard
   await page.fill('#tName', 'StreamDeck');
   await page.click('dialog[open] button.p');
   const row = page.locator('#tokRows tr[data-token="StreamDeck"]');
