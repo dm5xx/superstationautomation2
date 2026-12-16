@@ -42,6 +42,8 @@
  * @property {number|null} latencyMs  round trip of the last heartbeat ("G" -> status) or HTTP Get/
  * @property {'ws'|'http'|'http-fallback'|null} via  path commands take now (null = offline)
  * @property {DeviceStatus|null} status  last known status
+ * @property {string|null|undefined} apiVersion  DC3 API version from /ESPStatus ("1.0"); null = firmware before API
+ *                               1.0; undefined = not known yet (exec/Dc3ApiVersion)
  * @property {(cmd:Dc3Command) => Promise<{status:DeviceStatus, via:string}>} switch  resolves only when a status
  *                               shows cmd.expect; via = 'ws' | 'http' | 'http-fallback' (WebSocket down)
  * @property {() => Promise<{titles:string[], labels:string[][][]}|null>} labels  caesar /api/settings, else null

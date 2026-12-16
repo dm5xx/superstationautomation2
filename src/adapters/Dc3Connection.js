@@ -2,6 +2,7 @@
 const { EventEmitter } = require('node:events');
 const WebSocket = require('ws');
 const { applied, parseStatus } = require('../core/exec/CommandBuilder');
+const { apiVersionOf } = require('../core/exec/Dc3ApiVersion');
 
 const WS_PATH = '/xxws';
 const WS_PROTOCOL = 'cors'; // DeviceClass3 echoes the requested subprotocol (Mongoose mg_ws_upgrade)
@@ -25,6 +26,10 @@ const CONFIRM_MS = 3000; // decision 2026-12-15: a command counts only when a st
  * - Answers carry no request id: a command is done when a status (WS broadcast or HTTP reply) shows its expected
  *   pin/value, recognised by content; otherwise it fails after CONFIRM_MS. HTTP "Rejected" and 404 (locked)
  *   fail at once, so does a status with LockStatus true.
+ * - API version (phase 13): GET /ESPStatus once per online period, at the first status with LockStatus false
+ *   (firmware before API 1.0 unlocks the device on /ESPStatus). apiVersion: undefined = not known yet, null = before
+ *   1.0, else "<major>.<minor>". A failed request is tried again at the next status; a link loss or offline verdict
+ *   asks again (restart after a firmware update).
  */
 class Dc3Connection extends EventEmitter {
   constructor(device, { log = () => {}, confirmMs = CONFIRM_MS, backoffMs = BACKOFF_MS, now = Date.now } = {}) {
@@ -53,6 +58,8 @@ class Dc3Connection extends EventEmitter {
     this.pollTimer = null;
     this.beatTimer = null;
     this.labelCache = null;
+    this.apiVersion = undefined;
+    this.apiAsked = false;
   }
 
   get online() {
@@ -138,6 +145,7 @@ class Dc3Connection extends EventEmitter {
     this.linked = on;
     if (on) this.checked = true;
     this.labelCache = on ? this.labelCache : null;
+    if (!on) this.apiAsked = false; // a restart (firmware update) drops the link: ask again
     this.emit('link', on);
     if (wasOnline !== this.online) this.emit('online', this.online);
   }
@@ -170,10 +178,30 @@ class Dc3Connection extends EventEmitter {
 
   #status(st) {
     this.status = st;
+    if (!st.locked && !this.apiAsked) this.#askApi();
     this.emit('status', st);
     for (const w of [...this.waiters]) {
       if (applied(st, w.cmd.expect)) w.finish(null, st);
       else if (st.locked) w.finish(new Error(`${this.device.name} is locked, ${w.cmd.ws} not applied`));
+    }
+  }
+
+  async #askApi() {
+    this.apiAsked = true;
+    try {
+      const res = await this.#get('/ESPStatus', REQUEST_TIMEOUT_MS);
+      if (this.closed) return;
+      let version;
+      try {
+        version = res.status === 200 ? apiVersionOf(JSON.parse(res.text)) : undefined;
+      } catch {
+        version = undefined;
+      }
+      if (version === undefined || version === this.apiVersion) return; // no ESPStatus: version stays unknown
+      this.apiVersion = version;
+      this.emit('health');
+    } catch {
+      if (!this.closed) this.apiAsked = false; // unreachable: try again at the next status
     }
   }
 
@@ -273,6 +301,7 @@ class Dc3Connection extends EventEmitter {
       this.httpAlive = false;
       this.checked = true;
       this.latencyMs = null;
+      this.apiAsked = false;
     }
     if (was !== this.online || wasChecked !== this.checked) this.emit('online', this.online);
   }

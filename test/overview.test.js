@@ -39,7 +39,7 @@ test('emergency stop: running and queued runs are cancelled and rolled back, no 
 
 function statusDeps() {
   const devices = new EventEmitter();
-  const infos = { a: { online: true, reach: 'online', via: 'ws', latencyMs: 4, status: { values: [5, 6, 7] } } };
+  const infos = { a: { online: true, reach: 'online', via: 'ws', latencyMs: 4, status: { values: [5, 6, 7] }, api: { version: '1.0', state: 'ok', text: 'API 1.0' } } };
   devices.info = (id) => infos[id] || null;
   const radios = new EventEmitter();
   radios.info = () => ({ online: true, usable: true, tx: { hz: 14200000, mode: 'USB' }, transmitting: true, interlock: 'TRANSMITTING', ssaReady: true });
@@ -83,7 +83,7 @@ test('status service: devices, Flex, runs, counters since start and today; no ho
   assert.deepStrictEqual(st.counters.sinceStart, { runs: 1, errors: 1, overrides: 1, reconnects: 1 });
   assert.deepStrictEqual(st.devices[0], {
     id: 'a', name: 'A', simulated: false, reach: 'online', online: true, transport: 'ws', via: 'ws', latencyMs: 4,
-    banks: [5, 6], tx: 'tx', ptt: { active: true, pttBanks: [0], flex: ['flex'] },
+    apiVersion: '1.0', apiState: 'ok', banks: [5, 6], tx: 'tx', ptt: { active: true, pttBanks: [0], flex: ['flex'] },
   });
   assert.deepStrictEqual(st.flex[0], {
     id: 'flex', name: 'FLEX-6600', simulated: false, online: true, usable: true, txHz: 14200000, mode: 'USB',

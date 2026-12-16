@@ -10,6 +10,8 @@ const { EventEmitter } = require('node:events');
  * - online chain: fires when the device comes back, only if its offline chain ran in that outage.
  * - transport ws with the WebSocket down while HTTP answers: 'device-transport' {via:'http-fallback'} is logged
  *   and shown; the return to the WebSocket is logged too.
+ * - DC3 API version (phase 13): a device reporting an API major SSA² does not know is logged ('device-api') and
+ *   shown as a warning, once per reported version.
  * - chains go through engine.fire (normal TX rules, queue, conflicts); source 'offline' / 'online'.
  *
  * Events: 'warning' (text), 'notice' (text).
@@ -46,10 +48,11 @@ class DeviceWatch extends EventEmitter {
   #seen(info) {
     let s = this.state.get(info.id);
     if (!s) {
-      s = { reach: 'connecting', since: this.clock.now(), fired: false, handle: null, via: null };
+      s = { reach: 'connecting', since: this.clock.now(), fired: false, handle: null, via: null, api: null };
       this.state.set(info.id, s);
     }
     this.#transport(s, info);
+    this.#api(s, info);
     if (info.reach === s.reach || info.reach === 'connecting') return;
     const before = s.reach;
     const now = this.clock.now();
@@ -75,6 +78,14 @@ class DeviceWatch extends EventEmitter {
     s.fired = false;
     const d = this.#device(info.id);
     if (ran && d && d.onlineButtonId) this.#fire(d.onlineButtonId, 'online', `${d.name} back online`);
+  }
+
+  #api(s, info) {
+    if (!info.api || info.api.version === s.api) return;
+    s.api = info.api.version;
+    if (info.api.state !== 'unknown-major') return;
+    this.#log({ event: 'device-api', device: info.id, title: info.name, version: info.api.version });
+    this.emit('warning', `${info.name}: ${info.api.text}; switching may not work as expected, check the firmware`);
   }
 
   #transport(s, info) {

@@ -9,7 +9,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
 
 ### src/adapters/
 
-- **Dc3Connection.js (301)**
+- **Dc3Connection.js (330)**
   classes: `Dc3Connection`
 - **FetchHttpClient.js (31)**
   classes: `FetchHttpClient`
@@ -48,13 +48,13 @@ Types and public methods per header, line counts, constants and UI functions. Op
   classes: `OverviewLayout`
 - **SnapshotService.js (189)**
   classes: `SnapshotService`
-- **StatusService.js (105)**
+- **StatusService.js (106)**
   classes: `StatusService`
 - **UpdateChecker.js (119)**
   classes: `UpdateChecker`
 - **WebhookNotifier.js (134)**
   classes: `WebhookNotifier`
-- **ports.js (98)**
+- **ports.js (100)**
 
 ### src/core/auth/
 
@@ -93,9 +93,10 @@ Types and public methods per header, line counts, constants and UI functions. Op
 - **CommandBuilder.js (45)**
 - **ConditionEvaluator.js (98)**
   classes: `ConditionEvaluator`
-- **DeviceRegistry.js (114)**
+- **Dc3ApiVersion.js (40)**
+- **DeviceRegistry.js (117)**
   classes: `DeviceRegistry`
-- **DeviceWatch.js (143)**
+- **DeviceWatch.js (154)**
   classes: `DeviceWatch`
 - **ExecutionEngine.js (325)**
   classes: `NotFoundError, ExecutionEngine`
@@ -167,11 +168,12 @@ Types and public methods per header, line counts, constants and UI functions. Op
 - **api.test.js (171)**
 - **audit.test.js (128)**
 - **backup.test.js (258)**
+- **contract.test.js (200)**
 - **dc3-link.test.js (140)**
 - **dc3-sim.test.js (123)**
 - **delivery.test.js (94)**
 - **exec.test.js (290)**
-- **fixtures.js (173)**
+- **fixtures.js (175)**
 - **flex-sim.test.js (132)**
 - **flex.test.js (286)**
 - **harness.js (51)**
@@ -191,7 +193,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
 ### web-tests/
 
 - **demo.spec.js (553)**
-- **manual.spec.js (269)**
+- **manual.spec.js (280)**
 - **serve-demo.js (17)**
 - **serve.js (48)**
 - **ui.spec.js (614)**
@@ -201,6 +203,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
 - **coverage-gate.js (54)**
 - gen_context.py (155)
 - **release.js (74)**
+- **sync-dc3-contract.js (55)**
 
 ### public/
 
@@ -225,13 +228,13 @@ Types and public methods per header, line counts, constants and UI functions. Op
 - **flex.js (253)**
   classes: `FlexView`
 - **help.js (367)**
-- **live.js (215)**
+- **live.js (218)**
   classes: `Live`
-- **log.js (52)**
+- **log.js (53)**
   classes: `LogView`
 - **notify.js (118)**
   classes: `NotifyCard`
-- **overview.js (245)**
+- **overview.js (248)**
   classes: `OverviewView`
 - **recovery.js (80)**
   classes: `RecoveryPage`

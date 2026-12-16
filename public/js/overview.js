@@ -7,6 +7,9 @@
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const VIEW = { w: 1000, h: 560 };
 const NODE = { w: 170, h: 58 };
+/** ", API 1.0" / ", API before 1.0" / ", unknown API version 2.0" from /api/status (phase 13); "" while not known. */
+const apiText = (st) => (!st.apiState ? '' : st.apiState === 'ok' ? `, API ${st.apiVersion}`
+  : st.apiState === 'before-1.0' ? ', API before 1.0' : `, unknown API version ${st.apiVersion}`);
 const svg = (tag, attrs = {}, ...kids) => {
   const e = document.createElementNS(SVG_NS, tag);
   for (const [k, v] of Object.entries(attrs)) if (v !== null && v !== undefined) e.setAttribute(k, String(v));
@@ -150,7 +153,7 @@ class OverviewView {
       dot: hasTx ? tx : null,
       label: reach === 'off' ? 'offline' : reach === 'conn' ? '…' : ms,
       sub,
-      title: `${n.cfg.name}: ${linkText}${st.transport ? `, ${st.transport.toUpperCase()}` : ''}${hasTx ? `, TX ${tx}` : ''}${sources.length ? ` (${sources.join(', ')})` : ''}`,
+      title: `${n.cfg.name}: ${linkText}${st.transport ? `, ${st.transport.toUpperCase()}` : ''}${apiText(st)}${hasTx ? `, TX ${tx}` : ''}${sources.length ? ` (${sources.join(', ')})` : ''}`,
     };
   }
 

@@ -17,10 +17,11 @@
   "scripts": {
     "start": "node src/index.js",
     "app": "electron .",
-    "test": "node --test --experimental-test-coverage --test-reporter=spec --test-reporter=lcov --test-reporter-destination=stdout --test-reporter-destination=coverage/lcov.info \"test/*.test.js\" && node tools/coverage-gate.js coverage/lcov.info && python tools/gen_context.py --check",
+    "test": "node tools/sync-dc3-contract.js --check && node --test --experimental-test-coverage --test-reporter=spec --test-reporter=lcov --test-reporter-destination=stdout --test-reporter-destination=coverage/lcov.info \"test/*.test.js\" && node tools/coverage-gate.js coverage/lcov.info && python tools/gen_context.py --check",
     "test:fast": "node --test \"test/*.test.js\"",
     "test:ui": "playwright test --project=main --project=demo",
     "manual": "playwright test --project=manual",
+    "contract:sync": "node tools/sync-dc3-contract.js",
     "dist": "electron-builder --win nsis --publish never",
     "release": "node tools/release.js"
   },
@@ -32,7 +33,7 @@
   "dependencies": {
     "electron-updater": "^6.8.11",
     "multicast-dns": "^7.2.5",
-    "station-sim": "https://github.com/dm5xx/station-sim/archive/refs/tags/v0.2.0.tar.gz",
+    "station-sim": "https://github.com/dm5xx/station-sim/archive/refs/tags/v0.3.0.tar.gz",
     "ws": "^8.23.2"
   },
   "build": {

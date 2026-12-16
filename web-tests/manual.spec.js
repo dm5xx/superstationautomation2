@@ -61,6 +61,17 @@ test('connection watch: device states, watch settings with an offline chain, a w
   await page.click('#tabs button[data-tab="settings"]');
   await expect(page.locator('#devRows tr[data-device="demo-amp"] td').nth(6).locator('.b')).toHaveText(/^online · \d+ ms$/, { timeout: 15000 });
   await shot(page.locator('.card', { has: page.locator('#devRows') }), 'device-states');
+  // DC3 API version (phase 13): a board that reports an API major SSA² does not know; off/on makes SSA² ask again
+  const sim = (data) => page.request.post('http://127.0.0.1:16900/api/dc3/demo-ant', { data });
+  const antState = page.locator('#devRows tr[data-device="demo-ant"] td').nth(6).locator('.b');
+  for (const data of [{ apiVersion: '2.0' }, { online: false }, { online: true }]) await sim(data);
+  await expect(antState).toHaveText(/^online · \d+ ms · API 2\.0\?$/, { timeout: 15000 });
+  await expect(antState).toHaveAttribute('title', /unknown API version 2\.0/);
+  await expect(page.locator('.toast.warn', { hasText: 'unknown API version 2.0' })).toBeVisible();
+  await page.evaluate(() => document.querySelectorAll('.toast').forEach((t) => t.remove()));
+  await shot(page.locator('.card', { has: page.locator('#devRows') }), 'device-api');
+  for (const data of [{ apiVersion: '1.0' }, { online: false }, { online: true }]) await sim(data);
+  await expect(antState).toHaveText(/^online · \d+ ms$/, { timeout: 15000 });
   await page.click('#devRows tr[data-device="demo-ant"] button:has-text("Edit")');
   await page.selectOption('#dOffChain', { label: 'Amp off' });
   await page.fill('#dOffAfter', '60');

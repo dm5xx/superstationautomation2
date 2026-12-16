@@ -1,5 +1,6 @@
 'use strict';
 const { EventEmitter } = require('node:events');
+const { apiVerdict } = require('./Dc3ApiVersion');
 
 const CONNECTION_KEYS = ['host', 'port', 'transport', 'name', 'heartbeatMs', 'failLimit'];
 
@@ -64,8 +65,9 @@ class DeviceRegistry extends EventEmitter {
 
   /**
    * reach: 'online' | 'offline' | 'connecting' (no verdict yet); via: path of commands now ('ws', 'http',
-   * 'http-fallback', null); latencyMs: last heartbeat / Get/ round trip.
-   * @returns {{id, name, host, port, transport, banks, online, reach, linked, via, latencyMs, status}|null}
+   * 'http-fallback', null); latencyMs: last heartbeat / Get/ round trip; api: Dc3ApiVersion.apiVerdict (null = not
+   * known yet).
+   * @returns {{id, name, host, port, transport, banks, online, reach, linked, via, latencyMs, status, api}|null}
    */
   info(id) {
     const e = this.entries.get(id);
@@ -75,6 +77,7 @@ class DeviceRegistry extends EventEmitter {
       id: d.id, name: d.name, host: d.host, port: d.port, transport: d.transport, banks: d.banks,
       online: conn.online, reach: reachOf(conn), linked: conn.linked, via: conn.via || null,
       latencyMs: Number.isFinite(conn.latencyMs) ? conn.latencyMs : null, status: conn.status,
+      api: apiVerdict(conn.apiVersion),
     };
   }
 

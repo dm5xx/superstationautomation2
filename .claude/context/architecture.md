@@ -240,7 +240,7 @@ createApp -> DataUpgrade.run() --ok--> createStation (as before)
 
 ## Phase 11: overview, emergency stop, status API, /execute rights, snapshot preview, make real (decisions in progress.md)
 - core/StatusService: read-only status document for GET /api/status (public, CORS *, no hosts/ports/secrets): app,
-  uptime, devices (reach, via, latency, banks, tx, ptt sources from TxGuard.activeSources), flex (txHz, mode, interlock,
+  uptime, devices (reach, via, latency, apiVersion/apiState (phase 13), banks, tx, ptt sources from TxGuard.activeSources), flex (txHz, mode, interlock,
   rules), runs {active, last 10, queued} (no dry runs), counters sinceStart/today (server local day): runs, errors,
   overrides, reconnects. Fed by observe() on the event log (tap in App) and device/radio link changes.
 - core/OverviewLayout.arrange(positions) -> one config save (rounded 4 decimals; unchanged = no save; audit).
@@ -331,3 +331,19 @@ TX dot (live.hasTx = PTT or Flex source), Flex badges (#flexBadges, TX frequency
 radios, txSources, txSourceText. Every settings change is saved at once (no global draft); issues come from the server
 validator and are mapped to step cards (humanPath). Tabs via URL hash; `data-perm` hides elements; all texts English.
 style.css = caesar CSS + SSA² additions; logo.svg.
+
+## Phase 13: DC3 API versioning (user decisions 2026-12-16 in progress.md)
+- DeviceClass3 reports its switching-API version ONLY in /ESPStatus ({"Dev":"Impero","ApiVersion":"1.0",...});
+  no ApiVersion = firmware before 1.0 (porcellus / DeviceClass v1). Contract: DeviceClass3 contract/dc3-api.json +
+  CHANGELOG_API.md; SSA² keeps a copy in test/contract (+ dc3-api.source.json: commit, sha256 over LF text),
+  updated only by `npm run contract:sync` (tools/sync-dc3-contract.js; `--check` runs first in `npm test`).
+- core/exec/Dc3ApiVersion: apiVersionOf(ESPStatus obj) -> "x.y" | null (before 1.0) | undefined (no ESPStatus);
+  apiVerdict -> {version, state ok|before-1.0|unknown-major, text}; KNOWN_MAJORS [1] (minor additions are fine).
+- adapters/Dc3Connection: GET /ESPStatus once per online period at the first status with LockStatus false (v1
+  firmware UNLOCKS the device on /ESPStatus); asks again after a link loss / offline verdict (restart after a firmware
+  update) and after a failed request; 404 / no ESPStatus keeps the last version. New version -> 'health' event.
+- DeviceRegistry.info().api (verdict, null = not known); DeviceWatch: unknown major -> log 'device-api' {version} +
+  live warning, once per reported version; StatusService devices[].apiVersion/apiState; UI: device badge title shows
+  the API text, an unknown major adds " · API x.y?" (orange); overview node title; log label "unknown device API".
+- test/contract.test.js plays the contract against parseStatus/CommandBuilder and the bundled station-sim (>= 0.3.0,
+  which simulates /ESPStatus and per-device apiVersion, null default for kind porcellus).

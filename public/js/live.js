@@ -84,17 +84,20 @@ class Live extends EventTarget {
 
   /**
    * Link of a device for badges (phase 9): online with latency, HTTP fallback (WebSocket down), connecting (no
-   * verdict yet) or offline. @returns {{cls:string, text:string, title:string, online:boolean}}
+   * verdict yet) or offline. The DC3 API version (phase 13) goes into the title; an unknown major also into the text.
+   * @returns {{cls:string, text:string, title:string, online:boolean}}
    */
   linkState(id) {
     const i = this.devices.get(id);
     if (!i || i.reach === 'connecting') return { cls: 'connecting', text: 'connecting', title: 'no answer yet', online: false };
     if (!i.online) return { cls: 'disconnected', text: 'offline', title: 'neither the WebSocket nor HTTP Get/ answers', online: false };
     const ms = Number.isFinite(i.latencyMs) ? ` · ${i.latencyMs} ms` : '';
+    const api = i.api ? `; ${i.api.text}` : '';
+    const odd = i.api && i.api.state === 'unknown-major' ? ` · API ${i.api.version}?` : '';
     if (i.via === 'http-fallback') {
-      return { cls: 'connecting', text: `HTTP fallback${ms}`, title: 'WebSocket down: commands go via HTTP, PTT pushes are missing', online: true };
+      return { cls: 'connecting', text: `HTTP fallback${ms}${odd}`, title: `WebSocket down: commands go via HTTP, PTT pushes are missing${api}`, online: true };
     }
-    return { cls: 'connected', text: `online${ms}`, title: `online via ${i.via === 'http' ? 'HTTP' : 'WebSocket'}${ms ? `, latency${ms.slice(2)}` : ''}`, online: true };
+    return { cls: odd ? 'connecting' : 'connected', text: `online${ms}${odd}`, title: `online via ${i.via === 'http' ? 'HTTP' : 'WebSocket'}${ms ? `, latency${ms.slice(2)}` : ''}${api}`, online: true };
   }
 
   /** True when the device has a TX source (own PTT or a Flex of a rule chain): it can be blocked. */

@@ -149,6 +149,8 @@ function fakeConnection(device, { banks = device.banks || 2 } = {}) {
     /** WebSocket down, HTTP still answers: commands take the HTTP fallback. */
     setFallback() { c.linked = false; c.online = true; c.via = 'http-fallback'; c.emit('link', false); c.emit('online', true); },
     ptt(bank, on) { c.emit('ptt', { bank, on }); },
+    /** DC3 API version from /ESPStatus: "1.0", null (before 1.0) or undefined (not known). */
+    setApi(v) { c.apiVersion = v; c.emit('health'); },
   });
   return c;
 }

@@ -12,8 +12,11 @@
 | Release | `npm run release -- patch\|minor\|major` | tests, bump, build, tag, push, published GitHub release (gh) |
 | Docker image | `docker build -f docker/Dockerfile -t ssa2:test .` | Docker Desktop installed here (2026-12-15); docker.exe in C:\Program Files\Docker\Docker\resources\bin (not on Git-Bash PATH) |
 | Code index | `python tools/gen_context.py` | `--check` runs inside `npm test` |
+| DC3 contract | `npm run contract:sync` | copies DeviceClass3 contract/dc3-api.json (default ../../DeviceClass3 = PlatformIO/DeviceClass3) into test/contract + source.json; never edit the copy (`--check` first in `npm test`, sha256 over LF text). Same script in station-sim |
 
 ## Gotchas
+- station-sim from a local checkout (before its tag is pushed): `npm install --no-save ../station-sim` (links it,
+  package.json/lock untouched); `npm install` restores the tagged tarball.
 - Simulator (phase 0): `../station-sim` (github.com/dm5xx/station-sim, public, tag v0.1.0). `npm run sim` there;
   DC3 devices 127.0.0.1:5901-5906, Flex tcp 4992, test service 5910, sim page 5900. In tests: `startStation()`
   with ports 0 (README there). Decision 2026-12-15: ports 5901-5906 instead of 59 per loopback IP.

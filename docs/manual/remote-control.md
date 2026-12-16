@@ -64,7 +64,7 @@ and delete a token you no longer use.
 ## Station status for displays
 
 `http://<address of SSA²>/api/status` returns the current state of the station as JSON: devices (online, latency, bank
-values, TX state), Flex radios (frequency, mode, TX, interlock), running and last runs, uptime, version and the
+values, TX state, API version of the firmware), Flex radios (frequency, mode, TX, interlock), running and last runs, uptime, version and the
 counters of the [overview](overview.md). The address is shown on the token card.
 
 - No login and no token needed: everybody in your network can read it. It contains no addresses, passwords or tokens.

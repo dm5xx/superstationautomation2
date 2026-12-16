@@ -7,6 +7,7 @@ const LOG_EVENT = {
   bank: 'bank switched', override: 'TX override', 'snapshot-save': 'snapshot saved', 'snapshot-delete': 'snapshot deleted',
   'flex-rule': 'Flex rule fired', 'flex-rules': 'Flex rules switched', restore: 'backup restored',
   'device-offline': 'device offline', 'device-online': 'device back online', 'device-transport': 'device transport',
+  'device-api': 'unknown device API',
 };
 const LOG_SOURCE = { execute: 'via /execute', offline: 'offline chain', online: 'online chain' };
 const LOG_VIA = { 'http-fallback': 'WebSocket down, commands via HTTP fallback', ws: 'WebSocket back' };
@@ -40,10 +41,10 @@ class LogView {
         e.device ? `device ${e.device}${e.command ? ` ${e.command}` : e.bank !== undefined ? ` bank ${e.bank} = ${e.value}` : ''}` : '',
         e.override ? 'TX state overridden' : '', e.fallback ? 'via HTTP fallback' : '', LOG_VIA[e.via] || '', e.radio ? `radio ${e.radio}` : '', e.rule ? `rule ${e.rule}` : '',
         e.enabled !== undefined ? (e.enabled ? 'rules on' : 'rules off') : '', e.by ? `by ${e.by}` : '', e.tx ? `TX ${e.tx}` : '',
-        e.from ? `backup of ${new Date(e.from).toLocaleString()}` : '', LOG_SOURCE[e.source] || '',
+        e.version ? `API ${e.version}` : '', e.from ? `backup of ${new Date(e.from).toLocaleString()}` : '', LOG_SOURCE[e.source] || '',
         e.reason || '', e.detail || ''].filter(Boolean).join(' · ');
       const cls = e.event === 'abort' || result === 'failed' || e.event === 'internal-error' || e.event === 'device-offline' ? 'err'
-        : ['warning', 'queued', 'rollback', 'override'].includes(e.event) || e.via === 'http-fallback' ? 'warn' : '';
+        : ['warning', 'queued', 'rollback', 'override', 'device-api'].includes(e.event) || e.via === 'http-fallback' ? 'warn' : '';
       return el('tr', { className: cls }, el('td', { className: 'w1', textContent: new Date(e.t).toLocaleTimeString() }),
         el('td', { textContent: `${e.title || e.button || ''}${e.dry ? ' (test)' : ''}` }), el('td', { className: 'l', textContent: e.user || '' }),
         el('td', { textContent: LOG_EVENT[e.event] || e.event }), el('td', { className: 'br', textContent: text }));

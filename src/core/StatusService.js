@@ -51,6 +51,7 @@ class StatusService {
       return {
         id: d.id, name: d.name, simulated: d.simulated, reach: info.reach || 'connecting', online: Boolean(info.online),
         transport: d.transport, via: info.via || null, latencyMs: info.latencyMs ?? null,
+        apiVersion: info.api ? info.api.version : null, apiState: info.api ? info.api.state : null,
         banks: status ? status.values.slice(0, d.banks) : null,
         tx: this.guard.state(d.id), ptt: { active: src.ptt.length > 0 || src.flex.length > 0, pttBanks: src.ptt, flex: src.flex },
       };

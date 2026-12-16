@@ -17,6 +17,23 @@ rest of your station to a safe state by itself. It can also send you a message, 
 - **connecting**: SSA² has just started and has no answer yet.
 - **offline** (grey): the device answers neither way.
 
+### Which firmware does my device run?
+
+Move the mouse over the state of a device to see its **API version**: the version of the language SSA² and the
+board speak with each other.
+
+- **API 1.0** (or 1.1, 1.2, ...): the board runs DeviceClass3 firmware that SSA² knows. All fine.
+- **API before 1.0**: an older board (for example qro.cz boards with the porcellus firmware). SSA² works with it
+  as before.
+- **API 2.0?** (orange, also in the state text): the board speaks a newer language that this SSA² does not know
+  yet. SSA² still tries to switch it, but some commands may not work. Update SSA², or ask the person who updated
+  the board. SSA² also writes a warning into the log.
+
+![A device with an API version SSA² does not know](img/device-api.png)
+
+SSA² asks a board for its version once after it comes online, and only while the board is not locked: very old
+firmware unlocks a locked board when it is asked.
+
 ## How SSA² notices it
 
 Every few seconds SSA² asks each device "how are you?" (the **heartbeat**). You can set this per device under

@@ -307,6 +307,32 @@ Plan: `plan-ssa2.md`. Phase 0 done (../station-sim, tag v0.1.0).
   button whose title names the band, else the first button; first start "guided" saves the network only when changed;
   Cancel in a guided-setup wizard skips that part; the help on "Running now" explains the emergency stop.
 
+## Phase 13 - DC3 API versioning: DONE 2026-12-16 (committed + pushed)
+- User decisions 2026-12-16 (phase 13, deviates from plan text "ApiVersion in Get/"):
+  - DC3 reports "ApiVersion":"1.0" ONLY in /ESPStatus (status JSON of /Get/, /Set, WS stays byte for byte);
+    SSA2 fetches /ESPStatus once per connect.
+  - Start version "1.0": major up only on breaking changes (SSA2 warns on unknown major), minor on additions;
+    history before = "unversioned (v1 protocol)" in CHANGELOG_API.md.
+  - Contract fixtures live in DeviceClass3 (contract/); SSA2 and station-sim keep a COPY with the DC3 tag/commit
+    they come from; a script updates the copy; tests run without the DC3 repo.
+- DONE 2026-12-16 (committed locally, NOT pushed): DeviceClass3 f7a93ba (kApiVersion "1.0" in /ESPStatus,
+  contract/dc3-api.json + test/test_contract, CHANGELOG_API.md; 174 native tests, wt32_eth01 + d1_mini build ok);
+  station-sim 3554799 + a75ee12 = v0.3.0 (NOT tagged yet): /ESPStatus, device apiVersion (null = before 1.0 = kind
+  porcellus default, v1 unlock on /ESPStatus), test/contract copy + tools/sync-dc3-contract.js (hash ignores CRLF).
+- FOUND: v1 firmware (porcellus/qro.cz) UNLOCKS the device on /ESPStatus -> SSA2 asks /ESPStatus only while the
+  status says LockStatus false (tell the user).
+- DONE 2026-12-16 (SSA2, NOT committed): Dc3ApiVersion, Dc3Connection /ESPStatus, registry/watch/status/UI,
+  test/contract.test.js (+ copy, tools/sync-dc3-contract.js, `npm run contract:sync`, --check in npm test), manual
+  section + device-api.png; npm test 155 green (coverage ok), UI 46/46, manual 6/6 (run with the LOCAL sim link).
+  ~/knowledge pushed (qro-cz-devices, gotchas).
+- DONE 2026-12-16: DeviceClass3 + station-sim pushed, tag v0.3.0; SSA2 package.json -> station-sim v0.3.0,
+  npm test 155 green; committed + pushed as "Phase 13". PHASE 13 COMPLETE. NEXT: phase 14 (living manual, Help tab).
+- (old) SSA2 uses local sim via `npm install --no-save ../station-sim` until the v0.3.0 tag is pushed at phase end;
+  copy tools/sync-dc3-contract.js + test/contract; contract test vs sim + own parser; Dc3Connection /ESPStatus,
+  unknown-major warning, UI/status display, manual, docs; then push DC3, sim (+tag v0.3.0), SSA2 (package.json tag).
+- Repos: DeviceClass3 = C:/Users/gamer/Documents/PlatformIO/DeviceClass3 (not ../../ from Projects/),
+  station-sim = ../station-sim (SSA2 uses its GitHub tag tarball v0.2.0).
+
 ## Decisions since the plan
 - 2026-12-15 (phase 3): NO legacy import of old SSA files (user: not backwards compatible) - drops plan item
   "Import der alten JSON-Dateien" / LegacyImporter.
