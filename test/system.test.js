@@ -4,12 +4,12 @@ const test = require('node:test');
 const assert = require('node:assert');
 const dgram = require('node:dgram');
 const { EventEmitter } = require('node:events');
-const { createApp } = require('../src/app/App');
 const { TokenService } = require('../src/core/auth/TokenService');
 const { UpdateChecker, parseVersion } = require('../src/core/UpdateChecker');
 const { DiscoveryService } = require('../src/core/DiscoveryService');
 const { UdpDiscovery, parseFlexPacket } = require('../src/adapters/UdpDiscovery');
-const { validConfig, tempDir, fakeClock, fakeTimer, flush, client, fakeConnection } = require('./fixtures');
+const { validConfig, fakeClock, fakeTimer, flush, client } = require('./fixtures');
+const { appHarness } = require('./harness');
 
 function memStore() {
   const docs = new Map();
@@ -68,18 +68,7 @@ test('tokens: create (plain text), disabled, validity period, weekly windows inc
   assert.deepStrictEqual(svc.list(), []);
 });
 
-async function startApp(t, opts = {}) {
-  const conns = {};
-  const app = await createApp({
-    dataDir: tempDir(t), log: () => {}, createConnection: (d) => { conns[d.id] = fakeConnection(d); return conns[d.id]; }, ...opts,
-  });
-  const port = await app.listen(0);
-  t.after(() => app.close());
-  const base = `http://127.0.0.1:${port}`;
-  const admin = client(base);
-  await admin.call('POST', '/api/auth/setup', { name: 'admin', password: 'geheim123' });
-  return { app, base, admin, conns };
-}
+const startApp = (t, opts = {}) => appHarness(t, opts);
 
 test('/execute: fires a button by title or id with a token (query or Bearer), 202; refusals and throttle', async (t) => {
   const { app, base, admin } = await startApp(t);
@@ -174,12 +163,48 @@ test('backup: export, preview, restore replaces config/users/tokens/snapshots an
   assert.strictEqual(app.tokens.list()[0].token, backup.tokens.tokens[0].token);
 });
 
-test('backup restore is refused while a live chain runs', async (t) => {
-  const { app } = await startApp(t);
+test('backup restore is refused while a live chain runs (one waiting for TX); chains are refused while it runs', async (t) => {
+  const { app, admin, conns } = await startApp(t);
+  const cfg = validConfig();
+  cfg.flexRadios = [];
+  cfg.buttons = [{ ...cfg.buttons[0], steps: [{ type: 'dc3', deviceId: 'remotius', action: 'pin', bank: 0, pin: 1, on: true, delayMs: 0 }], errorSteps: [] }];
+  cfg.groups = [];
+  cfg.devices.forEach((d) => { d.offlineButtonId = null; d.onlineButtonId = null; });
+  assert.strictEqual((await admin.call('PUT', '/api/config', { revision: app.config.revision, config: cfg })).status, 200);
   const backup = await app.backup.export();
-  app.engine.active.set('x', { dryRun: false });
-  await assert.rejects(app.backup.restore(backup), { name: 'RefusedError' });
-  app.engine.active.delete('x');
+  conns.remotius.ptt(0, true); // the run waits (queued) for the TX to end
+  const run = app.engine.fire(cfg.buttons[0].id);
+  await assert.rejects(app.backup.restore(backup), (e) => e.name === 'RefusedError' && e.extra.code === 'busy');
+  const r = await admin.call('POST', '/api/backup/restore', { backup });
+  assert.deepStrictEqual([r.status, r.data.code], [409, 'busy']);
+  app.engine.cancel(run.id);
+  await new Promise((res) => setTimeout(res, 50));
+  // while a restore runs, a chain cannot start (maintenance gate)
+  let refused = null;
+  const restoring = app.engine.maintenance('restore', async () => {
+    try { app.engine.fire(cfg.buttons[0].id); } catch (e) { refused = e; }
+  });
+  await restoring;
+  assert.strictEqual(refused && refused.extra.code, 'maintenance');
+});
+
+test('backup preview refuses broken parts with their path', async (t) => {
+  const { app, admin } = await startApp(t);
+  const backup = await app.backup.export();
+  const bad = async (mutate, path, re) => {
+    const b = structuredClone(backup);
+    mutate(b);
+    const r = await admin.call('POST', '/api/backup/preview', { backup: b });
+    assert.strictEqual(r.status, 400, JSON.stringify(r.data));
+    const hit = r.data.issues.find((i) => i.path.startsWith(path));
+    assert.ok(hit, `${path}: ${JSON.stringify(r.data.issues)}`);
+    if (re) assert.match(hit.message, re);
+  };
+  await bad((b) => { b.config.schemaVersion = 99; }, 'config', /newer/);
+  await bad((b) => { b.users.schemaVersion = 99; }, 'users', /newer/);
+  await bad((b) => { delete b.config; }, 'config', /missing/);
+  await bad((b) => { b.snapshots = [{ schemaVersion: 1, name: '../x', createdAt: 'x', devices: [] }]; }, 'snapshots');
+  await bad((b) => { b.tokens.tokens = [{ ...structuredClone(b.tokens.tokens[0] || {}), id: 't1', name: 'X', token: 'x'.repeat(32), enabled: true, clone: false, rights: ['launch'], validFrom: null, validUntil: null, windows: [], createdAt: '2026-01-01T00:00:00.000Z', lastUsedAt: null, lastUsedIp: null }]; }, 'tokens');
 });
 
 function fakeHttp(answers) {
@@ -347,4 +372,28 @@ test('UdpDiscovery: station-sim beacon (UDP) and Flex discovery packets, mDNS an
   assert.deepStrictEqual(res.mdns, [{ name: 'impero', address: '10.0.0.5', port: 59, host: 'impero.local' }]);
   assert.ok(fakeMdns.destroyed);
   assert.strictEqual(parseFlexPacket(Buffer.alloc(10)), null);
+});
+
+test('/api/chains/test: validates the draft inside the config (path "button"), dry run sends nothing, saves nothing', async (t) => {
+  const { app, admin, conns } = await startApp(t);
+  const cfg = validConfig();
+  assert.strictEqual((await admin.call('PUT', '/api/config', { revision: app.config.revision, config: cfg })).status, 200);
+  const rev = app.config.revision;
+  const step = (bank) => ({ type: 'dc3', deviceId: 'remotius', action: 'pin', bank, pin: 0, on: true, delayMs: 0 });
+  const draft = { ...structuredClone(cfg.buttons[0]), id: 'draft', title: 'Draft', steps: [step(99)], errorSteps: [] };
+  let r = await admin.call('POST', '/api/chains/test', { button: draft });
+  assert.strictEqual(r.status, 400);
+  assert.strictEqual(r.data.issues[0].path, 'button.steps[0].bank');
+  r = await admin.call('POST', '/api/chains/test', { button: { ...draft, steps: [step(0)] } });
+  assert.strictEqual(r.status, 200, JSON.stringify(r.data));
+  assert.strictEqual(r.data.dryRun, true);
+  // an existing id: the draft is checked, not the stored button
+  r = await admin.call('POST', '/api/chains/test', { button: { ...structuredClone(cfg.buttons[0]), steps: [step(99)] } });
+  assert.strictEqual(r.status, 400);
+  assert.strictEqual((await admin.call('POST', '/api/chains/test', {})).status, 400);
+  await new Promise((res) => setTimeout(res, 50));
+  assert.deepStrictEqual(Object.values(conns).flatMap((c) => c.sent), [], 'a test switches nothing');
+  assert.strictEqual(app.config.revision, rev, 'nothing saved');
+  assert.strictEqual((await admin.call('GET', '/api/log/2026-1-1')).status, 400);
+  assert.strictEqual((await admin.call('GET', '/api/devices/nope/labels')).status, 404);
 });

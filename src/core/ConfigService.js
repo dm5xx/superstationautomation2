@@ -27,6 +27,7 @@ class ConfigService {
     this.config = null;
     this.revision = 0;
     this.listeners = new Set();
+    this.queue = Promise.resolve(); // saves run one after another: the revision check sees every earlier save
   }
 
   async load() {
@@ -53,18 +54,43 @@ class ConfigService {
    * Validates and stores `next`; `baseRevision` must be the revision the caller has read.
    * `meta` {user, action} goes to the listeners (audit log, phase 10).
    */
-  async save(next, baseRevision, meta = {}) {
-    if (baseRevision !== this.revision) throw new ConflictError(this.revision);
+  save(next, baseRevision, meta = {}) {
     const doc = { ...structuredClone(next), schemaVersion: this.migrations.current };
-    this.validator.assertValid(doc);
-    return this.#store(doc, meta);
+    return this.#serial(() => {
+      if (baseRevision !== this.revision) throw new ConflictError(this.revision);
+      this.validator.assertValid(doc);
+      return this.#store(doc, meta);
+    });
+  }
+
+  /**
+   * Read-modify-write without a revision: `fn(config)` changes the copy it gets (inside the save queue, so no
+   * other save can come between read and write); returning false skips the save. @returns {Promise<number>} revision
+   */
+  update(fn, meta = {}) {
+    return this.#serial(async () => {
+      const cfg = this.get();
+      if ((await fn(cfg)) === false) return this.revision;
+      const doc = { ...cfg, schemaVersion: this.migrations.current };
+      this.validator.assertValid(doc);
+      return this.#store(doc, meta);
+    });
   }
 
   /** Replaces the configuration regardless of the revision (backup restore, import, reset); `doc` must be
    * migrated already (backup/BackupFormat.prepareConfig). */
-  async replace(doc, meta = {}) {
-    this.validator.assertValid(doc);
-    return this.#store(structuredClone(doc), meta);
+  replace(doc, meta = {}) {
+    const copy = structuredClone(doc);
+    return this.#serial(() => {
+      this.validator.assertValid(copy);
+      return this.#store(copy, meta);
+    });
+  }
+
+  #serial(job) {
+    const p = this.queue.then(job);
+    this.queue = p.catch(() => {});
+    return p;
   }
 
   async #store(doc, meta) {

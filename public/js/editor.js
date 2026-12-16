@@ -15,7 +15,6 @@ const CMP_OPS = [['eq', '='], ['ne', 'â‰ '], ['lt', '<'], ['gt', '>'], ['le', 'â
 class ButtonEditor {
   constructor(live) {
     this.live = live;
-    this.labels = new Map(); // deviceId -> labels object | null (caesar /api/settings) | 'loading'
     this.dlg = null;
     live.on('run', (r) => { if (this.dlg && r.id === this.testRunId) this.#showTest(r); });
   }
@@ -84,9 +83,7 @@ class ButtonEditor {
     const target = this.group.value;
     try {
       await mutateConfig(this.live, (c) => {
-        const i = c.buttons.findIndex((x) => x.id === b.id);
-        if (i >= 0) c.buttons[i] = b;
-        else c.buttons.push(b);
+        putItem(c.buttons, b, this.orig, { what: 'button' });
         if (target !== this.groupBefore) {
           const old = c.groups.find((g) => g.id === this.groupBefore);
           if (old) old.buttonIds = old.buttonIds.filter((id) => id !== b.id);
@@ -226,7 +223,7 @@ class ButtonEditor {
     return {
       device: (id) => this.live.deviceName(id),
       radio: (id) => { const r = cfg.flexRadios.find((x) => x.id === id); return r ? r.name : id; },
-      pinLabel: (dev, bank, pin) => pinLabelText(this.labels.get(dev), bank, pin),
+      pinLabel: (dev, bank, pin) => pinLabelText(DeviceLabels.peek(dev), bank, pin),
     };
   }
 
@@ -315,14 +312,7 @@ class ButtonEditor {
 
   /** Labels of a device (cached; loads once and redraws the form when they arrive). */
   #labelsOf(id, redo) {
-    if (!this.labels.has(id)) {
-      this.labels.set(id, 'loading');
-      Api.get(`/api/devices/${encodeURIComponent(id)}/labels`)
-        .then((r) => { this.labels.set(id, r.labels); if (this.dlg) redo(); })
-        .catch(() => this.labels.set(id, null));
-    }
-    const l = this.labels.get(id);
-    return l === 'loading' ? null : l;
+    return DeviceLabels.get(id, () => { if (this.dlg) redo(); });
   }
 
   // ---------- DC3 step: guided (relay tiles = ShiftHelper) and free text ----------

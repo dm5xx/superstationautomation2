@@ -358,3 +358,31 @@ style.css = caesar CSS + SSA² additions; logo.svg.
   Shell.tabOf(hash) = part before "/" or "#"; tab help -> manual.show(parseHash).
 - Help popover "More in the manual" -> `#help/...` in place (closes the popover); inside an open dialog target=_blank
   so the dialog keeps its input. Every help text has a manual link (test/manual.test.js).
+
+## Phase 15: review fixes (user decisions 2026-12-16 in progress.md)
+- ConfigService: save/replace/update run one after another (promise queue; the revision check sees every earlier
+  save). `update(fn, meta)` = read-modify-write inside the queue (no revision) for internal callers (Flex rules
+  on/off, Overview positions, demo); fn returns false = no save.
+- ExecutionEngine.maintenance(what, fn): restore, reset, import (and clone pull/push restore) run inside it; refused
+  while a live chain runs (409 busy); while it runs every live #start and bank-view click is refused (409
+  "maintenance", log event 'refused'). #start also refuses once the server is closing.
+- Rollback: a device in TX state unknown (offline, Flex not connected) is skipped with a warning ("not restored"),
+  then the error chain runs. stopAll() also ends a rollback that waits (run.rollbackWait, stopWaits). An internal
+  error finishes the run as failed. fire(): id before title.
+- TxGuard.switch: `precheck()` right before sending (bank view re-checks "busy"); throws when onQueued aborted.
+- InterlockCoordinator: a held radio gets not_ready re-confirmed before every switch (after a reconnect).
+- Registries: a rename keeps the connection (name not in CONNECTION_KEYS; conn.device / conn.radio updated).
+- Reconnect backoff: Dc3 resets only after a link of 10 s, Flex only after "interlock create" worked.
+- HttpServer: route option `auth(ctx)` runs before the body is read (clone routes: token first); a body over the
+  limit is answered 413 at once and the rest discarded; NUL in a static path = 400.
+- LoginThrottle.attempt(keys, check, {clear}): keys `ip:<addr>` + `name:<lower>`, a running check counts as pending
+  (parallel tries cannot pass), success clears only the name; login, own password change, recovery restore.
+- LiveHub.recheckNow() on users.onChange: sockets of ended sessions close at once (4001); the browser then asks
+  /api/auth/state and reconnects (still logged in) or shows the login.
+- /api/status runs carry no user names (source only; cancel reasons generalised).
+- App.close: HTTP stops first, rules.close(), then engine, devices, radios, simulator.
+- UI: putItem() refuses a dialog save when that item changed/was deleted meanwhile or a new id is taken (keep fields
+  pos/rules/rulesEnabled); patchChildren(box, nodes, key) skips redraws that change nothing (heartbeats);
+  formDialog/recovery double-submit guard; DeviceLabels shared cache; group tools act by id, adding a button from
+  another group moves it (validator: one group per button).
+

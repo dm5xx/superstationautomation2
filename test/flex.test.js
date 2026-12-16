@@ -62,6 +62,7 @@ function flexHarness({ devices, radios = [radioCfg()], buttons = [] }) {
   const config = {
     revision: 1, get: () => structuredClone(cfg),
     async save(next) { Object.assign(cfg, next); this.revision += 1; apply(); return this.revision; },
+    async update(fn) { const c = this.get(); return (await fn(c)) === false ? this.revision : this.save(c); },
   };
   const executor = new StepExecutor({ guard, devices: registry, radios: radioReg, http: { request: async () => { throw new Error('no http'); } } });
   const log = [];
@@ -195,6 +196,21 @@ test('interlock: after a reconnect the new interlock is set not_ready again whil
   assert.strictEqual(h.radioReg.info('flex').ssaReady, false);
 });
 
+test('interlock: after a reconnect whose not_ready failed, the next step of the holding run does not switch', async () => {
+  const h = station({ buttons: [btn('b20', [pin('ant', 0, 1, true, 1000), pin('ant', 0, 2, true)])] });
+  h.rconns.flex.connect();
+  const run = h.engine.fire('b20');
+  await h.timer.advance(100);
+  h.rconns.flex.drop();
+  h.rconns.flex.failInterlock = true; // the new interlock refuses not_ready
+  h.rconns.flex.connect();
+  await flush();
+  await h.timer.advance(1000);
+  assert.ok(!h.events.includes('ant s/0/2/1'), 'no switch while the interlock is ready');
+  const fin = h.finished.get(run.id);
+  assert.ok(fin && fin.state === 'failed', 'the run aborts on the failed interlock');
+});
+
 test('frequency rules: fire on entry after quietMs, never again while inside, again after leaving', async () => {
   const h = station();
   const f = h.rconns.flex;
@@ -283,4 +299,32 @@ test('Flex step sends its command and fails on an error code; dry run sends noth
   const refused = h.engine.fire('tune');
   await h.timer.advance(100);
   assert.match(h.finished.get(refused.id).reason, /refused "slice tune 0 14.200": 50000016/);
+});
+
+test('rename keeps the connections: device PTT state and the Flex interlock held by a run survive', async () => {
+  const h = station({ buttons: [btn('b20', [pin('ant', 0, 1, true, 1000), pin('ant', 0, 2, true)])] });
+  h.rconns.flex.connect();
+  const conn = h.rconns.flex;
+  const dconn = h.conns.ant;
+  const run = h.engine.fire('b20');
+  await h.timer.advance(100);
+  h.registry.configure(h.cfg.devices.map((d) => ({ ...d, name: `${d.name} new` })));
+  h.radioReg.configure(h.cfg.flexRadios.map((r) => ({ ...r, name: 'Renamed' })));
+  assert.strictEqual(h.rconns.flex, conn, 'same radio connection');
+  assert.strictEqual(h.conns.ant, dconn, 'same device connection');
+  assert.strictEqual(conn.radio.name, 'Renamed');
+  assert.strictEqual(dconn.device.name, 'ANT new');
+  await h.timer.advance(1000);
+  assert.strictEqual(h.finished.get(run.id).state, 'done');
+  assert.deepStrictEqual(h.events.filter((e) => e.startsWith('interlock')), ['interlock not_ready']);
+});
+
+test('frequency rules: close() drops a pending rule, nothing fires after it', async () => {
+  const h = station();
+  h.rconns.flex.tx = { index: 0, letter: 'A', hz: 14100000, mode: 'USB' };
+  h.rconns.flex.connect();
+  h.rules.close();
+  h.rconns.flex.setTx(7100000);
+  await h.timer.advance(5000);
+  assert.deepStrictEqual(h.fired(), []);
 });

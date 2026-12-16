@@ -33,7 +33,8 @@ class ConfigValidator {
     };
     const buttons = this.#list(is, config.buttons, 'buttons', (b, p) => this.#button(is, b, p, ctx));
     const buttonIds = new Set(buttons.filter((b) => b && typeof b.id === 'string').map((b) => b.id));
-    this.#list(is, config.groups, 'groups', (g, p) => this.#group(is, g, p, buttonIds));
+    const grouped = new Map(); // button id -> group name (a button belongs to one group at most)
+    this.#list(is, config.groups, 'groups', (g, p) => this.#group(is, g, p, buttonIds, grouped));
     if (is.object(config.settings, 'settings')) {
       is.bool(config.settings.updateCheck, 'settings.updateCheck');
       const net = config.settings.network; // optional (phase 6): where the server listens after the next start
@@ -190,7 +191,7 @@ class ConfigValidator {
     if (a && b && o.minHz >= o.maxHz) is.add(`${p}.maxHz`, 'must be above minHz');
   }
 
-  #group(is, g, p, buttonIds) {
+  #group(is, g, p, buttonIds, grouped) {
     is.string(g.id, `${p}.id`, { pattern: ID });
     is.string(g.name, `${p}.name`, { max: 60 });
     is.bool(g.collapsed, `${p}.collapsed`);
@@ -199,6 +200,8 @@ class ConfigValidator {
     g.buttonIds.forEach((id, i) => {
       if (typeof id !== 'string' || !buttonIds.has(id)) is.add(`${p}.buttonIds[${i}]`, `button "${id}" does not exist`);
       else if (seen.has(id)) is.add(`${p}.buttonIds[${i}]`, `button "${id}" is listed twice`);
+      else if (grouped.has(id)) is.add(`${p}.buttonIds[${i}]`, `button "${id}" is already in group "${grouped.get(id)}"`);
+      else grouped.set(id, g.name);
       seen.add(id);
     });
   }

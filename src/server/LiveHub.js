@@ -93,6 +93,11 @@ class LiveHub {
     return { ...info, rule: this.rules.current(info.id) };
   }
 
+  /** Closes at once the sockets whose session has ended (user removed, password changed, restore). */
+  recheckNow() {
+    this.#recheck();
+  }
+
   #recheck() {
     for (const [ws, sid] of this.clients) {
       if (!this.http.sessions.touch(sid)) ws.close(4001, 'logged out');

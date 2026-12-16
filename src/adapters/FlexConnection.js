@@ -131,7 +131,6 @@ class FlexConnection extends EventEmitter {
   }
 
   async #greeted(socket) {
-    this.attempt = 0;
     socket.setTimeout(0);
     this.online = true;
     this.emit('online', true);
@@ -148,6 +147,7 @@ class FlexConnection extends EventEmitter {
       const id = Number(r.message);
       if (r.code !== 0 || !Number.isInteger(id)) throw new Error(`interlock create refused: ${r.hex} ${r.message}`);
       this.interlockId = id;
+      this.attempt = 0; // fully usable: a radio that refuses the interlock keeps backing off
       this.emit('interlock', id); // ANT interlocks start READY
     } catch (e) {
       if (this.socket === socket) {

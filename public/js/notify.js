@@ -94,10 +94,8 @@ class NotifyCard {
         Object.assign(w, { name: name.value.trim(), url: url.value.trim(), enabled: enabled.checked, events });
         await mutateConfig(this.live, (c) => {
           const list = c.settings.notifications.webhooks;
-          if (!w.id) w.id = idFrom(w.name, list.map((x) => x.id), 'webhook');
-          const i = list.findIndex((x) => x.id === w.id);
-          if (i >= 0) list[i] = w;
-          else list.push(w);
+          if (!w.id) w.id = idFrom(w.name, list.map((x) => x.id), 'webhook'); // fresh against the latest config
+          putItem(list, w, hook || null, { what: 'webhook' });
         });
         Toast.show(`${w.name} saved.`);
       },

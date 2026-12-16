@@ -16,6 +16,12 @@ const zero = () => ({ runs: 0, errors: 0, overrides: 0, reconnects: 0 });
  * (a WebSocket loss covered by the HTTP fallback is no reconnect: the device stayed online).
  * No hosts, ports, tokens, webhook URLs or user lists.
  */
+/** Run reasons may name the user who stopped or replaced a run; the public status keeps only what happened. */
+function publicReason(r) {
+  if (r.state !== 'cancelled') return r.reason;
+  return /emergency stop/.test(r.reason) ? 'emergency stop' : 'stopped by a user';
+}
+
 class StatusService {
   /**
    * @param {{devices:object, radios:object, guard:object, engine:object, rules:object, config:{get:()=>object},
@@ -30,6 +36,8 @@ class StatusService {
     this.seen = new Map(); // "device:<id>" | "flex:<id>" -> {online, lost}
     devices.on('device', (info) => info && this.#link(`device:${info.id}`, info.online));
     radios.on('radio', (info) => info && this.#link(`flex:${info.id}`, info.online));
+    devices.on('removed', (id) => this.seen.delete(`device:${id}`));
+    radios.on('removed', (id) => this.seen.delete(`flex:${id}`));
   }
 
   /** Run-log tap (App): counts runs, failures and overrides. */
@@ -67,8 +75,9 @@ class StatusService {
       };
     });
     const runs = this.engine.runs().filter((r) => !r.dryRun).map((r) => ({
-      id: r.id, title: r.title, source: r.source, user: r.user, state: r.state, phase: r.phase, final: r.final,
-      reason: r.reason, waiting: r.waiting, startedAt: new Date(r.startedAt).toISOString(),
+      // public route: no login or token names (user decision 2026-12-16), only the source of the run
+      id: r.id, title: r.title, source: r.source, state: r.state, phase: r.phase, final: r.final,
+      reason: publicReason(r), waiting: r.waiting, startedAt: new Date(r.startedAt).toISOString(),
       endedAt: r.endedAt ? new Date(r.endedAt).toISOString() : null,
     }));
     return {

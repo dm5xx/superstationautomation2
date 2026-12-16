@@ -2,7 +2,8 @@
 const { EventEmitter } = require('node:events');
 const { apiVerdict } = require('./Dc3ApiVersion');
 
-const CONNECTION_KEYS = ['host', 'port', 'transport', 'name', 'heartbeatMs', 'failLimit'];
+// a rename does not recreate the connection (it would fail a command in flight and forget the PTT state)
+const CONNECTION_KEYS = ['host', 'port', 'transport', 'heartbeatMs', 'failLimit'];
 
 /**
  * Holds one IDeviceConnection per configured DC3 device and follows config changes (new, changed address or
@@ -29,6 +30,7 @@ class DeviceRegistry extends EventEmitter {
         if (!d) this.emit('removed', id);
       } else {
         e.device = d;
+        e.conn.device = d; // the connection uses the name only in its messages
       }
     }
     for (const d of devices) if (!this.entries.has(d.id)) this.#add(d);

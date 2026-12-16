@@ -288,3 +288,100 @@ test('engine: a command the device does not apply aborts the chain', async () =>
   assert.match(r.reason, /step 1: A did not apply s\/0\/0\/1/);
   assert.deepStrictEqual(h.conns.a.sent, ['s/0/0/1', 'S/0/0'], 'step 2 never ran; rollback tried');
 });
+
+test('engine: rollback skips a device that went offline (TX unknown) with a warning, then the error chain runs', async () => {
+  const h = engineHarness([dev('a'), dev('b'), dev('c', { txSource: 'none' })],
+    [btn('x', [pin('a', 0, 1, true, 500), pin('b', 0, 1, true)], [pin('c', 0, 7, true)])]);
+  const run = h.engine.fire('x');
+  await h.timer.advance(100);
+  h.conns.a.setLink(false); // a drops while the chain waits
+  h.conns.b.apply = false; // step 2 fails
+  const r = await h.result(run.id, 1000);
+  assert.ok(r, 'the run ended (no endless wait for a)');
+  assert.strictEqual(r.state, 'failed');
+  assert.ok(r.warnings.some((w) => /bank 0 of A not restored \(A is offline/.test(w)));
+  assert.deepStrictEqual(h.conns.a.sent, ['s/0/1/1'], 'nothing sent to the offline device');
+  assert.deepStrictEqual(h.conns.c.sent, ['s/0/7/1'], 'error chain ran');
+  assert.strictEqual(h.engine.busy, 0);
+});
+
+test('engine: emergency stop ends a rollback that waits for TX to end', async () => {
+  const h = engineHarness([dev('a'), dev('n', { txSource: 'none' })], [btn('x', [pin('a', 0, 1, true, 1000), pin('n', 0, 0, true)])]);
+  const run = h.engine.fire('x');
+  await h.timer.advance(100);
+  h.conns.a.ptt(0, true); // transmitting: the rollback must wait
+  h.engine.cancel(run.id);
+  await h.timer.advance(5000);
+  assert.strictEqual(h.engine.busy, 1, 'rollback waits for the TX to end');
+  const res = h.engine.stopAll({ user: 'op' });
+  assert.deepStrictEqual(res.stopped.map((s) => s.title), ['x']);
+  const r = await h.result(run.id, 0);
+  assert.strictEqual(r.state, 'cancelled');
+  assert.ok(r.warnings.some((w) => /rollback of bank 0 of A ended by the emergency stop/.test(w)));
+  assert.deepStrictEqual(h.conns.a.sent, ['s/0/1/1'], 'nothing sent during TX');
+  assert.strictEqual(h.engine.busy, 0);
+});
+
+test('engine: maintenance refuses live chains (logged), not test runs; refused while a chain runs or another one runs', async () => {
+  const h = engineHarness([dev('a', { txSource: 'none' })], [btn('x', [pin('a', 0, 1, true, 500)])]);
+  const refusedAs = (code) => (e) => e.name === 'RefusedError' && e.extra.code === code;
+  let inside = false;
+  await h.engine.maintenance('restore', async () => {
+    inside = true;
+    assert.throws(() => h.engine.fire('x'), refusedAs('maintenance'));
+    assert.throws(() => h.engine.runAdHoc(btn('s', [pin('a', 0, 0, true)]), { source: 'snapshot' }), refusedAs('maintenance'));
+    await assert.rejects(h.engine.maintenance('reset', async () => {}), refusedAs('maintenance'));
+    assert.ok(h.engine.fire('x', { dryRun: true }).dryRun, 'a test run switches nothing and may start');
+  });
+  assert.ok(inside);
+  assert.ok(h.log.some((e) => e.event === 'refused' && /restore is in progress/.test(e.reason)));
+  const run = h.engine.fire('x');
+  await assert.rejects(h.engine.maintenance('reset', async () => {}), refusedAs('busy'));
+  await h.result(run.id);
+  await h.engine.maintenance('reset', async () => {});
+  assert.strictEqual(h.engine.maint, null);
+});
+
+test('engine: fire by id before title; an internal error still ends the run', async () => {
+  const h = engineHarness([dev('a', { txSource: 'none' })], [
+    { ...btn('first', [pin('a', 0, 1, true)]), title: 'second' }, btn('second', [pin('a', 0, 2, true)])]);
+  assert.strictEqual(h.engine.fire('second').buttonId, 'second', 'the id wins over an equal title');
+  assert.strictEqual(h.engine.fire('second', { dryRun: true }).dryRun, true);
+  await h.timer.advance(100);
+  h.conns.a.apply = false;
+  h.engine.log = { append: (e) => { if (e.event === 'abort') throw new Error('disk full'); return Promise.resolve(); } };
+  const run = h.engine.fire('first');
+  const r = await h.result(run.id, 100);
+  assert.strictEqual(r.state, 'failed');
+  assert.match(r.reason, /internal error: disk full/);
+  assert.strictEqual(h.engine.busy, 0);
+});
+
+test('engine: three quick fires on one device: A and B replaced, C runs once after both rollbacks, in order', async () => {
+  const h = engineHarness([dev('a', { txSource: 'none' })], [
+    btn('A', [pin('a', 0, 0, true, 1000)]), btn('B', [pin('a', 0, 1, true, 1000)]), btn('C', [pin('a', 0, 2, true)])]);
+  const a = h.engine.fire('A');
+  await h.timer.advance(10);
+  const b = h.engine.fire('B');
+  const c = h.engine.fire('C');
+  await h.timer.advance(3000);
+  const states = [];
+  for (const r of [a, b, c]) states.push((await h.result(r.id, 0)).state);
+  assert.deepStrictEqual(states, ['replaced', 'replaced', 'done']);
+  assert.strictEqual(h.conns.a.sent.filter((x) => x === 's/0/2/1').length, 1, 'C once');
+  assert.strictEqual(h.conns.a.sent.at(-1), 's/0/2/1', 'C after every rollback');
+  assert.strictEqual(h.conns.a.status.values[0], 4, 'only C is left switched');
+});
+
+test('engine: cancel of a run that switched a and waits for b (PTT) rolls back only a', async () => {
+  const h = engineHarness([dev('a', { txSource: 'none' }), dev('b')], [btn('x', [pin('a', 0, 1, true), pin('b', 0, 1, true)])]);
+  h.conns.b.ptt(0, true);
+  const run = h.engine.fire('x');
+  await h.timer.advance(100);
+  assert.strictEqual(h.engine.queued, 1);
+  h.engine.cancel(run.id);
+  const r = await h.result(run.id, 0);
+  assert.strictEqual(r.state, 'cancelled');
+  assert.deepStrictEqual(h.conns.a.sent, ['s/0/1/1', 'S/0/0']);
+  assert.deepStrictEqual(h.conns.b.sent, [], 'b never switched, never rolled back');
+});

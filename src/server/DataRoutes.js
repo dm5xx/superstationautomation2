@@ -98,18 +98,17 @@ function addDataRoutes(r, { backups, backup, transfer, reset, clone, tokens, thr
       throw e;
     }
   };
-  r.get('/api/clone/info', { public: true }, async (ctx) => {
-    await cloneToken(ctx);
+  r.get('/api/clone/info', { public: true, auth: cloneToken }, async () => {
     const doc = await backup.export({ kind: 'clone' });
     return { app: doc.app, station: backup.preview(doc) };
   });
-  r.get('/api/clone/backup', { public: true }, async (ctx) => {
-    const t = await cloneToken(ctx);
+  r.get('/api/clone/backup', { public: true, auth: cloneToken }, async (ctx) => {
+    const t = ctx.auth;
     audit.record({ user: `token "${t.name}"`, action: 'clone', text: `Whole station read by another SSA² (${ctx.ip})` });
     return backup.export({ user: `token "${t.name}"`, kind: 'clone' });
   });
-  r.post('/api/clone/restore', { public: true, maxBody: MAX_FILE }, async (ctx) => {
-    const t = await cloneToken(ctx);
+  r.post('/api/clone/restore', { public: true, auth: cloneToken, maxBody: MAX_FILE }, async (ctx) => {
+    const t = ctx.auth;
     const b = body(ctx, 'backup');
     const res = await backup.restore(b.backup, {
       user: `token "${t.name}"`, kind: 'pre-clone', keepNetwork: true, title: `Clone pushed from ${ctx.ip}`,

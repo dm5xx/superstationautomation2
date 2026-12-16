@@ -1,7 +1,8 @@
 'use strict';
 const { EventEmitter } = require('node:events');
 
-const CONNECTION_KEYS = ['host', 'port', 'name'];
+// a rename does not recreate the connection (that would remove the interlock a run holds)
+const CONNECTION_KEYS = ['host', 'port'];
 
 // Interlock states in which the radio sends RF or may do so at once (Status-Responses "Interlock / PTT Status";
 // UNKEY_REQUESTED seen on a real radio, bumblebee). TX_FAULT, TIMEOUT and STUCK_INPUT count as TX to be safe.
@@ -42,6 +43,7 @@ class FlexRegistry extends EventEmitter {
         if (!r) this.emit('removed', id);
       } else {
         e.radio = r;
+        e.conn.radio = r; // the connection uses the name only in its messages
         this.#changed(id);
       }
     }

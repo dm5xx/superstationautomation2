@@ -3,7 +3,6 @@ const { ValidationError } = require('../model/Issues');
 const { configMigrations, snapshotMigrations, CONFIG_VERSION } = require('../model/Migrations');
 const { SnapshotValidator, SNAPSHOT_NAME } = require('../model/SnapshotValidator');
 const { nextSimPort } = require('../sim/SimSpec');
-const { RefusedError } = require('../exec/RefusedError');
 
 const FORMAT = 1;
 const KINDS = ['chain', 'setup', 'devices', 'snapshot'];
@@ -233,8 +232,11 @@ class TransferService {
    * 'rename'|'replace'}, mode 'merge'|'replace' (setup), network (devices: take the network setting).
    * @returns {Promise<{kind, added:string[], replaced:string[], dropped:string[], backup:string}>}
    */
-  async import(file, { mapping = {}, decisions = {}, mode = 'merge', network = false, user = null } = {}) {
-    if (this.engine.busy > 0) throw new RefusedError('a chain is running; wait for it to end or stop it, then import', { code: 'busy' });
+  import(file, opts = {}) {
+    return this.engine.maintenance('import', () => this.#import(file, opts));
+  }
+
+  async #import(file, { mapping = {}, decisions = {}, mode = 'merge', network = false, user = null } = {}) {
     if (!['merge', 'replace'].includes(mode)) fail('mode', 'must be merge or replace');
     const p = await this.preview(file, { mode });
     const f = this.#parse(file);

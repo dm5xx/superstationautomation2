@@ -1,5 +1,7 @@
 # SuperStationAutomation² server. Build context = repository root (compose.yml builds from the Git URL + tag).
 FROM node:22-alpine
+# update.sh removes only old images with this label (never other dangling images of the host)
+LABEL org.dm5xx.app=superstationautomation2
 # tzdata: the API token time windows use the server's local time (TZ, set by compose.yml / .env)
 RUN apk add --no-cache tzdata
 WORKDIR /app

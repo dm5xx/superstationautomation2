@@ -34,6 +34,9 @@ you can change the role, set a new **Password** or **Delete** the user. There is
 
 Everybody can change their own password: click your name at the top right.
 
+After 5 wrong passwords in 15 minutes SSA² waits one minute before it accepts the next try, for that user name and
+for that computer. A correct login of another user does not lift this.
+
 ## Network
 
 ![The network card](img/network-card.png)

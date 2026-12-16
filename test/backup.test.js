@@ -11,7 +11,7 @@ const { ScryptHasher } = require('../src/adapters/ScryptHasher');
 const { BackupStore } = require('../src/core/backup/BackupStore');
 const { DataUpgrade, StartupError } = require('../src/core/backup/DataUpgrade');
 const { RecoveryService } = require('../src/core/backup/RecoveryService');
-const { prepareBackup } = require('../src/core/backup/BackupFormat');
+const { prepareBackup, replaceSnapshots } = require('../src/core/backup/BackupFormat');
 const { CONFIG_VERSION } = require('../src/core/model/Migrations');
 const { tempDir, fakeClock, fakeHasher, client, validConfig } = require('./fixtures');
 
@@ -133,6 +133,7 @@ test('data upgrade refuses newer, invalid and unreadable data and changes nothin
     ['config.json', { ...validConfig(), devices: [{ id: 'broken' }] }, 'invalid'],
     ['tokens.json', { schemaVersion: 1, tokens: [{ id: 1 }] }, 'invalid'],
     ['users.json', { schemaVersion: 1, users: 'x' }, 'invalid'],
+    ['users.json', { schemaVersion: 1, users: [{ name: 7, role: 'admin', hash: 'h' }] }, 'invalid'],
     ['config.json', { schemaVersion: 'x' }, 'invalid'],
   ];
   for (const [file, doc, reason] of cases) {
@@ -255,4 +256,29 @@ test('update state says how SSA² was installed (Docker shows ./update.sh in the
     await c.call('POST', '/api/auth/setup', { name: 'admin', password: 'geheim123' });
     assert.strictEqual((await c.call('GET', '/api/update')).data.install, install);
   }
+});
+
+test('replaceSnapshots: a name that differs only in case survives on a case-insensitive file system', async () => {
+  const files = new Map([['cqww.json', 'CQWW.json'], ['old.json', 'old.json']]); // key = lower case, like Windows/macOS
+  const store = {
+    list: async () => [...files.values()],
+    write: async (f, doc) => { const n = f.split('/')[1]; files.set(n.toLowerCase(), n); },
+    remove: async (f) => { files.delete(f.split('/')[1].toLowerCase()); },
+  };
+  await replaceSnapshots(store, [{ name: 'cqww' }, { name: 'new' }]);
+  assert.deepStrictEqual([...files.values()].sort(), ['cqww.json', 'new.json']);
+});
+
+test('tokens v2 -> v3: clone flag stays, rights ["fire"]; a v3 document is left as it is', () => {
+  const { tokensMigrations } = require('../src/core/model/Migrations');
+  const { TokenService } = require('../src/core/auth/TokenService');
+  const { doc, migrated } = tokensMigrations.run(fixture('tokens-v2.json'));
+  assert.ok(migrated);
+  assert.deepStrictEqual(doc.tokens.map((x) => [x.name, x.clone, x.rights]), [['StreamDeck', false, ['fire']], ['Clone', true, ['fire']]]);
+  assert.deepStrictEqual(TokenService.validateDoc(doc), []);
+  const v3 = structuredClone(doc);
+  v3.tokens[0].rights = ['snapshot', 'stop'];
+  const again = tokensMigrations.run(v3);
+  assert.strictEqual(again.migrated, false);
+  assert.deepStrictEqual(again.doc.tokens[0].rights, ['snapshot', 'stop']);
 });

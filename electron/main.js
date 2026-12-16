@@ -44,20 +44,50 @@ async function startServer(log) {
   }
 }
 
+/** Same origin as the local server (exact origin: "http://127.0.0.1:3000" must not match ":30001"). */
+function ownOrigin(url) {
+  try {
+    return new URL(url).origin === new URL(baseUrl).origin;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Link rules of a window: target=_blank to our own pages (help from inside a dialog, user decision 2026-12-16)
+ * opens a second app window (same session); other http(s) links (update notice, docs) open in the normal
+ * browser; the window itself never navigates away from the server.
+ */
+function guard(contents) {
+  const external = (url) => {
+    if (/^https?:\/\//i.test(url) && !ownOrigin(url)) shell.openExternal(url);
+  };
+  contents.setWindowOpenHandler(({ url }) => {
+    if (ownOrigin(url)) {
+      return {
+        action: 'allow',
+        overrideBrowserWindowOptions: {
+          width: 1000, height: 800, backgroundColor: '#10141a', autoHideMenuBar: true,
+          webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false },
+        },
+      };
+    }
+    external(url);
+    return { action: 'deny' };
+  });
+  contents.on('did-create-window', (child) => guard(child.webContents));
+  contents.on('will-navigate', (e, url) => {
+    if (!ownOrigin(url)) { e.preventDefault(); external(url); }
+  });
+}
+
 function openWindow() {
   win = new BrowserWindow({
     width: 1280, height: 860, title: 'SuperStationAutomation²', backgroundColor: '#10141a',
     icon: path.join(__dirname, '..', 'build', 'icon.png'),
     webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false },
   });
-  const external = (url) => {
-    if (/^https?:\/\//i.test(url) && !url.startsWith(baseUrl)) shell.openExternal(url);
-  };
-  // links with target=_blank (update notice, docs) open in the normal browser
-  win.webContents.setWindowOpenHandler(({ url }) => { external(url); return { action: 'deny' }; });
-  win.webContents.on('will-navigate', (e, url) => {
-    if (!url.startsWith(baseUrl)) { e.preventDefault(); external(url); }
-  });
+  guard(win.webContents);
   win.on('closed', () => { win = null; });
   win.loadURL(`${baseUrl}/`);
 }
@@ -135,6 +165,7 @@ if (!app.requestSingleInstanceLock()) {
     if (stopped || !ssa) return;
     e.preventDefault();
     stopped = true;
-    ssa.close().catch(() => {}).finally(() => app.quit());
+    const force = setTimeout(() => app.exit(0), 8000); // a stuck shutdown must not keep the app alive
+    ssa.close().catch(() => {}).finally(() => { clearTimeout(force); app.quit(); });
   });
 }

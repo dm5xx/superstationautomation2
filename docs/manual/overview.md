@@ -52,4 +52,5 @@ Admins and operators may press STOP. A StreamDeck or a script can press it too, 
 "Emergency stop" right: see [Remote control](remote-control.md).
 
 Good to know: STOP never switches a relay while a device transmits. The rollback goes through the same TX rules as
-every other switching step.
+every other switching step. If a rollback already waits (for example for a device that transmits), pressing STOP
+ends that wait too: that bank stays as it is and a yellow message tells you which one.

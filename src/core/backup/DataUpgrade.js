@@ -1,6 +1,7 @@
 'use strict';
 const { configMigrations, usersMigrations, tokensMigrations, snapshotMigrations } = require('../model/Migrations');
 const { TokenService } = require('../auth/TokenService');
+const { UserService } = require('../auth/UserService');
 const { envelope, prepareConfig, readRaw, usableSnapshots } = require('./BackupFormat');
 
 const META = 'meta.json';
@@ -87,7 +88,8 @@ class DataUpgrade {
     }
     if (raw.users !== null) {
       step('users.json', usersMigrations, raw.users, (doc) => {
-        if (!Array.isArray(doc.users)) throw new StartupError('users.json: users must be a list', { reason: 'invalid', part: 'users.json' });
+        const issues = UserService.validateDoc(doc);
+        if (issues.length) throw new StartupError('users.json is not valid', { reason: 'invalid', part: 'users.json', issues });
       });
     }
     if (raw.tokens !== null) {

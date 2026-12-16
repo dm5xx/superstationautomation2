@@ -1,6 +1,5 @@
 'use strict';
-const { RefusedError } = require('./exec/RefusedError');
-const { envelope, prepareBackup, summarize, usableSnapshots, SNAP_DIR, BACKUP_FORMAT } = require('./backup/BackupFormat');
+const { envelope, prepareBackup, summarize, usableSnapshots, replaceSnapshots, SNAP_DIR, BACKUP_FORMAT } = require('./backup/BackupFormat');
 
 /**
  * Complete backup in one JSON document (user decision 2026-12-15, format in backup/BackupFormat.js): configuration,
@@ -47,8 +46,11 @@ class BackupService {
    * `kind` names the automatic backup of the current state ('pre-restore', 'pre-clone'); null = none.
    * `keepNetwork`: the network setting of this instance stays (clone: user decision 2026-12-15).
    */
-  async restore(backup, { user, kind = 'pre-restore', title = 'Backup restore', keepNetwork = false } = {}) {
-    if (this.engine.busy > 0) throw new RefusedError('a chain is running; wait for it to end or stop it, then restore', { code: 'busy' });
+  restore(backup, opts = {}) {
+    return this.engine.maintenance('restore', () => this.#restore(backup, opts));
+  }
+
+  async #restore(backup, { user, kind = 'pre-restore', title = 'Backup restore', keepNetwork = false } = {}) {
     const p = prepareBackup(backup);
     if (keepNetwork) {
       const net = this.config.get().settings.network;
@@ -74,10 +76,7 @@ class BackupService {
 
   /** Writes prepared parts through the services (snapshots, tokens, config); users are left to the caller. */
   async replaceAll(p, meta = {}) {
-    const old = await this.store.list(SNAP_DIR);
-    const keep = new Set(p.snapshots.map((s) => `${s.name}.json`));
-    for (const s of p.snapshots) await this.store.write(`${SNAP_DIR}/${s.name}.json`, s);
-    for (const f of old) if (!keep.has(f)) await this.store.remove(`${SNAP_DIR}/${f}`);
+    await replaceSnapshots(this.store, p.snapshots);
     await this.tokens.replace(p.tokens);
     await this.config.replace(p.config, meta);
   }

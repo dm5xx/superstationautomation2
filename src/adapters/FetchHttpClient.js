@@ -3,6 +3,26 @@
 const MAX_TEXT = 1024 * 1024; // checks look at status, JSON and text; larger answers are cut
 
 /** IHttpClient on Node's fetch: timeout per request, readable errors, answer text cut at 1 MiB. */
+/** Reads at most `max` bytes of the body as UTF-8 and cancels the rest (a huge or endless answer costs no memory). */
+async function readCapped(res, max) {
+  if (!res.body) return '';
+  const reader = res.body.getReader();
+  const chunks = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    const room = max - size;
+    chunks.push(value.length > room ? value.subarray(0, room) : value);
+    size += Math.min(value.length, room);
+    if (size >= max) {
+      await reader.cancel().catch(() => {});
+      break;
+    }
+  }
+  return new TextDecoder().decode(Buffer.concat(chunks));
+}
+
 class FetchHttpClient {
   /** @param {import('../core/ports').IClock} clock */
   constructor(clock = { now: () => Date.now() }) {
@@ -16,8 +36,7 @@ class FetchHttpClient {
     const combined = signal ? AbortSignal.any([timeout, signal]) : timeout;
     try {
       const res = await fetch(url, { method, body: method === 'POST' || method === 'PUT' ? body : undefined, headers, signal: combined, redirect: 'follow' });
-      let text = method === 'HEAD' ? '' : await res.text();
-      if (text.length > maxText) text = text.slice(0, maxText);
+      const text = method === 'HEAD' ? '' : await readCapped(res, maxText);
       return { status: res.status, text, ms: this.clock.now() - t0 };
     } catch (e) {
       if (signal && signal.aborted) throw signal.reason;

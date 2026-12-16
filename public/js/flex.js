@@ -40,7 +40,7 @@ class FlexView {
     const cfg = this.live.config;
     const radios = cfg ? cfg.flexRadios : [];
     $('flexEmpty').hidden = radios.length > 0;
-    $('flexList').replaceChildren(...radios.map((r) => this.#radio(r, cfg)));
+    patchChildren($('flexList'), radios.map((r) => this.#radio(r, cfg)), this.live.revision);
   }
 
   #radio(r, cfg) {
@@ -125,12 +125,8 @@ class FlexView {
   }
 
   /** Stores a new or changed radio; rules, their on/off state and the Overview place stay as they are now. */
-  async saveRadio(r) {
-    await mutateConfig(this.live, (c) => {
-      const i = c.flexRadios.findIndex((x) => x.id === r.id);
-      if (i >= 0) c.flexRadios[i] = { ...c.flexRadios[i], ...r, rules: c.flexRadios[i].rules, rulesEnabled: c.flexRadios[i].rulesEnabled, pos: c.flexRadios[i].pos };
-      else c.flexRadios.push(r);
-    });
+  async saveRadio(r, original = null) {
+    await mutateConfig(this.live, (c) => putItem(c.flexRadios, r, original, { what: 'Flex radio', keep: ['rules', 'rulesEnabled', 'pos'] }));
     Toast.show(`${r.name} saved.`);
   }
 
@@ -174,7 +170,7 @@ class FlexView {
           id: id.value, name: name.value.trim(), host: host.value.trim(), port: port.valueAsNumber,
           settleMs: settle.valueAsNumber, quietMs: quiet.valueAsNumber, simulated: sim.checked,
         });
-        await this.saveRadio(r);
+        await this.saveRadio(r, radio || null);
       },
     });
   }
@@ -229,9 +225,7 @@ class FlexView {
         await mutateConfig(this.live, (c) => {
           const rr = c.flexRadios.find((y) => y.id === radio.id);
           if (!rr) throw new Error(`${radio.name} was deleted meanwhile.`);
-          const i = rr.rules.findIndex((y) => y.id === x.id);
-          if (i >= 0) rr.rules[i] = x;
-          else rr.rules.push(x);
+          putItem(rr.rules, x, rule || null, { what: 'rule' });
         });
         Toast.show(`Rule ${x.name} saved.`);
       },

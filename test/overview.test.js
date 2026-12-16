@@ -52,6 +52,8 @@ function statusDeps() {
     engine: { runs: () => [
       { id: 'r1', title: 'x', source: 'ui', user: 'op', state: 'running', phase: 'main', final: false, reason: '', waiting: null, startedAt: 0, endedAt: null, dryRun: false },
       { id: 'r0', title: 'y', source: 'ui', user: 'op', state: 'done', phase: 'end', final: true, reason: '', waiting: null, startedAt: 0, endedAt: 5, dryRun: false },
+      { id: 'rc', title: 'c', source: 'execute', user: 'token "Deck"', state: 'cancelled', phase: 'end', final: true, reason: 'stopped by op', waiting: null, startedAt: 0, endedAt: 4, dryRun: false },
+      { id: 're', title: 'e', source: 'ui', user: 'op', state: 'cancelled', phase: 'end', final: true, reason: 'emergency stop by admin', waiting: null, startedAt: 0, endedAt: 3, dryRun: false },
       { id: 'rt', title: 'z', dryRun: true, startedAt: 0 }], queued: 0 },
     rules: { current: () => ({ fired: 'r20', pending: null }) },
     config: { get: () => structuredClone(cfg) },
@@ -89,7 +91,10 @@ test('status service: devices, Flex, runs, counters since start and today; no ho
     id: 'flex', name: 'FLEX-6600', simulated: false, online: true, usable: true, txHz: 14200000, mode: 'USB',
     transmitting: true, interlock: 'TRANSMITTING', ssaReady: true, rulesEnabled: true, rule: { fired: 'r20', pending: null },
   });
-  assert.deepStrictEqual([st.runs.active.map((r) => r.id), st.runs.last.map((r) => r.id)], [['r1'], ['r0']], 'test runs are left out');
+  assert.deepStrictEqual([st.runs.active.map((r) => r.id), st.runs.last.map((r) => r.id)], [['r1'], ['r0', 'rc', 're']], 'test runs are left out');
+  const pub = JSON.stringify(st.runs);
+  assert.ok(!/"user"|"op"|Deck|admin/.test(pub), 'no login or token names in the public status');
+  assert.deepStrictEqual(st.runs.last.slice(1).map((r) => r.reason), ['stopped by a user', 'emergency stop']);
   assert.ok(!JSON.stringify(st).includes('secret.host') && !JSON.stringify(st).includes('10.9.8.7'), 'no hosts');
 
   clock.t = Date.parse('2026-12-16T00:00:01Z'); // next day: today starts at zero, since start stays
@@ -250,4 +255,22 @@ test('/execute: one action per call, each needs its token right; relay sync, fle
   assert.ok(entries.some((e) => e.event === 'emergency-stop' && e.user === 'token "Deck"' && e.source === 'execute'));
   assert.ok(entries.some((e) => e.event === 'bank' && e.user === 'token "Deck"'));
   assert.ok(entries.some((e) => e.event === 'start' && e.source === 'execute' && e.title === 'Snapshot s1'));
+});
+
+test('/execute rights matrix: every action refused without its right; clone-only and outside the window refuse all', async (t) => {
+  const { admin, anon } = await station(t);
+  const mk = async (name, extra) => (await admin.call('POST', '/api/tokens', { name, enabled: true, validFrom: null, validUntil: null, windows: [], ...extra })).data;
+  const fire = await mk('FireOnly', { rights: ['fire'] });
+  const snap = await mk('SnapOnly', { rights: ['snapshot'] });
+  const cloneOnly = await mk('CloneOnly', { rights: [], clone: true });
+  const later = await mk('Later', { rights: ['fire', 'snapshot', 'flex', 'switch', 'stop'], validFrom: '2099-01-01T00:00:00.000Z' });
+  const ex = (tk, q) => anon.call('GET', `/execute?${q}&token=${tk.token}`);
+  const actions = { fire: 'command=b20', snapshot: 'snapshot=s1', flex: 'flex=flex&rules=on', switch: 'device=wt32&bank=1&value=3', stop: 'stop=all' };
+  for (const [right, q] of Object.entries(actions)) {
+    if (right !== 'fire') assert.strictEqual((await ex(fire, q)).status, 403, `fire-only: ${q}`);
+    if (right !== 'snapshot') assert.strictEqual((await ex(snap, q)).status, 403, `snapshot-only: ${q}`);
+    assert.strictEqual((await ex(cloneOnly, q)).status, 403, `clone-only: ${q}`);
+    assert.strictEqual((await ex(later, q)).status, 403, `not valid yet: ${q}`);
+  }
+  assert.strictEqual((await ex(fire, actions.fire)).status, 202);
 });

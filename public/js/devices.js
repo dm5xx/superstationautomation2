@@ -8,7 +8,6 @@ class BankView {
   constructor(shell, live) {
     this.shell = shell;
     this.live = live;
-    this.labels = new Map(); // device id -> labels | null | 'loading'
     this.pending = new Set(); // "dev:bank:pin" while a command is on its way
     this.visible = false;
     live.on('devices', () => this.visible && this.render());
@@ -29,7 +28,7 @@ class BankView {
     const cfg = this.live.config;
     const devices = cfg ? cfg.devices : [];
     $('bankEmpty').hidden = devices.length > 0;
-    $('bankList').replaceChildren(...devices.map((d) => this.#device(d)));
+    patchChildren($('bankList'), devices.map((d) => this.#device(d)), this.live.revision);
   }
 
   #device(d) {
@@ -116,13 +115,6 @@ class BankView {
   }
 
   #labelsOf(id) {
-    if (!this.labels.has(id)) {
-      this.labels.set(id, 'loading');
-      Api.get(`/api/devices/${encodeURIComponent(id)}/labels`)
-        .then((r) => { this.labels.set(id, r.labels); if (this.visible) this.render(); })
-        .catch(() => this.labels.set(id, null));
-    }
-    const l = this.labels.get(id);
-    return l === 'loading' ? null : l;
+    return DeviceLabels.get(id, () => { if (this.visible) this.render(); });
   }
 }

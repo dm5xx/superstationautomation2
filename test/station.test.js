@@ -197,3 +197,16 @@ test('snapshot preview: per bank now vs stored; offline device refused unless re
   assert.deepStrictEqual(h.conns.a.sent.slice(-2), ['S/0/5', 'S/1/6']);
   assert.deepStrictEqual((await h.snapshots.list()).map((x) => x.name), ['s2'], 'a file load saves nothing');
 });
+
+test('bank view: refused during maintenance (logged); a chain started while the click waited is not overrun', async (t) => {
+  const h = stationHarness(t, [dev('a', { txSource: 'none' })], [btn('x', [pin('a', 1, 0, true, 5000)])]);
+  await h.engine.maintenance('restore', async () => {
+    await assert.rejects(h.switcher.switch('a', { bank: 0, pin: 0, on: true }, { user: 'op' }), refused('maintenance'));
+  });
+  assert.deepStrictEqual(h.conns.a.sent, []);
+  // precheck runs after every await of guard.switch, right before sending
+  let started = false;
+  await assert.rejects(h.guard.switch('a', { ws: 's/0/0/1' }, { precheck: () => { started = true; throw new Error('busy now'); } }), /busy now/);
+  assert.ok(started);
+  assert.deepStrictEqual(h.conns.a.sent, []);
+});

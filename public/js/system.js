@@ -412,9 +412,8 @@ const MakeReal = {
       const rules = cfg.flexRadios.reduce((n, r) => n + r.rules.filter((x) => ids.has(x.buttonId)).length, 0);
       return { buttons: buttons.length, rules };
     }
-    const needle = `"radioId":${JSON.stringify(id)}`;
     const radio = cfg.flexRadios.find((r) => r.id === id);
-    return { buttons: cfg.buttons.filter((b) => JSON.stringify([b.steps, b.errorSteps]).includes(needle)).length, rules: radio ? radio.rules.length : 0 };
+    return { buttons: cfg.buttons.filter((b) => usesRadio(b, id)).length, rules: radio ? radio.rules.length : 0 };
   },
 
   open(live, kind, item, { step = '' } = {}) {
@@ -458,7 +457,7 @@ class SimulatorCard {
     this.live = live;
     live.on('simulator', () => this.render());
     live.on('config', () => this.render());
-    $('simDemo').addEventListener('click', () => this.loadDemo());
+    $('simDemo').addEventListener('click', () => this.loadDemo().catch(() => {})); // the toast was shown already
     $('simTakeOver').addEventListener('click', () => this.#takeOver());
   }
 

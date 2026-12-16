@@ -4,7 +4,7 @@ const { DeviceRegistry } = require('../src/core/exec/DeviceRegistry');
 const { TxGuard } = require('../src/core/exec/TxGuard');
 const { StepExecutor } = require('../src/core/exec/StepExecutor');
 const { ExecutionEngine } = require('../src/core/exec/ExecutionEngine');
-const { fakeClock, fakeTimer, fakeConnection } = require('./fixtures');
+const { fakeClock, fakeTimer, fakeConnection, tempDir, client } = require('./fixtures');
 
 const dev = (id, extra = {}) => ({ id, name: id.toUpperCase(), kind: 'dc3', host: 'h', port: 1, transport: 'ws', banks: 2, txSource: 'ptt', holdMs: 1000, simulated: false, heartbeatMs: 5000, failLimit: 3, offlineAfterMs: 30000, offlineButtonId: null, onlineButtonId: null, pos: null, ...extra });
 const pin = (deviceId, bank, p, on, delayMs = 0) => ({ type: 'dc3', deviceId, action: 'pin', bank, pin: p, on, delayMs });
@@ -48,4 +48,22 @@ function engineHarness(devices, buttons) {
   return { ...h, cfg, http, engine, log, warnings, result };
 }
 
-module.exports = { dev, pin, bankStep, btn, guardHarness, engineHarness };
+/**
+ * A whole SSA² (createApp) on a free port with fake devices; `setup` creates the first admin (admin / geheim123).
+ * opts go to createApp. @returns {{app, port, base, admin, conns}}
+ */
+async function appHarness(t, { setup = true, ...opts } = {}) {
+  const { createApp } = require('../src/app/App');
+  const conns = {};
+  const app = await createApp({
+    dataDir: tempDir(t), log: () => {}, createConnection: (d) => { conns[d.id] = fakeConnection(d); return conns[d.id]; }, ...opts,
+  });
+  t.after(() => app.close());
+  const port = await app.listen(0);
+  const base = `http://127.0.0.1:${port}`;
+  const admin = client(base);
+  if (setup) await admin.call('POST', '/api/auth/setup', { name: 'admin', password: 'geheim123' });
+  return { app, port, base, admin, conns };
+}
+
+module.exports = { dev, pin, bankStep, btn, guardHarness, engineHarness, appHarness };

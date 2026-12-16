@@ -1,7 +1,6 @@
 'use strict';
 const { ValidationError } = require('../model/Issues');
 const { emptyConfig, USERS_VERSION, TOKENS_VERSION } = require('../model/Migrations');
-const { RefusedError } = require('../exec/RefusedError');
 
 const SNAP_DIR = 'snapshots';
 const AREAS = Object.freeze({
@@ -28,7 +27,10 @@ class ResetService {
   /** @returns {Promise<{area:string, backup:string}>} */
   async reset(area, { user = null } = {}) {
     if (!AREAS[area]) throw new ValidationError([{ path: 'area', message: `must be one of ${Object.keys(AREAS).join(', ')}` }]);
-    if (this.engine.busy > 0) throw new RefusedError('a chain is running; wait for it to end or stop it, then reset', { code: 'busy' });
+    return this.engine.maintenance('reset', () => this.#reset(area, user));
+  }
+
+  async #reset(area, user) {
     const saved = await this.backup.keep(area === 'factory' ? 'pre-factory-reset' : 'pre-reset', { user });
     let cfg = this.config.get();
     if (area === 'chains') {

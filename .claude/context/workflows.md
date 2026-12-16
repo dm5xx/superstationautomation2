@@ -3,7 +3,7 @@
 | Task | Command | Notes |
 |---|---|---|
 | Start | `npm start` | http://127.0.0.1:3000; env SSA_DATA_DIR (./data), PORT, SSA_HOST, SSA_RELEASE_URL (`off` = no update check), SSA_BEACON_PORT, SSA_FLEX_DISCOVERY_PORT |
-| Unit tests | `npm test` | node --test with coverage (lcov -> coverage/lcov.info) + tools/coverage-gate.js (core 90/85, adapters/server/app 80 lines) + code-index check |
+| Unit tests | `npm test` | node --test with coverage (lcov -> coverage/lcov.info) + tools/coverage-gate.js (core 90/85, adapters/server/app 80 lines; every file >= 60 % lines; every src/<layer> file must be loaded by a test; src/index.js + electron/ are outside the gate) + code-index check |
 | Unit tests, fast | `npm run test:fast` | node --test without coverage |
 | UI tests | `npm run test:ui` | Playwright projects main + demo. main: web-tests/serve.js starts station-sim (free ports, control API) and SSA² on 3100 with a fresh test-results/ui-data; sim addresses in test-results/ui-sim.json. demo: web-tests/serve-demo.js, fresh SSA² on 3101 (built-in simulator, page 15900) |
 | Manual screenshots | `npm run manual` | Playwright project manual (serve-demo.js on 3102, sim page 16900) writes docs/manual/img/*.png; test/manual.test.js checks chapters/images (every tab has a chapter via TAB_CHAPTER, every image made by manual.spec.js, chapter links + anchors, every help text has a manual link). Run after every UI change |
@@ -86,3 +86,7 @@
   docs/manual/README.md (the Help tab reads its chapter list from there). Manual headings: ASCII only (anchors).
 - Global CSS `h1{line-height:0}` (logo) collapses other h1: give them their own line-height (.mantext h1).
 - Reading node_modules is blocked for Claude here (auto-mode rule): check package facts with `npm view <pkg>`.
+- Test helpers: test/harness.js `appHarness(t, opts)` = whole app on a free port + fake devices + admin; route x role
+  table test in test/routes.test.js (a new route must be in the PUBLIC / ANY_USER lists or have a perm).
+- Real-socket timing tests: wait for a positive marker (`until(...)`), never count events in a fixed window.
+

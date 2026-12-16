@@ -14,14 +14,14 @@ const { addRecoveryRoutes } = require('../server/RecoveryRoutes');
  * know. After a restore it closes its server and starts the station (`restart()` = createApp again) on the same
  * address; from then on every call goes to the station.
  */
-function createRecoveryApp({ opts, store, backups, error, app, audit, publicDir, sharedFiles, restart }) {
+function createRecoveryApp({ opts, store, backups, error, app, audit, publicDir, sharedFiles, sharedDirs, restart }) {
   const clock = opts.clock || systemClock;
   const log = opts.log || ((m) => console.error(m));
   const recovery = new RecoveryService({ store, backups, hasher: new ScryptHasher(), clock, app, error, audit });
   const throttle = new LoginThrottle(clock);
   const router = new Router();
   const server = new HttpServer({
-    router, publicDir, sessions: { touch: () => null }, users: { find: () => null }, sharedFiles, log,
+    router, publicDir, sessions: { touch: () => null }, users: { find: () => null }, sharedFiles, sharedDirs, log,
   });
   let station = null;
   let address = null;

@@ -47,6 +47,14 @@ test('cross references: unknown device, radio, button; duplicate ids', () => {
   ]);
 });
 
+test('a button belongs to one group at most', () => {
+  const c = validConfig();
+  c.groups.push({ id: 'g2', name: 'Other', collapsed: false, buttonIds: [c.groups[0].buttonIds[0]] });
+  const issues = new ConfigValidator().validate(c);
+  assert.deepStrictEqual(issues.map((i) => i.path), ['groups[1].buttonIds[0]']);
+  assert.match(issues[0].message, /already in group/);
+});
+
 test('checks: timeout > interval, valid regex and JSON path, condition kind fits the source', () => {
   const c = validConfig();
   const [get, post, ff, dc3] = c.buttons[0].steps[4].checks;

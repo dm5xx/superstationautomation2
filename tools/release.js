@@ -45,15 +45,15 @@ function main(bump) {
   run('npm', ['test']);
   run('npm', ['run', 'test:ui']);
   run('npm', ['version', version, '--no-git-tag-version']);
+  const files = [`SSA2-Setup-${version}.exe`, `SSA2-Setup-${version}.exe.blockmap`, 'latest.yml'].map((f) => path.join('dist', f));
   try {
     fs.rmSync(path.join(ROOT, 'dist'), { recursive: true, force: true });
     run('npx', ['electron-builder', '--win', 'nsis', '--publish', 'never']);
+    for (const f of files) if (!fs.existsSync(path.join(ROOT, f))) throw new Error(`build output missing: ${f}`);
   } catch (e) {
     run('git', ['checkout', '--', 'package.json', 'package-lock.json']);
     throw e;
   }
-  const files = [`SSA2-Setup-${version}.exe`, `SSA2-Setup-${version}.exe.blockmap`, 'latest.yml'].map((f) => path.join('dist', f));
-  for (const f of files) if (!fs.existsSync(path.join(ROOT, f))) throw new Error(`build output missing: ${f}`);
 
   run('git', ['commit', '-am', `Release ${tag}`]);
   run('git', ['tag', '-a', tag, '-m', `Release ${tag}`]);

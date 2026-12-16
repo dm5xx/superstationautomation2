@@ -76,7 +76,8 @@ test('login: wrong password, throttle, logout, own password change', async (t) =
   assert.strictEqual((await other.call('GET', '/api/config')).status, 401, 'other sessions end');
   assert.strictEqual((await c.call('POST', '/api/auth/logout')).status, 204);
   assert.strictEqual((await c.call('GET', '/api/config')).status, 401);
-  for (let i = 0; i < 5; i++) assert.strictEqual((await c.call('POST', '/api/auth/login', { name: 'admin', password: 'x' })).status, 401);
+  // the wrong "current" password above counts for this address (a good password clears only the name)
+  for (let i = 0; i < 4; i++) assert.strictEqual((await c.call('POST', '/api/auth/login', { name: 'admin', password: 'x' })).status, 401);
   const locked = await c.call('POST', '/api/auth/login', { name: 'admin', password: 'neuesPasswort' });
   assert.strictEqual(locked.status, 429);
   assert.strictEqual(locked.headers.get('retry-after'), '60');
@@ -96,6 +97,8 @@ test('request hygiene: JSON only, size limit, unknown routes, static files only 
   assert.strictEqual(index.headers.get('x-content-type-options'), 'nosniff');
   assert.strictEqual((await fetch(`${base}/..%2fpackage.json`)).status, 404);
   assert.strictEqual((await fetch(`${base}/%2e%2e/%2e%2e/package.json`)).status, 404);
+  assert.strictEqual((await fetch(`${base}/%00`)).status, 400, 'NUL byte: no 500');
+  assert.strictEqual((await fetch(`${base}/manual/a%00.md`)).status, 400);
   // raw request without URL normalisation by fetch
   const status = await new Promise((resolve) => {
     http.get(`${base}/../package.json`, (res) => { res.resume(); resolve(res.statusCode); });

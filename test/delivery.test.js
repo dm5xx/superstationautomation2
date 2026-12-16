@@ -90,5 +90,17 @@ test('coverage gate: lcov parsed per layer, below the minimum fails', () => {
   assert.equal(r.core.ok, false, 'branches 80 < 85');
   assert.equal(r.adapters.ok, false, 'lines 70 < 80');
   assert.equal(r.server.files, 0);
-  assert.equal(r.server.ok, true, 'a layer without files passes');
+  assert.equal(r.server.ok, true, 'without a source list a layer without files passes');
+  // with the source list: a file no test loaded, an empty layer, a weak single file fail
+  const sources = { core: ['src/core/A.js', 'src/core/Untested.js'], adapters: ['src/adapters/B.js'], server: ['src/server/S.js'], app: [] };
+  const s = Object.fromEntries(evaluate(files, undefined, { sources }).map((x) => [x.layer, x]));
+  assert.deepStrictEqual(s.core.missing, ['src/core/Untested.js']);
+  assert.equal(s.server.ok, false, 'a layer with sources but no covered file fails');
+  assert.equal(s.app.ok, true);
+  const weak = parseLcov(['SF:src/app/W.js', 'LF:100', 'LH:50', 'end_of_record', 'SF:src/app/Big.js', 'LF:1000', 'LH:1000', 'end_of_record'].join('\n'));
+  const w = evaluate(weak, [{ layer: 'app', lines: 80 }])[0];
+  assert.equal(w.lines > 95, true);
+  assert.deepStrictEqual([w.ok, w.weak], [false, ['src/app/W.js 50%']], 'a weak file cannot hide in a good layer');
+  const { sourcesOf } = require('../tools/coverage-gate');
+  assert.ok(sourcesOf(require('node:path').join(__dirname, '..')).core.includes('src/core/ConfigService.js'));
 });

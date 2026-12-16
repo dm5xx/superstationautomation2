@@ -7,7 +7,7 @@ const { JsonFileStore } = require('../src/adapters/JsonFileStore');
 const { ScryptHasher } = require('../src/adapters/ScryptHasher');
 const { ConfigService } = require('../src/core/ConfigService');
 const { UserService } = require('../src/core/auth/UserService');
-const { SessionManager, LoginThrottle } = require('../src/core/auth/SessionManager');
+const { SessionManager, LoginThrottle, loginKeys } = require('../src/core/auth/SessionManager');
 const { can } = require('../src/core/auth/Roles');
 const { validConfig, tempDir, fakeHasher, fakeClock } = require('./fixtures');
 
@@ -67,6 +67,29 @@ test('ConfigService: creates an empty config, validates saves, detects conflicts
   assert.strictEqual(svc.get().devices.length, 2, 'get() hands out copies');
   const again = new ConfigService(store);
   assert.deepStrictEqual(await again.load(), validConfig());
+});
+
+test('ConfigService: parallel saves on the same revision -> one wins, one conflicts (no lost update)', async (t) => {
+  const svc = new ConfigService(new JsonFileStore(tempDir(t)));
+  await svc.load();
+  const a = validConfig();
+  const b = validConfig();
+  b.devices = b.devices.slice(0, 1);
+  const res = await Promise.allSettled([svc.save(a, 1), svc.save(b, 1)]);
+  assert.deepStrictEqual(res.map((r) => r.status), ['fulfilled', 'rejected']);
+  assert.strictEqual(res[1].reason.name, 'ConflictError');
+  assert.strictEqual(svc.revision, 2);
+  assert.strictEqual(svc.get().devices.length, 2);
+  // update() reads inside the queue: it sees a save that is still being written and builds on it
+  const c = validConfig();
+  c.devices[0].name = 'Renamed';
+  const p1 = svc.save(c, 2);
+  const p2 = svc.update((cfg) => { cfg.devices[1].name = 'Also'; });
+  assert.deepStrictEqual(await Promise.all([p1, p2]), [3, 4]);
+  assert.deepStrictEqual(svc.get().devices.map((d) => d.name), ['Renamed', 'Also']);
+  assert.strictEqual(await svc.update(() => false), 4, 'false = nothing saved');
+  await assert.rejects(svc.update(() => { throw new Error('nope'); }), /nope/);
+  assert.strictEqual(await svc.update(() => false), 4, 'the queue goes on after a failed job');
 });
 
 test('ConfigService refuses an invalid config.json on load', async (t) => {
@@ -145,4 +168,59 @@ test('login throttle locks an address after 5 failures for 60 s', () => {
   th.fail('1.2.3.4');
   th.success('1.2.3.4');
   assert.strictEqual(th.retryAfter('1.2.3.4'), 0);
+});
+
+test('login throttle attempt: parallel checks cannot pass the limit; per name; a good login clears only its name', async () => {
+  const clock = fakeClock();
+  const th = new LoginThrottle(clock);
+  const admin = loginKeys('1.2.3.4', 'Admin');
+  assert.deepStrictEqual(admin, ['ip:1.2.3.4', 'name:admin']);
+  // 5 parallel wrong attempts are let in, the 6th is refused while they run
+  const running = [];
+  const resolvers = [];
+  for (let i = 0; i < 5; i++) running.push(th.attempt(admin, () => new Promise((r) => resolvers.push(r))));
+  await assert.rejects(th.attempt(admin, async () => true), (e) => e.status === 429 && e.headers['Retry-After'] === '1');
+  for (const r of resolvers) r(false);
+  assert.deepStrictEqual(await Promise.all(running), [false, false, false, false, false]);
+  await assert.rejects(th.attempt(admin, async () => true), (e) => e.status === 429 && /60 s/.test(e.message));
+  await assert.rejects(th.attempt(loginKeys('9.9.9.9', 'admin'), async () => true), { status: 429 }, 'the name is locked from every address');
+  clock.advance(60000);
+
+  // an operator cannot reset the address counter with their own good login
+  const op = loginKeys('5.5.5.5', 'op');
+  const guess = loginKeys('5.5.5.5', 'admin');
+  for (let i = 0; i < 4; i++) assert.strictEqual(await th.attempt(guess, async () => false), false);
+  assert.ok(await th.attempt(op, async () => ({ name: 'op' }), { clear: [op[1]] }));
+  await th.attempt(guess, async () => false); // the 5th failure of that address
+  await assert.rejects(th.attempt(op, async () => true), { status: 429 }, 'the address is locked');
+  clock.advance(60000);
+
+  // a 401 thrown by the check counts; other errors do not
+  const k = loginKeys('7.7.7.7', 'x');
+  await assert.rejects(th.attempt(k, async () => { const e = new Error('no'); e.status = 401; throw e; }), { status: 401 });
+  await assert.rejects(th.attempt(k, async () => { throw new Error('disk'); }), /disk/);
+  assert.strictEqual(th.entries.get(k[0]).count, 1);
+  assert.strictEqual(th.pending.size, 0);
+});
+
+test('JsonFileStore: a rename briefly refused (Windows EPERM) is retried; refused for good -> error, no temp file left', async (t) => {
+  const fsp = require('node:fs/promises');
+  const dir = tempDir(t);
+  const store = new JsonFileStore(dir);
+  const orig = fsp.rename;
+  t.after(() => { fsp.rename = orig; });
+  let fails = 2;
+  fsp.rename = async (...a) => {
+    if (fails-- > 0) throw Object.assign(new Error('busy'), { code: 'EPERM' });
+    return orig(...a);
+  };
+  await store.write('a.json', { x: 1 });
+  assert.deepStrictEqual(await store.read('a.json'), { x: 1 });
+  fsp.rename = async () => { throw Object.assign(new Error('held'), { code: 'EBUSY' }); };
+  await assert.rejects(store.write('a.json', { x: 2 }), /held/);
+  assert.deepStrictEqual(require('node:fs').readdirSync(dir), ['a.json'], 'no temp file left');
+  fsp.rename = async () => { throw Object.assign(new Error('disk'), { code: 'EIO' }); };
+  await assert.rejects(store.write('a.json', { x: 3 }), /disk/, 'other errors are not retried');
+  fsp.rename = orig;
+  assert.deepStrictEqual(await store.read('a.json'), { x: 1 }, 'the old document stays');
 });

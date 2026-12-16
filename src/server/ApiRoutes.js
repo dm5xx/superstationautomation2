@@ -1,5 +1,6 @@
 'use strict';
 const { Router, HttpError } = require('./Router');
+const { loginKeys } = require('../core/auth/SessionManager');
 const { ROLES } = require('../core/auth/Roles');
 
 /**
@@ -30,18 +31,9 @@ function buildApiRoutes({ health, users, sessions, throttle, config, audit = { r
 
   r.post('/api/auth/login', { public: true }, async (ctx) => {
     const { name, password } = requireFields(ctx.body, 'name', 'password');
-    const wait = throttle.retryAfter(ctx.ip);
-    if (wait > 0) {
-      const e = new HttpError(429, `too many failed logins, try again in ${Math.ceil(wait / 1000)} s`);
-      e.headers = { 'Retry-After': String(Math.ceil(wait / 1000)) };
-      throw e;
-    }
-    const user = await users.authenticate(name, password);
-    if (!user) {
-      throttle.fail(ctx.ip);
-      throw new HttpError(401, 'wrong name or password');
-    }
-    throttle.success(ctx.ip);
+    const keys = loginKeys(ctx.ip, name);
+    const user = await throttle.attempt(keys, () => users.authenticate(name, password), { clear: [keys[1]] });
+    if (!user) throw new HttpError(401, 'wrong name or password');
     login(ctx, user.name);
     return { user: me(user) };
   });
@@ -53,7 +45,9 @@ function buildApiRoutes({ health, users, sessions, throttle, config, audit = { r
 
   r.put('/api/auth/password', {}, async (ctx) => {
     const { current, password } = requireFields(ctx.body, 'current', 'password');
-    if (!(await users.authenticate(ctx.user.name, current))) throw new HttpError(403, 'current password is wrong');
+    const keys = loginKeys(ctx.ip, ctx.user.name);
+    const ok = await throttle.attempt(keys, () => users.authenticate(ctx.user.name, current), { clear: [keys[1]], what: 'wrong passwords' });
+    if (!ok) throw new HttpError(403, 'current password is wrong');
     await users.setPassword(ctx.user.name, password); // ends all sessions of the user ...
     audit.record({ user: ctx.user.name, action: 'users', text: 'Own password changed' });
     login(ctx, ctx.user.name); // ... and this one continues with a fresh session id

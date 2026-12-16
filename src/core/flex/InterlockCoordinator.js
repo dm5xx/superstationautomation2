@@ -37,7 +37,12 @@ class InterlockCoordinator {
     return {
       acquire: async (ids) => {
         for (const id of ids) {
-          if (held.has(id)) continue;
+          if (held.has(id)) {
+            // held already: after a reconnect (or a recreated connection) the new interlock starts ready; the
+            // switch must not go out before not_ready is confirmed again (no-op while ssaReady is false)
+            await this.#queue(id, () => this.#setNotReady(id));
+            continue;
+          }
           held.add(id);
           try {
             await this.#acquire(id);

@@ -174,9 +174,10 @@ async function createStation({
   addDataRoutes(router, { backups, backup, transfer, reset, clone, tokens, throttle: new LoginThrottle(clock), audit });
   const server = new HttpServer({ router, publicDir, sessions, users, sharedFiles: SHARED_FILES, sharedDirs: SHARED_DIRS, log });
   const live = new LiveHub({ httpServer: server, devices, radios, rules, guard, engine, config, updates, simulator, watch, log });
+  users.onChange(() => live.recheckNow()); // after the sessions were ended (listener above): close their sockets now
   updates.start();
   return {
-    config, users, sessions, server, devices, radios, interlocks, rules, guard, engine, runLog, switcher, snapshots,
+    config, users, sessions, server, router, devices, radios, interlocks, rules, guard, engine, runLog, switcher, snapshots,
     tokens, backup, backups, audit, transfer, reset, clone, discovery, updates, simulator, watch, notifier, status, layout, upgrade, recovery: false,
     async listen(port, host = '127.0.0.1', env = {}) {
       const actual = await server.listen(port, host);
@@ -189,15 +190,18 @@ async function createStation({
       return { host, port: await this.listen(port, host, env) };
     },
     async close() {
+      // first nothing new: no requests (/execute, UI), no rule or device-watch triggers; the engine refuses starts
+      const httpClosed = server.close();
       updates.stop();
       live.close();
+      rules.close();
       watch.close();
       notifier.close();
       await engine.close();
       await devices.close();
       await radios.close(); // removes the SSA² interlocks (plan: "interlock remove" when SSA² ends)
       await simulator.close();
-      await server.close();
+      await httpClosed;
     },
   };
 }

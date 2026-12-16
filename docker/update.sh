@@ -39,5 +39,5 @@ fi
 echo "Building SSA² $tag (was: ${current:-none}) ..."
 docker compose build --pull
 docker compose up -d
-docker image prune -f >/dev/null
+docker image prune -f --filter label=org.dm5xx.app=superstationautomation2 >/dev/null # only our old images
 echo "SSA² $tag runs: http://<this host>:${SSA_PORT:-3000}"

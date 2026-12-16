@@ -4,16 +4,11 @@ const { ChainRunner, ChainAbort } = require('./ChainRunner');
 const { ChainPlanner } = require('./ChainPlanner');
 const { bankCommand } = require('./CommandBuilder');
 const { RefusedError } = require('./RefusedError');
+const { NotFoundError } = require('../model/Issues');
 
 const KEEP_FINISHED = 30;
 const FINAL = new Set(['done', 'failed', 'cancelled', 'replaced', 'shutdown']);
 
-class NotFoundError extends Error {
-  constructor(message) {
-    super(message);
-    this.name = 'NotFoundError';
-  }
-}
 
 /**
  * Starts and tracks chain runs (live and test) and enforces the run-level rules (decisions 2026-12-15, see
@@ -54,12 +49,37 @@ class ExecutionEngine extends EventEmitter {
     this.finished = [];
     this.seq = 0;
     this.closing = new AbortController(); // ends waiting rollbacks when the server stops
+    this.maint = null; // text of the maintenance in progress (restore, reset, import, clone), else null
+  }
+
+  /**
+   * Runs `fn` as maintenance (user decision 2026-12-16): refused while a live chain runs; while it runs every new
+   * live chain (buttons, rules, device chains, /execute, snapshots) and every bank-view click is refused (409 code
+   * "maintenance") and logged. `what` completes "wait for it to end or stop it, then <what>".
+   */
+  async maintenance(what, fn) {
+    if (this.maint) throw new RefusedError(`${this.maint} is in progress; try again when it has ended`, { code: 'maintenance' });
+    if (this.busy > 0) throw new RefusedError(`a chain is running; wait for it to end or stop it, then ${what}`, { code: 'busy' });
+    this.maint = what;
+    try {
+      return await fn();
+    } finally {
+      this.maint = null;
+    }
+  }
+
+  /** Throws the maintenance refusal (also used by the bank view). */
+  assertNoMaintenance(title) {
+    if (!this.maint) return;
+    const reason = `not started: ${this.maint} is in progress`;
+    this.log.append({ t: new Date(this.clock.now()).toISOString(), title, event: 'refused', reason }).catch(this.onLogError);
+    throw new RefusedError(`"${title}" ${reason}`, { code: 'maintenance' });
   }
 
   /** Fires a saved button. @returns public run object (the run continues in the background) */
   fire(buttonId, { user, dryRun = false, source = 'ui' } = {}) {
     const cfg = this.config.get();
-    const button = cfg.buttons.find((b) => b.id === buttonId || b.title === buttonId);
+    const button = cfg.buttons.find((b) => b.id === buttonId) || cfg.buttons.find((b) => b.title === buttonId);
     if (!button) throw new NotFoundError(`button "${buttonId}" does not exist`);
     return this.#start(button, cfg, { user, dryRun, source });
   }
@@ -107,9 +127,15 @@ class ExecutionEngine extends EventEmitter {
    * they are. Logged once as 'emergency-stop' and announced as a warning. @returns {{stopped:{id, title}[]}}
    */
   stopAll({ user, source = 'ui' } = {}) {
-    const runs = [...this.active.values()].filter((r) => !r.ctrl.signal.aborted); // already cancelled ones roll back anyway
     const by = user || 'a user';
+    const stopping = [...this.active.values()].filter((r) => r.ctrl.signal.aborted && r.rollbackWait);
+    for (const r of stopping) { // a rollback that waits for a device ends now, also its later waits (decision 2026-12-16)
+      r.stopWaits = true;
+      r.rollbackWait.abort();
+    }
+    const runs = [...this.active.values()].filter((r) => !r.ctrl.signal.aborted);
     for (const r of runs) this.#abort(r, new ChainAbort('cancelled', null, `emergency stop by ${by}`));
+    runs.push(...stopping);
     const stopped = runs.map((r) => ({ id: r.id, title: r.button.title }));
     const entry = { t: new Date(this.clock.now()).toISOString(), title: 'Emergency stop', event: 'emergency-stop', user: user || null, source, runs: stopped.map((r) => r.title) };
     this.log.append(entry).catch(this.onLogError);
@@ -147,13 +173,15 @@ class ExecutionEngine extends EventEmitter {
   }
 
   #start(button, cfg, { user, dryRun, source }) {
+    if (!dryRun) this.assertNoMaintenance(button.title);
+    if (this.closing.signal.aborted) throw new RefusedError(`"${button.title}" not started: the server stops`, { code: 'shutdown' });
     const plan = this.planner.plan(button, cfg);
     const run = {
       id: `r${this.clock.now().toString(36)}${(++this.seq).toString(36)}`,
       button, plan, dryRun, user: user || null, source,
       state: 'running', phase: 'main', reason: '', failedPath: null,
       steps: {}, waiting: null, warnings: [], startedAt: this.clock.now(), endedAt: null,
-      ctrl: new AbortController(), noRollback: false, done: null, overrides: new Set(),
+      ctrl: new AbortController(), noRollback: false, done: null, overrides: new Set(), rollbackWait: null,
       session: dryRun ? null : this.guard.session(),
     };
     this.active.set(run.id, run);
@@ -168,7 +196,8 @@ class ExecutionEngine extends EventEmitter {
     run.done = Promise.all(victims.map((v) => v.done)).then(() => this.#execute(run))
       .catch((e) => {
         this.#log(run, 'internal-error', { reason: e.message });
-        if (run.session) run.session.release();
+        if (this.active.has(run.id)) this.#finish(run, 'failed', `internal error: ${e.message}`);
+        else if (run.session) run.session.release();
       });
     this.#changed(run);
     return this.#public(run);
@@ -226,30 +255,56 @@ class ExecutionEngine extends EventEmitter {
     };
   }
 
-  /** Restores every touched bank (reverse order). Not abortable except by shutdown; failures become warnings. */
+  /**
+   * Restores every touched bank (reverse order). Not abortable by a cancel; a device in the TX state "unknown"
+   * (offline, Flex not connected) is skipped with a warning, so the error chain still runs (user decision
+   * 2026-12-16); waits for tx/hold end by an emergency stop or the server stopping. Failures become warnings.
+   */
   async #rollback(run, touched) {
     if (!touched || touched.size === 0) return;
     run.phase = 'rollback';
     this.#changed(run);
-    const signal = this.closing.signal;
     for (const t of [...touched.values()].reverse()) {
       const name = this.#deviceName(t.deviceId);
       if (t.value === null) {
         this.#warn(run, `rollback: value of bank ${t.bank} of ${name} was not known, left as it is`);
         continue;
       }
+      const wait = new AbortController();
+      run.rollbackWait = wait;
+      const stop = () => wait.abort(this.closing.signal.reason);
+      this.closing.signal.addEventListener('abort', stop, { once: true });
+      if (this.closing.signal.aborted) stop();
+      const mayOverride = () => run.overrides.has(t.deviceId);
+      let skipped = false;
       try {
         await this.guard.switch(t.deviceId, bankCommand(t.bank, t.value), {
-          signal,
-          onQueued: (tx) => { run.waiting = { deviceId: t.deviceId, txState: tx }; this.#changed(run); },
-          mayOverride: () => run.overrides.has(t.deviceId),
+          signal: wait.signal,
+          onQueued: (tx) => {
+            if (run.stopWaits) {
+              wait.abort();
+              return;
+            }
+            if (tx === 'unknown' && !mayOverride()) {
+              skipped = true;
+              wait.abort(new Error('TX state unknown'));
+              return;
+            }
+            run.waiting = { deviceId: t.deviceId, txState: tx };
+            this.#changed(run);
+          },
+          mayOverride,
           session: run.session || undefined,
         });
-        run.waiting = null;
         this.#log(run, 'rollback', { device: t.deviceId, bank: t.bank, value: t.value });
       } catch (e) {
+        if (skipped) this.#warn(run, `rollback: bank ${t.bank} of ${name} not restored (${name} is offline or its TX state is unknown); check it`);
+        else if (wait.signal.aborted && !this.closing.signal.aborted) this.#warn(run, `rollback of bank ${t.bank} of ${name} ended by the emergency stop`);
+        else this.#warn(run, `rollback of bank ${t.bank} of ${name} failed: ${e.message}`);
+      } finally {
         run.waiting = null;
-        this.#warn(run, `rollback of bank ${t.bank} of ${name} failed: ${e.message}`);
+        run.rollbackWait = null;
+        this.closing.signal.removeEventListener('abort', stop);
       }
     }
   }

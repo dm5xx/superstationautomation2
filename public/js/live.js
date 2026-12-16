@@ -56,7 +56,9 @@ class Live extends EventTarget {
   }
 
   async loadConfig() {
+    const seq = (this.cfgSeq = (this.cfgSeq || 0) + 1);
     const r = await Api.get('/api/config');
+    if (seq !== this.cfgSeq) return r; // a newer load or a save finished meanwhile: this answer may be older
     this.config = r.config;
     this.revision = r.revision;
     this.emit('config', this.config);
@@ -66,6 +68,7 @@ class Live extends EventTarget {
   /** Writes a changed config (needs the revision it was read with). Updates the store on success. */
   async saveConfig(config, revision = this.revision) {
     const r = await Api.put('/api/config', { revision, config });
+    this.cfgSeq = (this.cfgSeq || 0) + 1; // a load that started before this save must not win
     this.config = config;
     this.revision = r.revision;
     this.emit('config', this.config);
@@ -136,16 +139,20 @@ class Live extends EventTarget {
       try { m = JSON.parse(e.data); } catch { return; }
       this.#message(m);
     };
-    ws.onclose = (e) => {
+    ws.onclose = async () => {
       clearInterval(this.ping);
       if (this.ws !== ws) return;
       this.ws = null;
       if (!this.running) return;
-      if (e.code === 4001 || e.code === 1008) {
+      this.emit('link', 'offline');
+      // 4001 = this session ended; after a server restart the upgrade is refused (1006). Still logged in (e.g. own
+      // password changed: new session cookie)? Then reconnect, else back to the login.
+      const state = await Api.get('/api/auth/state').catch(() => null);
+      if (!this.running || this.ws) return;
+      if (state && !state.user) {
         this.emit('loggedout');
         return;
       }
-      this.emit('link', 'offline');
       this.timer = setTimeout(() => this.#connect(), this.retryMs);
       this.retryMs = Math.min(this.retryMs * 2, 10000);
     };

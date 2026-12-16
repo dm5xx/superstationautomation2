@@ -14,7 +14,7 @@ const LOG_VIA = { 'http-fallback': 'WebSocket down, commands via HTTP fallback',
 
 class LogView {
   constructor() {
-    $('logDay').addEventListener('change', () => this.#load($('logDay').value));
+    $('logDay').addEventListener('change', () => this.#load($('logDay').value).catch((e) => Toast.show(e.message, 'err', 6000)));
     $('logRefresh').addEventListener('click', () => this.show());
   }
 

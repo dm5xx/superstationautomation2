@@ -103,7 +103,9 @@ class UsersCard {
       const role = el('select', {}, ...Object.entries(ROLE_LABEL).map(([v, t]) => el('option', { value: v, textContent: t, selected: v === u.role })));
       role.addEventListener('change', () => this.#act(() => Api.put(`/api/users/${encodeURIComponent(u.name)}`, { role: role.value }), `Role of ${u.name} changed.`));
       const pw = el('button', { className: 'x', textContent: 'Password' });
-      pw.addEventListener('click', () => this.pwDialog.open({ forUser: u.name }));
+      // own account: the own-password dialog (asks the current one, keeps this session), not the admin reset
+      const self = this.shell.user && this.shell.user.name.toLowerCase() === u.name.toLowerCase();
+      pw.addEventListener('click', () => this.pwDialog.open(self ? {} : { forUser: u.name }));
       const del = el('button', { className: 'x d', textContent: 'Delete' });
       del.addEventListener('click', () => {
         if (confirm(`Delete user ${u.name}?`)) this.#act(() => Api.del(`/api/users/${encodeURIComponent(u.name)}`), `${u.name} deleted.`);
@@ -114,21 +116,25 @@ class UsersCard {
     $('users').replaceChildren(...rows);
   }
 
+  /** @returns {Promise<boolean>} true when `fn` succeeded */
   async #act(fn, okText) {
     $('userMsg').textContent = '';
+    let ok = false;
     try {
       await fn();
+      ok = true;
       Toast.show(okText);
       await this.shell.refreshMe();
     } catch (e) {
       Toast.show(e.message, 'err', 6000);
     }
     if (this.shell.can('users.manage')) this.load();
+    return ok;
   }
 
   async #create() {
     const body = { name: $('uName').value.trim(), password: $('uPass').value, role: $('uRole').value };
-    await this.#act(() => Api.post('/api/users', body), `${body.name} created.`);
+    if (!(await this.#act(() => Api.post('/api/users', body), `${body.name} created.`))) return; // keep the input
     $('uName').value = '';
     $('uPass').value = '';
   }
@@ -167,8 +173,10 @@ class Shell {
     this.overview = new OverviewView(this, this.live);
     this.login = new LoginView((user, firstRun) => this.enter(user, firstRun));
     Api.onUnauthorized = () => this.start();
-    Api.onReachable = (ok) => { if (!ok) this.#link('offline'); };
-    this.live.on('link', (state) => this.#link(state));
+    this.linkState = 'connecting';
+    // a failed fetch shows "offline"; the next answer restores what the WebSocket says
+    Api.onReachable = (ok) => this.#link(ok ? this.linkState : 'offline');
+    this.live.on('link', (state) => { this.linkState = state; this.#link(state); });
     this.live.on('devices', () => this.#badges());
     this.live.on('config', () => this.#badges());
     this.live.on('radios', () => this.#badges());
@@ -197,6 +205,7 @@ class Shell {
   async start() {
     this.user = null;
     this.live.stop();
+    this.overview.hide(); // no status polling on the login page
     let state;
     try {
       state = await Api.get('/api/auth/state');

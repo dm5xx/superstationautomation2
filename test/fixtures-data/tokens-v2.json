@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 2,
+  "tokens": [
+    {
+      "id": "t1",
+      "name": "StreamDeck",
+      "token": "tok-streamdeck-0001-abcdefghijklmnop",
+      "enabled": true,
+      "clone": false,
+      "validFrom": null,
+      "validUntil": null,
+      "windows": [],
+      "createdAt": "2026-12-01T10:00:00.000Z",
+      "lastUsedAt": null,
+      "lastUsedIp": null
+    },
+    {
+      "id": "t2",
+      "name": "Clone",
+      "token": "tok-clone-0002-abcdefghijklmnopqrstu",
+      "enabled": true,
+      "clone": true,
+      "validFrom": null,
+      "validUntil": null,
+      "windows": [],
+      "createdAt": "2026-12-01T10:00:00.000Z",
+      "lastUsedAt": null,
+      "lastUsedIp": null
+    }
+  ]
+}

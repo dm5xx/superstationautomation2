@@ -149,7 +149,7 @@ class Dashboard {
     const list = [...active, ...done];
     $('runs').hidden = list.length === 0;
     const newestDone = done[0] && done[0].id;
-    $('runList').replaceChildren(...list.map((r) => this.#run(r, !r.final || r.id === newestDone)));
+    patchChildren($('runList'), list.map((r) => this.#run(r, !r.final || r.id === newestDone)));
   }
 
   #run(run, openDefault) {

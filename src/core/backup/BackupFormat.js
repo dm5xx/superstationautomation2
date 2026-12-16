@@ -121,17 +121,26 @@ function usableSnapshots(docs) {
   });
 }
 
+/**
+ * Makes the snapshot folder hold exactly `snapshots`. Files that are not kept by their exact name are removed
+ * FIRST: on a case-insensitive file system "CQWW.json" and "cqww.json" are the same file, so removing after the
+ * write would delete the snapshot just written; on a case-sensitive one the old spelling would stay as a duplicate.
+ */
+async function replaceSnapshots(store, snapshots) {
+  const old = await store.list(SNAP_DIR);
+  const keep = new Set(snapshots.map((s) => `${s.name}.json`));
+  for (const f of old) if (!keep.has(f)) await store.remove(`${SNAP_DIR}/${f}`);
+  for (const s of snapshots) await store.write(`${SNAP_DIR}/${s.name}.json`, s);
+}
+
 /** Writes prepared parts straight into the data directory (recovery mode: no services are running). */
 async function writeParts(store, p) {
-  const old = await store.list(SNAP_DIR);
-  const keep = new Set(p.snapshots.map((s) => `${s.name}.json`));
-  for (const s of p.snapshots) await store.write(`${SNAP_DIR}/${s.name}.json`, s);
-  for (const f of old) if (!keep.has(f)) await store.remove(`${SNAP_DIR}/${f}`);
+  await replaceSnapshots(store, p.snapshots);
   await store.write('tokens.json', p.tokens);
   await store.write('config.json', p.config);
   await store.write('users.json', p.users);
 }
 
 module.exports = {
-  BACKUP_FORMAT: FORMAT, SNAP_DIR, envelope, prepareConfig, prepareBackup, summarize, readRaw, usableSnapshots, writeParts,
+  BACKUP_FORMAT: FORMAT, SNAP_DIR, envelope, prepareConfig, prepareBackup, summarize, readRaw, usableSnapshots, writeParts, replaceSnapshots,
 };

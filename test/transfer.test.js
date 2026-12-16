@@ -315,3 +315,27 @@ test('clone: pull and push between two instances with a clone token; network sta
   delete b.app.engine.busy;
   assert.strictEqual(CloneService.base('https://x.local:8443/a/b?c=1'), 'https://x.local:8443');
 });
+
+test('clone API: token checked before the body is read; wrong tokens throttled (429), also for the right token', async (t) => {
+  const clock = { t: Date.parse('2026-12-16T10:00:00Z'), now() { return this.t; } };
+  const dir = tempDir(t);
+  const app = await createApp({ dataDir: dir, log: () => {}, clock, createConnection: (d) => fakeConnection(d) });
+  t.after(() => app.close());
+  const base = `http://127.0.0.1:${await app.listen(0)}`;
+  const admin = client(base);
+  await admin.call('POST', '/api/auth/setup', { name: 'admin', password: 'geheim123' });
+  const tok = (await admin.call('POST', '/api/tokens', { name: 'Clone', enabled: true, clone: true, validFrom: null, validUntil: null, windows: [] })).data;
+  const anon = client(base);
+  // no token: 401 for a big body without reading it, and no throttle count
+  const big = JSON.stringify({ backup: { pad: 'x'.repeat(4 * 1024 * 1024) } });
+  for (let i = 0; i < 6; i++) assert.strictEqual((await anon.call('POST', '/api/clone/restore', big)).status, 401);
+  const bearer = (v) => ({ Authorization: `Bearer ${v}` });
+  assert.strictEqual((await anon.call('GET', '/api/clone/info', undefined, bearer(tok.token))).status, 200);
+  for (let i = 0; i < 5; i++) assert.strictEqual((await anon.call('GET', '/api/clone/info', undefined, bearer('w'.repeat(32)))).status, 401);
+  const locked = await anon.call('GET', '/api/clone/info', undefined, bearer(tok.token));
+  assert.strictEqual(locked.status, 429);
+  assert.ok(Number(locked.headers.get('retry-after')) > 0);
+  assert.strictEqual((await anon.call('POST', '/api/clone/restore', big, bearer(tok.token))).status, 429, 'refused before the body');
+  clock.t += 60000;
+  assert.strictEqual((await anon.call('GET', '/api/clone/info', undefined, bearer(tok.token))).status, 200);
+});

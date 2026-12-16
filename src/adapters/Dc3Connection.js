@@ -7,6 +7,7 @@ const { apiVersionOf } = require('../core/exec/Dc3ApiVersion');
 const WS_PATH = '/xxws';
 const WS_PROTOCOL = 'cors'; // DeviceClass3 echoes the requested subprotocol (Mongoose mg_ws_upgrade)
 const BACKOFF_MS = [0, 1000, 2000, 4000, 8000, 15000, 30000]; // phase 9: reconnect at once, then back off
+const STABLE_MS = 10000; // a link that lasted this long starts the backoff from the beginning again
 const REQUEST_TIMEOUT_MS = 3000;
 const CONFIRM_MS = 3000; // decision 2026-12-15: a command counts only when a status shows it within 3 s
 
@@ -93,8 +94,9 @@ class Dc3Connection extends EventEmitter {
     const ws = new WebSocket(`ws://${this.device.host}:${this.device.port}${WS_PATH}`, WS_PROTOCOL, { handshakeTimeout: REQUEST_TIMEOUT_MS });
     this.ws = ws;
     let lostByBeat = false;
+    let openedAt = null;
     ws.on('open', () => {
-      this.attempt = 0;
+      openedAt = this.now();
       this.beatMisses = 0;
       this.#setLinked(true);
       this.#beat(ws, () => { lostByBeat = true; });
@@ -115,6 +117,8 @@ class Dc3Connection extends EventEmitter {
       this.#setLinked(false);
       this.#failWaiters('connection lost');
       if (this.closed) return;
+      // a device that accepts and drops at once must not be reconnected in a tight loop (log/toast storm)
+      if (openedAt !== null && this.now() - openedAt >= STABLE_MS) this.attempt = 0;
       const wait = this.backoffMs[Math.min(this.attempt, this.backoffMs.length - 1)];
       this.attempt += 1;
       this.timer = setTimeout(() => this.#connect(), wait);

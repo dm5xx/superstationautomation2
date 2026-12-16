@@ -1,6 +1,14 @@
 'use strict';
 
 /** Thrown when data does not pass validation; `issues` lists every problem as { path, message }. */
+/** Something named in a request does not exist (the server answers 404). */
+class NotFoundError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = 'NotFoundError';
+  }
+}
+
 class ValidationError extends Error {
   constructor(issues) {
     super(issues.map((i) => `${i.path}: ${i.message}`).join('; '));
@@ -95,4 +103,4 @@ class Issues {
   }
 }
 
-module.exports = { Issues, ValidationError };
+module.exports = { Issues, ValidationError, NotFoundError };

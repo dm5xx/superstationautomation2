@@ -1,5 +1,6 @@
 'use strict';
 const { HttpError } = require('./Router');
+const { loginKeys } = require('../core/auth/SessionManager');
 
 /**
  * Routes of the recovery mode (phase 10): the only API while SSA² cannot start on its data. Everything is public;
@@ -20,21 +21,9 @@ function addRecoveryRoutes(r, { recovery, throttle, app, onRestored }) {
     return { ...s, users: s.users.length }; // no user names before a login
   });
   r.post('/api/recovery/restore', { public: true }, async (ctx) => {
-    const wait = throttle.retryAfter(ctx.ip);
-    if (wait > 0) {
-      const e = new HttpError(429, `too many failed logins, try again in ${Math.ceil(wait / 1000)} s`);
-      e.headers = { 'Retry-After': String(Math.ceil(wait / 1000)) };
-      throw e;
-    }
     const { user, password } = ctx.body || {};
-    let summary;
-    try {
-      summary = await recovery.restore(nameOf(ctx), { user, password });
-    } catch (e) {
-      if (e.status === 401) throttle.fail(ctx.ip);
-      throw e;
-    }
-    throttle.success(ctx.ip);
+    const keys = loginKeys(ctx.ip, user);
+    const summary = await throttle.attempt(keys, () => recovery.restore(nameOf(ctx), { user, password }), { clear: [keys[1]] });
     ctx.res.once('close', () => onRestored()); // also when the browser went away before the answer
     return { ...summary, restarting: true };
   });

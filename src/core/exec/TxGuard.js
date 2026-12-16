@@ -157,8 +157,9 @@ class TxGuard extends EventEmitter {
    * mayOverride() is asked only in state "unknown": true = the user confirmed the override dialog (TX rule 3),
    * the command goes out without a known TX state. tx and hold can never be overridden.
    * session: interlock session of the caller (a run); without one the interlock is held for this command only.
+   * precheck(): called right before sending (after every await); it may throw to refuse the command.
    */
-  async switch(id, command, { signal, onQueued, mayOverride, session } = {}) {
+  async switch(id, command, { signal, onQueued, mayOverride, session, precheck } = {}) {
     const own = session ? null : this.session();
     const lease = session || own;
     try {
@@ -176,8 +177,10 @@ class TxGuard extends EventEmitter {
           if (allowed()) break;
         }
         if (onQueued) onQueued(s);
+        if (signal && signal.aborted) throw signal.reason; // onQueued may abort (rollback skips an unknown device)
         await this.#waitChange(id, signal);
       }
+      if (precheck) precheck();
       return await this.devices.send(id, command);
     } finally {
       if (own) own.release();

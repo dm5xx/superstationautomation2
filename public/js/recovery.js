@@ -53,6 +53,9 @@ class RecoveryPage {
   }
 
   async restore() {
+    if (this.busy) return; // a double click must not start a second restore
+    this.busy = true;
+    $('recBtn').disabled = true;
     const msg = $('recMsg');
     msg.className = 'msg';
     msg.textContent = 'Restoring…';
@@ -61,6 +64,8 @@ class RecoveryPage {
     } catch (e) {
       msg.className = 'msg err';
       msg.textContent = e.message;
+      this.busy = false;
+      $('recBtn').disabled = false;
       return;
     }
     msg.textContent = 'Restored. SSA² is starting…';

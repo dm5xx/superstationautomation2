@@ -79,7 +79,7 @@ class SnapshotView {
     const cfg = this.live.config;
     const devices = cfg ? cfg.devices : [];
     $('snapSave').hidden = !this.shell.can('snapshot.save');
-    $('snapPick').replaceChildren(...devices.map((d) => {
+    patchChildren($('snapPick'), devices.map((d) => {
       const info = this.live.devices.get(d.id);
       const ok = Boolean(info && info.online && info.status);
       const box = el('input', { type: 'checkbox', checked: this.chosen ? this.chosen.has(d.id) : true });

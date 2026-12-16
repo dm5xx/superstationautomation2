@@ -37,24 +37,54 @@ async function applyConfig(live, fn) {
   }
 }
 
+/**
+ * Puts a dialog result into `list` by id (user decision 2026-12-16, several admins at once): `original` is the
+ * item as the dialog opened it, null for a new one. Refused (the dialog stays open) when that item was changed or
+ * deleted by someone else meanwhile, or when a new id was taken meanwhile. Fields in `keep` are taken from the
+ * current item and not compared (e.g. the Overview place, rules switched in the Flex tab).
+ */
+function putItem(list, item, original, { what = 'item', keep = [] } = {}) {
+  const i = list.findIndex((x) => x.id === (original ? original.id : item.id));
+  if (!original) {
+    if (i >= 0) throw new Error(`Someone else has just added a ${what} with the id "${item.id}". Close this dialog and open it again.`);
+    list.push(item);
+    return;
+  }
+  if (i < 0) throw new Error(`This ${what} was deleted by someone else meanwhile.`);
+  const strip = (x) => JSON.stringify(Object.fromEntries(Object.entries(x).filter(([k]) => !keep.includes(k))));
+  if (strip(list[i]) !== strip(original)) {
+    throw new Error(`This ${what} was changed by someone else meanwhile. Close this dialog and open it again to see the change.`);
+  }
+  const kept = Object.fromEntries(keep.filter((k) => k in list[i]).map((k) => [k, list[i][k]]));
+  list[i] = { ...item, ...kept };
+}
+
 /** Modal form dialog; onOk throws to keep it open with the message shown. */
 function formDialog({ title, rows, okText = 'Save', cancelText = 'Cancel', onOk, wide = false }) {
   const msg = el('div', { className: 'msg err' });
   const cancel = el('button', { className: 'x', type: 'button', textContent: cancelText });
+  const ok = el('button', { className: 'x p', textContent: okText });
   const form = el('form', {}, el('h2', { textContent: title }), el('div', { className: 'form' }, ...rows), msg,
-    el('div', { className: 'row' }, el('button', { className: 'x p', textContent: okText }), cancel));
+    el('div', { className: 'row' }, ok, cancel));
   const dlg = el('dialog', { className: wide ? 'wide' : '' }, form);
   document.body.append(dlg);
   cancel.addEventListener('click', () => dlg.close());
   dlg.addEventListener('close', () => dlg.remove());
+  let busy = false; // double click / double Enter must not run onOk twice (import, reset, clone, restore ...)
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
+    if (busy) return;
+    busy = true;
+    ok.disabled = true;
     msg.textContent = '';
     try {
       await onOk();
       dlg.close();
     } catch (err) {
       msg.textContent = err.message;
+    } finally {
+      busy = false;
+      ok.disabled = false;
     }
   });
   dlg.showModal();
@@ -75,7 +105,7 @@ class DevicesCard {
     const cfg = this.live.config;
     if (!cfg) return;
     $('devEmpty').hidden = cfg.devices.length > 0;
-    $('devRows').replaceChildren(...cfg.devices.map((d) => {
+    patchChildren($('devRows'), cfg.devices.map((d) => {
       const link = this.live.linkState(d.id);
       const tx = this.live.tx[d.id] || 'idle';
       const state = el('span', { className: `b ${link.cls}`, textContent: link.text, title: link.title });
@@ -93,7 +123,7 @@ class DevicesCard {
         el('td', { className: 'w1' }, edit), el('td', { className: 'w1' }, del));
       row.dataset.device = d.id;
       return row;
-    }));
+    }), this.live.revision);
   }
 
   /** New device: the wizard (phase 12); `preset` {name, host, port, banks} from "Find devices". */
@@ -101,13 +131,12 @@ class DevicesCard {
     return DeviceWizard.open(this.live, this, preset);
   }
 
-  /** Stores a new or changed device; the Overview place is kept (it may have moved meanwhile). */
-  async save(d) {
-    await mutateConfig(this.live, (c) => {
-      const i = c.devices.findIndex((x) => x.id === d.id);
-      if (i >= 0) c.devices[i] = { ...d, pos: c.devices[i].pos };
-      else c.devices.push(d);
-    });
+  /**
+   * Stores a new (`original` null) or changed device; refused when someone else changed it meanwhile. The Overview
+   * place is kept (it may have moved meanwhile).
+   */
+  async save(d, original = null) {
+    await mutateConfig(this.live, (c) => putItem(c.devices, d, original, { what: 'device', keep: ['pos'] }));
     Toast.show(`${d.name} saved.`);
   }
 
@@ -172,7 +201,7 @@ class DevicesCard {
           heartbeatMs: beat.valueAsNumber, failLimit: fails.valueAsNumber, offlineAfterMs: offAfter.valueAsNumber * 1000,
           offlineButtonId: offChain.value || null, onlineButtonId: onChain.value || null,
         });
-        await this.save(d);
+        await this.save(d, device || null);
       },
     });
   }
@@ -203,6 +232,7 @@ class GroupsCard {
     live.on('config', () => this.render());
   }
 
+  /** Changes run one after another on the newest config (mutateConfig) and address items by id. */
   async #change(fn) {
     try {
       await mutateConfig(this.live, fn);
@@ -216,9 +246,15 @@ class GroupsCard {
     const cfg = this.live.config;
     if (!cfg) return;
     const titles = new Map(cfg.buttons.map((b) => [b.id, b.title]));
+    const groupOf = new Map(cfg.groups.flatMap((g) => g.buttonIds.map((id) => [id, g.name])));
     $('grpEmpty').hidden = cfg.groups.length > 0;
     $('grpList').replaceChildren(...cfg.groups.map((g, gi) => {
-      const at = (c) => c.groups.find((x) => x.id === g.id);
+      // every change finds its group and button by id in the newest config (not by the position drawn here)
+      const at = (c) => {
+        const x = c.groups.find((y) => y.id === g.id);
+        if (!x) throw new Error(`Group "${g.name}" was deleted meanwhile.`);
+        return x;
+      };
       const name = el('input', { value: g.name, maxLength: 60, className: 'gname' });
       name.addEventListener('change', () => this.#change((c) => { at(c).name = name.value.trim(); }));
       const fold = el('input', { type: 'checkbox', checked: g.collapsed });
@@ -228,17 +264,38 @@ class GroupsCard {
         b.addEventListener('click', () => this.#change(fn));
         return b;
       };
-      const move = (c, d) => { const [x] = c.groups.splice(gi, 1); c.groups.splice(gi + d, 0, x); };
+      const move = (c, d) => {
+        const i = c.groups.indexOf(at(c));
+        const j = i + d;
+        if (j < 0 || j >= c.groups.length) return;
+        [c.groups[i], c.groups[j]] = [c.groups[j], c.groups[i]];
+      };
       const chips = g.buttonIds.map((id, bi) => {
-        const swap = (c, d) => { const ids = at(c).buttonIds; [ids[bi], ids[bi + d]] = [ids[bi + d], ids[bi]]; };
+        const swap = (c, d) => {
+          const ids = at(c).buttonIds;
+          const i = ids.indexOf(id);
+          const j = i + d;
+          if (i < 0 || j < 0 || j >= ids.length) return;
+          [ids[i], ids[j]] = [ids[j], ids[i]];
+        };
         return el('span', { className: 'chip on' },
           tool('‹', 'Move left', (c) => swap(c, -1), bi === 0), el('span', { textContent: titles.get(id) || id }),
           tool('›', 'Move right', (c) => swap(c, 1), bi === g.buttonIds.length - 1),
-          tool('✕', 'Remove from group', (c) => { at(c).buttonIds.splice(bi, 1); }));
+          tool('✕', 'Remove from group', (c) => { at(c).buttonIds = at(c).buttonIds.filter((x) => x !== id); }));
       });
+      // a button belongs to one group at most: adding one from another group moves it here
       const add = el('select', { className: 'gadd' }, opt('', 'Add button…'),
-        ...cfg.buttons.filter((b) => !g.buttonIds.includes(b.id)).map((b) => opt(b.id, b.title)));
-      add.addEventListener('change', () => { if (add.value) this.#change((c) => { at(c).buttonIds.push(add.value); }); });
+        ...cfg.buttons.filter((b) => !g.buttonIds.includes(b.id))
+          .map((b) => opt(b.id, groupOf.has(b.id) ? `${b.title} (move from ${groupOf.get(b.id)})` : b.title)));
+      add.addEventListener('change', () => {
+        const id = add.value;
+        if (!id) return;
+        this.#change((c) => {
+          const target = at(c);
+          for (const x of c.groups) x.buttonIds = x.buttonIds.filter((y) => y !== id);
+          target.buttonIds.push(id);
+        });
+      });
       const card = el('div', { className: 'grow' },
         el('div', { className: 'row' }, name, el('label', { className: 'chk' }, fold, 'starts folded'),
           tool('▲', 'Move up', (c) => move(c, -1), gi === 0), tool('▼', 'Move down', (c) => move(c, 1), gi === cfg.groups.length - 1),

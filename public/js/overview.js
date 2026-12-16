@@ -162,7 +162,7 @@ class OverviewView {
     const runRow = (r) => el('tr', {},
       el('td', { textContent: r.title }),
       el('td', {}, el('span', { className: `b ${r.final ? (r.state === 'done' ? 'connected' : 'disconnected') : r.waiting ? 'pend' : 'busy'}`, textContent: r.waiting ? 'waiting for TX' : r.state })),
-      el('td', { className: 'l', textContent: r.user || r.source || '' }),
+      el('td', { className: 'l', textContent: (this.live.runs.get(r.id) || {}).user || r.source || '' }), // names only from the live (logged-in) feed
       el('td', { className: 'l', textContent: fmtTime(r.endedAt || r.startedAt) }),
       el('td', { className: 'l', textContent: r.reason || '' }));
     $('ovActive').replaceChildren(...s.runs.active.map(runRow));

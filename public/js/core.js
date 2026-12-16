@@ -13,6 +13,42 @@ const el = (tag, props = {}, ...kids) => {
 const opt = (value, text, selected = false, disabled = false) => el('option', { value, textContent: text, selected, disabled });
 const clone = (o) => JSON.parse(JSON.stringify(o));
 
+/**
+ * Replaces the children of `box` only when the new nodes look or behave different, or `key` changed (pass the
+ * config revision where click handlers hold config objects). Views redrawn on every device heartbeat otherwise
+ * lose clicks (mousedown and mouseup on different nodes) and keyboard focus. Properties that are not attributes
+ * (checked, value, disabled, selected) are compared too. @returns {boolean} true when replaced
+ */
+/** Relay labels per device (GET /api/devices/:id/labels), loaded once and shared by the bank view and the editor. */
+const DeviceLabels = {
+  map: new Map(), // device id -> labels | null (none / failed) | 'loading'
+  /** @returns labels, or null while loading or without labels; `onLoaded` runs once they have arrived */
+  get(id, onLoaded) {
+    if (!this.map.has(id)) {
+      this.map.set(id, 'loading');
+      Api.get(`/api/devices/${encodeURIComponent(id)}/labels`)
+        .then((r) => { this.map.set(id, r.labels); if (onLoaded) onLoaded(); })
+        .catch(() => this.map.set(id, null));
+    }
+    return this.peek(id);
+  },
+  peek(id) {
+    const l = this.map.get(id);
+    return l === 'loading' || l === undefined ? null : l;
+  },
+};
+
+const drawn = new WeakMap();
+function patchChildren(box, nodes, key = '') {
+  const state = (n) => [...(n.matches('input,select,option,button,textarea') ? [n] : []), ...n.querySelectorAll('input,select,option,button,textarea')]
+    .map((x) => `${x.checked}${x.disabled}${x.selected}${x.value}`).join(',');
+  const sig = (list) => list.map((n) => (n.nodeType === 1 ? `${n.outerHTML}|${state(n)}` : n.textContent)).join('\n');
+  if (drawn.get(box) === String(key) && sig([...box.childNodes]) === sig(nodes)) return false;
+  drawn.set(box, String(key));
+  box.replaceChildren(...nodes);
+  return true;
+}
+
 /** JSON calls against /api; throws ApiError with the server's message and issue list. */
 class ApiError extends Error {
   constructor(status, data) {

@@ -189,7 +189,7 @@ class TransferCard {
         });
         const parts = [res.added.length ? `${res.added.length} added` : '', res.replaced.length ? `${res.replaced.length} replaced` : ''].filter(Boolean);
         Toast.show(`Imported: ${parts.join(', ') || 'nothing changed'}.`, 'ok', 6000);
-        if (p.kind === 'snapshot' && this.shell.snapshotView) this.shell.snapshotView.show();
+        if (p.kind === 'snapshot' && this.shell.snapshotView) this.shell.snapshotView.load(); // reload only: the tab stays hidden
         refreshDataCards(this.shell);
       },
     });
@@ -291,7 +291,7 @@ class ResetCard {
 /** Settings > Audit log (admin): one month at a time, newest first. */
 class AuditCard {
   constructor() {
-    $('auMonth').addEventListener('change', () => this.#show($('auMonth').value));
+    $('auMonth').addEventListener('change', () => this.#show($('auMonth').value).catch((e) => Toast.show(e.message, 'err', 6000)));
     $('auRefresh').addEventListener('click', () => this.load());
   }
 

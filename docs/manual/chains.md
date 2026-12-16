@@ -68,6 +68,10 @@ If a step fails (a device is offline, a relay did not switch, a check is not met
 2. It **rolls back**: every relay the run switched goes back to the state it had before, last one first.
 3. It runs the **error chain** of the button, if it has one, for example "switch the amplifier off".
 
+A device that is offline (or whose TX state is unknown) at that moment cannot be rolled back: SSA² leaves it as it
+is, shows a yellow message "bank … of … not restored" and goes on with the other devices and the error chain. Check
+that device when it is back.
+
 When you stop a run yourself, or with the red STOP button ([emergency stop](overview.md#the-emergency-stop)), SSA²
 rolls back but runs no error chain.
 
@@ -97,4 +101,9 @@ The editor shows the whole chain:
 - **Test (dry run)** tries the chain right in the editor without switching anything. **Save** stores it. SSA² checks
   every step before it saves and marks the step that has a mistake.
 
-**Groups** (also under Settings) decide which buttons appear together on the dashboard and in which order.
+**Groups** (also under Settings) decide which buttons appear together on the dashboard and in which order. A button
+belongs to one group at most: if you add a button that is already in another group, it moves.
+
+When two admins change the settings at the same time, nobody overwrites the other one by mistake: if somebody changed
+the same button, device or radio while your dialog was open, **Save** says so and keeps your dialog open. Close it
+and open it again to see the other change.

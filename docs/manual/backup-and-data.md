@@ -14,6 +14,10 @@ All of this is under **Settings**. Only an admin sees these parts.
 - **Restore from file ...** puts such a file back. SSA² first shows what is in the file, then asks once more.
   Everybody is logged out afterwards; log in with a user from the backup.
 
+A restore, an import, a reset or a clone only starts while no chain runs (stop it first or wait). While it works
+(a few seconds) SSA² starts no chain and switches no relay, not even from a frequency rule, an offline chain or
+/execute: those are refused with "restore is in progress" (or import, reset) and the log keeps an entry.
+
 ### Automatic backups
 
 SSA² also saves backups by itself, without asking, right **before** it changes a lot at once:

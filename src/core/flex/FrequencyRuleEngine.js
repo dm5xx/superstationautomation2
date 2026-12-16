@@ -1,5 +1,6 @@
 'use strict';
 const { ChainPlanner } = require('../exec/ChainPlanner');
+const { NotFoundError } = require('../model/Issues');
 
 /**
  * Device -> Flex radios whose rule chains switch it (main and error chain). These radios are TX sources of the
@@ -66,24 +67,28 @@ class FrequencyRuleEngine {
 
   /** Switches the automatic rules of a radio on or off (saved in config.json, logged). */
   async setEnabled(radioId, enabled, { user }) {
-    const cfg = this.config.get();
-    const r = cfg.flexRadios.find((x) => x.id === radioId);
-    if (!r) {
-      const e = new Error(`Flex radio "${radioId}" does not exist`);
-      e.name = 'NotFoundError';
-      throw e;
-    }
-    if (r.rulesEnabled !== enabled) {
+    let changed = false;
+    await this.config.update((cfg) => {
+      const r = cfg.flexRadios.find((x) => x.id === radioId);
+      if (!r) throw new NotFoundError(`Flex radio "${radioId}" does not exist`);
+      if (r.rulesEnabled === enabled) return false;
       r.rulesEnabled = enabled;
-      await this.config.save(cfg, this.config.revision, { user, action: 'flex-rules' });
-      this.#log({ event: 'flex-rules', user, radio: radioId, enabled });
-    }
+      changed = true;
+      return true;
+    }, { user, action: 'flex-rules' });
+    if (changed) this.#log({ event: 'flex-rules', user, radio: radioId, enabled });
     return { id: radioId, rulesEnabled: enabled };
   }
 
   #state(id) {
     if (!this.st.has(id)) this.st.set(id, { fired: null, pending: null, abort: null });
     return this.st.get(id);
+  }
+
+  /** Server stops: pending rules (quiet time running) never fire. */
+  close() {
+    this.closed = true;
+    for (const s of this.st.values()) this.#cancel(s);
   }
 
   #cancel(s) {
@@ -121,7 +126,7 @@ class FrequencyRuleEngine {
       this.#cancel(s);
       return;
     }
-    if (rule.id === s.pending) return;
+    if (rule.id === s.pending || this.closed) return;
     this.#cancel(s);
     s.pending = rule.id;
     const ac = new AbortController();

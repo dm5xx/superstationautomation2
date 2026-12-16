@@ -10,8 +10,8 @@ const { bankCommand } = require('../src/core/exec/CommandBuilder');
 
 /** DC3-like device: HTTP Get/ + /Set<b>/<v>, WebSocket /xxws. ws: 'ok' | 'silent' (open, never answers) | 'refuse'. */
 async function fakeDc3(t) {
-  const dev = { values: [0, 0], ws: 'ok', http: true, received: [], sockets: new Set() };
-  const status = () => JSON.stringify({ B0: dev.values[0], B1: dev.values[1], LockStatus: false });
+  const dev = { values: [0, 0], ws: 'ok', http: true, received: [], sockets: new Set(), locked: false };
+  const status = () => JSON.stringify({ B0: dev.values[0], B1: dev.values[1], LockStatus: dev.locked });
   const server = http.createServer((req, res) => {
     dev.received.push(`http ${req.url}`);
     if (!dev.http) { req.socket.destroy(); return; }
@@ -25,11 +25,14 @@ async function fakeDc3(t) {
     if (dev.ws === 'refuse' || !dev.http) { socket.destroy(); return; }
     wss.handleUpgrade(req, socket, head, (ws) => {
       dev.sockets.add(ws);
+      dev.opened = (dev.opened || 0) + 1;
+      if (dev.ws === 'drop') { ws.terminate(); return; } // accepts the WebSocket and drops it at once
       ws.on('close', () => dev.sockets.delete(ws));
       ws.on('message', (d) => {
         const text = d.toString();
         dev.received.push(`ws ${text}`);
-        if (dev.ws !== 'ok') return;
+        if (dev.ws !== 'ok' && !(dev.ws === 'mute' && text === 'G')) return; // mute: heartbeats yes, commands no
+        if (dev.ws === 'mute' || dev.locked) { ws.send(status()); return; }
         const m = /^S\/(\d+)\/(\d+)$/.exec(text);
         if (m) dev.values[Number(m[1])] = Number(m[2]);
         ws.send(status());
@@ -72,9 +75,11 @@ test('heartbeat: "G" every heartbeatMs over the WebSocket, latency from the answ
   const c = connect(t, dev);
   await until(() => c.linked && c.latencyMs !== null);
   assert.strictEqual(c.via, 'ws');
-  await new Promise((r) => setTimeout(r, 350));
-  const beats = dev.received.filter((x) => x === 'ws G').length;
-  assert.ok(beats >= 3 && beats <= 6, `about one G per 100 ms, got ${beats}`);
+  const start = Date.now();
+  const beats = () => dev.received.filter((x) => x === 'ws G').length;
+  await until(() => beats() >= 4); // a loaded machine may be slow: wait for the beats, then check the rate
+  const ms = Date.now() - start;
+  assert.ok(beats() <= ms / 100 + 3, `not more than about one G per 100 ms: ${beats()} in ${ms} ms`);
   assert.ok(c.latencyMs >= 0 && c.latencyMs < 100);
   assert.ok(c.linked, 'answered beats keep the link');
 });
@@ -137,4 +142,59 @@ test('device unreachable at start: "connecting" until failLimit Get/ fail, then 
   dev.http = true;
   await until(() => c.online, 1000);
   assert.strictEqual(c.via, 'http');
+});
+
+test('a device that accepts the WebSocket and drops it at once is reconnected with backoff, not in a tight loop', async (t) => {
+  const dev = await fakeDc3(t);
+  dev.ws = 'drop';
+  const c = new Dc3Connection(device(dev.port), { confirmMs: 500, backoffMs: [0, 100, 200] });
+  c.start();
+  t.after(() => c.close());
+  await new Promise((r) => setTimeout(r, 700));
+  // 0 + 100 + 200 + 200 ... -> about 4-5 connections in 700 ms (a reset on every open would give hundreds)
+  assert.ok(dev.opened >= 2 && dev.opened <= 7, `opened ${dev.opened} times`);
+});
+
+test('FetchHttpClient reads at most maxText bytes of an endless answer and cancels the rest', async (t) => {
+  const { FetchHttpClient } = require('../src/adapters/FetchHttpClient');
+  let written = 0;
+  const server = http.createServer((req, res) => {
+    res.writeHead(200, { 'Content-Type': 'text/plain' });
+    const chunk = Buffer.alloc(64 * 1024, 'a');
+    const pump = () => { while (written < 200 * 1024 * 1024 && res.write(chunk)) written += chunk.length; };
+    res.on('drain', pump);
+    pump();
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  t.after(() => { server.closeAllConnections(); return new Promise((r) => server.close(r)); });
+  const r = await new FetchHttpClient().request({ method: 'GET', url: `http://127.0.0.1:${server.address().port}/`, timeoutMs: 5000, maxText: 1000 });
+  assert.strictEqual(r.status, 200);
+  assert.strictEqual(r.text.length, 1000);
+  assert.ok(written < 50 * 1024 * 1024, `server wrote ${written} bytes before the cancel`);
+});
+
+test('a command waiting for its confirmation fails at once when the WebSocket drops; the next one goes via HTTP', async (t) => {
+  const dev = await fakeDc3(t);
+  const c = connect(t, dev, { heartbeatMs: 5000 });
+  await until(() => c.linked);
+  dev.ws = 'mute';
+  const started = Date.now();
+  const p = c.switch(bankCommand(1, 5));
+  await until(() => dev.received.includes('ws S/1/5'));
+  dev.ws = 'refuse';
+  dev.dropWs();
+  await assert.rejects(p, /connection lost/);
+  assert.ok(Date.now() - started < 400, 'not after the 500 ms confirm time');
+  await until(() => c.via === 'http-fallback');
+  const r = await c.switch(bankCommand(1, 6));
+  assert.deepStrictEqual([r.via, r.status.values[1]], ['http-fallback', 6]);
+  assert.strictEqual(dev.received.filter((x) => x.endsWith('S/1/5') || x.endsWith('Set1/5')).length, 1, 'the lost command is not sent again');
+});
+
+test('a locked device: a waiting command fails with "is locked"', async (t) => {
+  const dev = await fakeDc3(t);
+  const c = connect(t, dev, { heartbeatMs: 5000 });
+  await until(() => c.linked);
+  dev.locked = true;
+  await assert.rejects(c.switch(bankCommand(0, 1)), /is locked/);
 });

@@ -1,6 +1,6 @@
 'use strict';
 const { SnapshotValidator, SNAPSHOT_NAME } = require('./model/SnapshotValidator');
-const { ValidationError } = require('./model/Issues');
+const { ValidationError, NotFoundError } = require('./model/Issues');
 const { RefusedError } = require('./exec/RefusedError');
 
 const DIR = 'snapshots';
@@ -174,9 +174,7 @@ class SnapshotService {
   }
 
   #notFound(name) {
-    const e = new Error(`snapshot "${name}" does not exist`);
-    e.name = 'NotFoundError';
-    return e;
+    return new NotFoundError(`snapshot "${name}" does not exist`);
   }
 
   #log(extra) {

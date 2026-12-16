@@ -350,6 +350,63 @@ Plan: `plan-ssa2.md`. Phase 0 done (../station-sim, tag v0.1.0).
   chapter -> contents page; links with other schemes than http(s)/mailto are shown as plain text; users card text
   in Settings now lists all operator rights; Help tab is visible for every role (also on operator accounts).
 
+## Phase 15 - Full review + fixes: DONE 2026-12-16 (committed + pushed)
+- User decisions 2026-12-16: review by 4 parallel subagents (core exec/flex races; adapters+server+app; UI public/js;
+  tests/coverage), I verify findings, fix right away, ask only where behaviour must be decided; report at the end.
+- FIXED: (C1) ConfigService saves serialized + update(fn) (rule engine, overview, demo use it) + test;
+  (C2) InterlockCoordinator: held radios get not_ready re-confirmed before every switch (reconnect) + test;
+  core#3 BackupFormat.replaceSnapshots (remove first, then write) + test; core#4 rollback skips unknown device,
+  stopAll ends rollback waits (run.rollbackWait/stopWaits), TxGuard throws when onQueued aborted; core#5
+  engine.maintenance(what, fn) + assertNoMaintenance (restore/reset/import + bank view), #start refuses when closing;
+  core#7 internal error -> #finish; core#9 id before title. Tests in exec.test.js (4 new). npm test green.
+  core#6 rename keeps connections; core#8 guard.switch precheck (bank view re-checks runOn); core#10 one group per
+  button + DataUpgrade users validateDoc; core#11 NotFoundError in model/Issues, StatusService prunes removed;
+  srv#6 public status without user names (publicReason), overview takes names from live runs. 169 green.
+  srv#1 route option `auth` (runs before the body; clone routes), oversize body discarded at once (413), refused
+  bodies drained unread; srv#2 LoginThrottle.attempt(keys, check, {clear}) + loginKeys(ip, name) in login,
+  password change, recovery restore. 171 green.
+  srv#3 App.close stops http first + rules.close(); srv#5 Dc3 backoff resets only after 10 s stable link, Flex
+  after interlock create; srv#7 NUL path 400; srv#4/#8 electron guard(): exact origin, same-origin _blank = child
+  window; srv#9 release.js; srv#10 FetchHttpClient readCapped; srv#12 LiveHub.recheckNow on users.onChange
+  (test/live.test.js); srv#13 index.js/electron shutdown guard + forced exit 8 s; srv#14 recovery sharedDirs;
+  srv#11 Dockerfile LABEL org.dm5xx.app + prune filter. npm test 175 green.
+  UI: live.js auth check on close + cfgSeq; app.js badge/overview.hide/create user/own pw; formDialog + recovery
+  busy guard; putItem (multi-admin, settings.js) in device/radio/rule/webhook/button saves; groups by id + move
+  from other group; patchChildren(box, nodes, key) (core.js) in bank view, devices card, flex, snapshot pick, run
+  list; errors caught (log/audit/demo); snapshot import load(); DeviceLabels shared; CMP_OPS + usesRadio reused;
+  test/ui-constants.test.js. UI main 27 green (demo + manual not rerun yet).
+- Tests added: routes x roles (test/routes.test.js), LiveHub (test/live.test.js), Flex adapter failures
+  (test/flex-link.test.js), UI/server constants (test/ui-constants.test.js), clone throttle + pre-auth, /execute rights
+  matrix, tokens-v2 fixture, backup preview validation, /api/chains/test, Dc3 waiter loss + lock + backoff,
+  FetchHttpClient cap, JsonFileStore retry, engine races (3 fires, cancel while queued), rename keeps connections,
+  rules.close; flaky heartbeat window fixed; weak busy test replaced; appHarness in test/harness.js; coverage gate
+  per-file floor 60 % + untested files fail. npm test 188 green (core 99.1/89.0), UI 47/47, manual 7/7.
+  Manual: chains (rollback skip, one group per button, multi-admin), overview (STOP ends rollback wait),
+  remote-control (no user names), settings (login lock per name + computer), backup-and-data (maintenance).
+  ~/knowledge gotchas.md 6f62289. PHASE 15 COMPLETE = whole plan phases 0-15 done.
+- Own choices (tell the user, revert on request): rollback skip only for TX state "unknown" (tx/hold still waits);
+  STOP ends rollback waits only of runs already rolling back (runs it stops itself roll back normally); maintenance
+  refusal is logged as event 'refused'; test runs (dry) may start during maintenance; Dc3 "stable link" = 10 s;
+  Flex backoff resets after a successful interlock create; login lock message counts a running check as used
+  (429 "try again in 1 s" while 5 checks run); public status cancel reasons become "stopped by a user" /
+  "emergency stop"; Overview shows user names only from the live (logged-in) feed; GET /api/update stays open to
+  every logged-in user; route `auth` option only on clone routes; group "Add button" moves a button from its
+  other group; putItem compares the whole item except pos (devices) / rules, rulesEnabled, pos (radios);
+  formDialog OK button disabled while saving; shutdown forced after 8 s (server + Electron); Docker image label
+  org.dm5xx.app=superstationautomation2.
+- User decisions 2026-12-16 (phase 15 findings):
+  - core#4 rollback: skip a device that is offline / TX unknown (warning "not restored"), go on, then error chain;
+    emergency stop also ends any wait inside a rollback.
+  - core#5 maintenance gate: during restore/reset/import/clone fire/runAdHoc/bank click are REFUSED 409
+    "maintenance in progress" (logged).
+  - srv#2 login throttle per IP AND per user name, counted before scrypt, success resets only that name; password
+    change route throttled too.
+  - srv#6 /api/status runs: no user/token name, only source (ui/execute/flex-rule/offline-chain...).
+  - srv#4 Electron same-origin help link from a dialog: new app window (same session).
+  - srv#11 update.sh prunes only dangling images labelled as SSA2.
+  - ui#5 multi-admin: dialog save refused when THAT item changed since opening or a new id is taken meanwhile
+    ("changed by someone else"), dialog stays open; changes to other items do not matter.
+
 ## Decisions since the plan
 - 2026-12-15 (phase 3): NO legacy import of old SSA files (user: not backwards compatible) - drops plan item
   "Import der alten JSON-Dateien" / LegacyImporter.

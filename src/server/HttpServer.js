@@ -70,10 +70,14 @@ class HttpServer {
         req, res, params, query: url.searchParams, user, sid: user ? sid : null,
         ip: req.socket.remoteAddress || '',
         can: (perm) => Boolean(user) && can(user.role, perm),
-        body: await this.#body(req, route.opts.maxBody || MAX_BODY),
+        body: null,
+        auth: null,
         setSession: (id, maxAgeMs) => this.#setCookie(res, id, maxAgeMs),
         status: null, // a handler may set e.g. 202
       };
+      // public routes with their own credentials (API token) check them BEFORE the body is read
+      if (route.opts.auth) ctx.auth = await route.opts.auth(ctx);
+      ctx.body = await this.#body(req, route.opts.maxBody || MAX_BODY);
       const result = await route.handler(ctx);
       if (!res.headersSent) this.#json(res, result === undefined ? 204 : ctx.status || 200, result);
     } catch (e) {
@@ -83,6 +87,7 @@ class HttpServer {
       if (e.issues) body.issues = e.issues;
       if (e.extra) Object.assign(body, e.extra);
       if (e.headers) for (const [k, v] of Object.entries(e.headers)) res.setHeader(k, v);
+      if (!req.readableEnded) req.resume(); // body refused (token) or too large: discard the rest unread, no memory
       this.#json(res, status, body);
     }
   }
@@ -109,7 +114,10 @@ class HttpServer {
       let size = 0;
       req.on('data', (c) => {
         size += c.length;
-        if (size <= limit) chunks.push(c); // beyond the limit: drain without keeping, answer 413 at the end
+        if (size <= limit) return chunks.push(c);
+        chunks.length = 0; // beyond the limit: free what was kept, answer 413 at once, the rest is discarded
+        req.removeAllListeners('data');
+        reject(new HttpError(413, 'request too large'));
       });
       req.on('error', reject);
       req.on('end', () => {
@@ -153,6 +161,7 @@ class HttpServer {
     } catch {
       return this.#json(res, 400, { error: 'bad path' });
     }
+    if (rel.includes('\0')) return this.#json(res, 400, { error: 'bad path' }); // fs would throw (500 + stack in the log)
     const dir = this.sharedDirs.find(([prefix]) => rel.startsWith(prefix));
     let file;
     if (dir) {

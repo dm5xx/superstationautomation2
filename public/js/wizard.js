@@ -589,7 +589,7 @@ const CheckWizard = {
       httpOk: () => [W.form(...url('http://amp.local/'), ...waitRow())],
       jsonValue: () => [W.form(...url('http://amp.local/api/status'),
         ...field('JSON path', W.input(data, 'path', { id: 'wkPath', required: true, placeholder: 'state or $.amp.temp' }), 'check.conditions'),
-        ...field('Compare', W.select(data, 'op', [['eq', '='], ['ne', '≠'], ['lt', '<'], ['gt', '>'], ['le', '≤'], ['ge', '≥']])),
+        ...field('Compare', W.select(data, 'op', CMP_OPS)),
         ...field('Value', W.input(data, 'value', { id: 'wkValue', required: true, placeholder: 'ready or 60' })), ...waitRow())],
       flexTxOff: () => [W.form(...radio(), ...waitRow())],
       flexBand: () => [W.form(...radio(), ...field('Band', W.select(data, 'band', ChainTemplates.BANDS.map((b) => [b.name, `${b.name} (${b.minHz / 1e6}-${b.maxHz / 1e6} MHz)`]))), ...waitRow())],
