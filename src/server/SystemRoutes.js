@@ -7,15 +7,32 @@ const MAX_BACKUP = 32 * 1024 * 1024;
  * Phase 5: GET /execute (API token, StreamDeck & co), token management, backup / restore, device discovery and the
  * update notice. Token texts are stored and shown in plain text (user decision 2026-12-15).
  */
-function addSystemRoutes(r, { tokens, engine, throttle, backup, discovery, updates, clock, network, audit }) {
+function addSystemRoutes(r, { tokens, engine, throttle, backup, discovery, updates, clock, network, audit, snapshots, switcher, rules, config }) {
   const tokenOf = (ctx) => {
     const auth = ctx.req.headers.authorization || '';
     const m = /^Bearer\s+(\S+)$/i.exec(auth);
     return m ? m[1] : ctx.query.get('token');
   };
 
-  // StreamDeck: http://<ssa>/execute?command=<button title or id>&token=<token>. Fires like the dashboard (TX rules,
-  // queue, conflict rule apply) and answers 202 with the run at once; progress is in the UI and the log.
+  // StreamDeck & co (phase 5, extended in phase 11). Exactly one action per call, each needs its token right:
+  //   ?command=<button title|id>                         fire       202 + run (TX rules, queue, conflict apply)
+  //   ?snapshot=<name>[&reachable=1]                     snapshot   202 + run; missing/offline device -> 409 unless reachable=1
+  //   ?flex=<radio name|id>&rules=on|off                 flex       200
+  //   ?device=<name|id>&bank=<n>&pin=<0-15>&on=1|0       switch     200 when done, 409 + code (tx/hold/unknown/busy/offline)
+  //   ?device=<name|id>&bank=<n>&value=<0-65535>         switch     (like a bank view click: never queued, no override)
+  //   ?stop=all                                          stop       emergency stop: every run cancelled + rolled back
+  const ACTIONS = { command: 'fire', snapshot: 'snapshot', flex: 'flex', device: 'switch', stop: 'stop' };
+  const intOf = (q, key) => {
+    const v = q.get(key);
+    if (v === null || !/^\d{1,6}$/.test(v)) throw new HttpError(400, `"${key}" must be a whole number`);
+    return Number(v);
+  };
+  const byIdOrName = (list, key, what) => {
+    const lower = key.toLowerCase();
+    const hit = list.find((x) => x.id === key) || list.find((x) => x.name.toLowerCase() === lower);
+    if (!hit) throw new HttpError(404, `${what} "${key}" does not exist`);
+    return hit;
+  };
   r.get('/execute', { public: true }, async (ctx) => {
     const wait = throttle.retryAfter(ctx.ip);
     if (wait > 0) {
@@ -25,19 +42,53 @@ function addSystemRoutes(r, { tokens, engine, throttle, backup, discovery, updat
     }
     const text = tokenOf(ctx);
     if (!text) throw new HttpError(401, 'token required (?token=... or Authorization: Bearer ...)');
+    const q = ctx.query;
+    const given = Object.keys(ACTIONS).filter((k) => q.has(k));
+    if (given.length !== 1) throw new HttpError(400, 'give exactly one of "command", "snapshot", "flex", "device" or "stop"');
+    const action = given[0];
     let token;
     try {
-      token = await tokens.use(text, ctx.ip);
+      token = await tokens.use(text, ctx.ip, { right: ACTIONS[action] });
     } catch (e) {
       if (e.status === 401) throttle.fail(ctx.ip);
       throw e;
     }
     throttle.success(ctx.ip);
-    const command = ctx.query.get('command');
-    if (!command) throw new HttpError(400, '"command" is required (button title or id)');
-    const run = engine.fire(command, { user: `token "${token.name}"`, source: 'execute' });
-    ctx.status = 202;
-    return { run: run.id, button: run.buttonId, title: run.title, state: run.state };
+    const user = `token "${token.name}"`;
+    const value = q.get(action);
+    if (action !== 'stop' && !value) throw new HttpError(400, `"${action}" needs a value`);
+    if (action === 'command') {
+      const run = engine.fire(value, { user, source: 'execute' });
+      ctx.status = 202;
+      return { run: run.id, button: run.buttonId, title: run.title, state: run.state };
+    }
+    if (action === 'snapshot') {
+      const { run, skipped } = await snapshots.load(value, { user, reachableOnly: q.get('reachable') === '1', source: 'execute' });
+      ctx.status = 202;
+      return { run: run.id, title: run.title, state: run.state, skipped };
+    }
+    if (action === 'flex') {
+      const radio = byIdOrName(config.get().flexRadios, value, 'Flex radio');
+      const on = q.get('rules');
+      if (on !== 'on' && on !== 'off') throw new HttpError(400, '"rules" must be on or off');
+      return { radio: radio.id, ...(await rules.setEnabled(radio.id, on === 'on', { user })) };
+    }
+    if (action === 'device') {
+      const device = byIdOrName(config.get().devices, value, 'device');
+      const req = { bank: intOf(q, 'bank') };
+      if (q.has('value')) req.value = intOf(q, 'value');
+      else {
+        req.pin = intOf(q, 'pin');
+        const on = q.get('on');
+        if (on !== '1' && on !== '0') throw new HttpError(400, '"on" must be 1 or 0 (or give "value" for the whole bank)');
+        req.on = on === '1';
+      }
+      const info = await switcher.switch(device.id, req, { user, override: false });
+      const values = info && info.status ? info.status.values : [];
+      return { device: device.id, bank: req.bank, value: Number.isInteger(values[req.bank]) ? values[req.bank] : null };
+    }
+    if (value !== 'all') throw new HttpError(400, 'use stop=all');
+    return engine.stopAll({ user, source: 'execute' });
   });
 
   const serverTime = () => {

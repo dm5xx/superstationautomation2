@@ -83,7 +83,9 @@ class DevicesCard {
       edit.addEventListener('click', () => this.edit(d));
       const del = el('button', { className: 'x d', textContent: 'Delete' });
       del.addEventListener('click', () => this.remove(d));
-      const row = el('tr', {}, el('td', {}, d.name, ' ', simTag(d)), el('td', { className: 'pv', textContent: d.id }),
+      const real = d.simulated ? el('button', { className: 'x mini mkreal', textContent: 'Make real', title: 'Replace the simulated device by the real one (address only, everything else stays)' }) : null;
+      if (real) real.addEventListener('click', () => MakeReal.open(this.live, 'device', d));
+      const row = el('tr', {}, el('td', {}, d.name, ' ', simTag(d), real ? ' ' : null, real), el('td', { className: 'pv', textContent: d.id }),
         el('td', { className: 'br', textContent: `${d.host}:${d.port}` }), el('td', { textContent: d.transport.toUpperCase() }),
         el('td', { textContent: String(d.banks) }),
         el('td', { textContent: this.live.txSourceText(d) }),
@@ -99,7 +101,7 @@ class DevicesCard {
     const cfg = this.live.config;
     const d = device ? clone(device) : {
       id: '', name: '', kind: 'dc3', host: '', port: 80, transport: 'ws', banks: 1, txSource: 'none', holdMs: 0, simulated: false,
-      heartbeatMs: 5000, failLimit: 3, offlineAfterMs: 30000, offlineButtonId: null, onlineButtonId: null, ...(preset || {}),
+      heartbeatMs: 5000, failLimit: 3, offlineAfterMs: 30000, offlineButtonId: null, onlineButtonId: null, pos: null, ...(preset || {}),
     };
     const name = el('input', { id: 'dName', value: d.name, required: true, maxLength: 60 });
     const id = el('input', { id: 'dId', value: d.id, readOnly: true, className: 'pv' });
@@ -157,7 +159,7 @@ class DevicesCard {
         });
         await mutateConfig(this.live, (c) => {
           const i = c.devices.findIndex((x) => x.id === d.id);
-          if (i >= 0) c.devices[i] = d;
+          if (i >= 0) c.devices[i] = { ...d, pos: c.devices[i].pos }; // the place in the Overview may have moved meanwhile
           else c.devices.push(d);
         });
         Toast.show(`${d.name} saved.`);

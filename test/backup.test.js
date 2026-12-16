@@ -68,7 +68,7 @@ test('BackupStore: names with kind, label and UTC stamp; newest first; keeps 5 p
   assert.strictEqual(BackupStore.parse('pre-reset-20261315-103000-123'), null);
 });
 
-for (const configFile of ['config-v1.json', 'config-v2.json', 'config-v3.json', 'config-v4.json']) {
+for (const configFile of ['config-v1.json', 'config-v2.json', 'config-v3.json', 'config-v4.json', 'config-v5.json']) {
   test(`data upgrade: ${configFile} + users/tokens/snapshot v1 -> current, pre-update backup with the old files first`, async (t) => {
     const dir = oldData(t, { configFile });
     const before = readJson(dir, 'config.json');
@@ -78,7 +78,8 @@ for (const configFile of ['config-v1.json', 'config-v2.json', 'config-v3.json', 
     const res = await new DataUpgrade({ store, backups, clock, app: APP }).run();
     assert.strictEqual(res.from, '0.1.2');
     assert.deepStrictEqual(res.migrated, ['config.json', 'tokens.json']);
-    assert.deepStrictEqual(readJson(dir, 'tokens.json').tokens.map((x) => [x.name, x.clone]), [['StreamDeck', false]], 'tokens v1 -> v2: no clone right');
+    assert.deepStrictEqual(readJson(dir, 'tokens.json').tokens.map((x) => [x.name, x.clone]), [['StreamDeck', false]], 'tokens v1 -> v3: no clone right');
+    assert.deepStrictEqual(readJson(dir, 'tokens.json').tokens[0].rights, ['fire'], 'tokens v2 -> v3: only "fire buttons"');
     assert.match(res.backup, /^pre-update-0\.1\.2-0\.2\.0-20261215-100000-000\.json$/);
     const saved = readJson(dir, `backups/${res.backup}`);
     assert.deepStrictEqual(saved.config, before, 'the backup holds the file as it was');
@@ -126,7 +127,7 @@ test('data upgrade refuses newer, invalid and unreadable data and changes nothin
   const cases = [
     ['config.json', { ...validConfig(), schemaVersion: CONFIG_VERSION + 1 }, 'newer'],
     ['users.json', { schemaVersion: 2, users: [] }, 'newer'],
-    ['tokens.json', { schemaVersion: 3, tokens: [] }, 'newer'],
+    ['tokens.json', { schemaVersion: 4, tokens: [] }, 'newer'],
     ['tokens.json', { schemaVersion: 99, tokens: [] }, 'newer'],
     ['snapshots/x.json', { schemaVersion: 7, name: 'x' }, 'newer'],
     ['config.json', { ...validConfig(), devices: [{ id: 'broken' }] }, 'invalid'],

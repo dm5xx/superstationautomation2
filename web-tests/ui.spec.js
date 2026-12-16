@@ -5,7 +5,7 @@ const { test, expect } = require('@playwright/test');
 test.describe.configure({ mode: 'serial' });
 
 async function login(page, name, password) {
-  await page.goto('/');
+  await page.goto('/#dashboard');
   await page.fill('#lName', name);
   await page.fill('#lPass', password);
   await page.click('#loginBtn');
@@ -14,7 +14,7 @@ async function login(page, name, password) {
 test('first run: setup form creates the admin, shell with logo and tabs', async ({ page }) => {
   const errors = [];
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
-  await page.goto('/');
+  await page.goto('/#dashboard');
   await expect(page.locator('#loginTitle')).toHaveText('Create the first admin');
   await page.fill('#lName', 'admin');
   await page.fill('#lPass', 'geheim123');
@@ -29,7 +29,7 @@ test('first run: setup form creates the admin, shell with logo and tabs', async 
   await page.click('dialog[open] button:has-text("Start empty")');
   await expect(page.locator('dialog[open]')).toHaveCount(0);
   await expect(page.locator('header h1 img')).toHaveAttribute('src', 'logo.svg');
-  await expect(page.locator('#tabs button')).toHaveText(['Dashboard', 'Devices', 'Snapshots', 'Flex', 'Settings', 'Log']);
+  await expect(page.locator('#tabs button')).toHaveText(['Overview', 'Dashboard', 'Devices', 'Snapshots', 'Flex', 'Settings', 'Log']);
   await expect(page.locator('#who')).toContainText('admin');
   await expect(page.locator('#live')).toHaveText('online');
   expect(errors, 'no console errors (CSP etc.)').toEqual([]);
@@ -54,7 +54,7 @@ test('operator sees no settings tab and cannot open it by URL', async ({ page })
   await expect(page.locator('#who')).toContainText('Operator');
   await expect(page.locator('#tabs button[data-tab="settings"]')).toBeHidden();
   await page.goto('/#settings');
-  await expect(page.locator('#tab-dashboard')).toBeVisible();
+  await expect(page.locator('#tab-overview')).toBeVisible();
   await expect(page.locator('#tab-settings')).toBeHidden();
 });
 
@@ -294,8 +294,14 @@ test('snapshots: save, change a relay, load restores it (run in the dashboard), 
   await page.locator('.devblock[data-device="remotius"] .bank[data-bank="4"] .key[data-pin="5"]').click();
   await expect.poll(async () => (await devValues(page))[4]).not.toBe(before[4]);
   await page.click('#tabs button[data-tab="snapshots"]');
-  page.once('dialog', (d) => d.accept());
   await page.locator('#snapRows tr[data-snapshot="cq_test"] button', { hasText: 'Load' }).click();
+  // phase 11: preview first - bank 4 is the only changed bank
+  const prev = page.locator('#snapPreview');
+  await expect(prev.locator('h2')).toHaveText('Load snapshot cq_test');
+  await expect(prev.locator('tr[data-device="remotius"]')).toHaveAttribute('data-state', 'ok');
+  await expect(prev.locator('.snapb.chg')).toHaveCount(1);
+  await expect(prev.locator('.snapb.chg')).toContainText('B4');
+  await prev.locator('button', { hasText: /^Load$/ }).click();
   await expect(page).toHaveURL(/#dashboard$/);
   const run = liveRun(page);
   await expect(run.locator('summary b')).toHaveText('Snapshot cq_test');

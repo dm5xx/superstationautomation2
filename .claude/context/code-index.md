@@ -28,7 +28,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
 
 ### src/app/
 
-- **App.js (190)**
+- **App.js (197)**
 - **RecoveryApp.js (77)**
 
 ### src/core/
@@ -44,8 +44,12 @@ Types and public methods per header, line counts, constants and UI functions. Op
 - **Health.js (17)**
   classes: `Health`
 - **NetworkSettings.js (37)**
-- **SnapshotService.js (148)**
+- **OverviewLayout.js (49)**
+  classes: `OverviewLayout`
+- **SnapshotService.js (189)**
   classes: `SnapshotService`
+- **StatusService.js (105)**
+  classes: `StatusService`
 - **UpdateChecker.js (119)**
   classes: `UpdateChecker`
 - **WebhookNotifier.js (134)**
@@ -54,10 +58,10 @@ Types and public methods per header, line counts, constants and UI functions. Op
 
 ### src/core/auth/
 
-- **Roles.js (24)**
+- **Roles.js (25)**
 - **SessionManager.js (101)**
   classes: `SessionManager, LoginThrottle`
-- **TokenService.js (221)**
+- **TokenService.js (234)**
   classes: `TokenError, TokenService`
 - **UserService.js (187)**
   classes: `AuthError, UserService`
@@ -75,7 +79,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
   classes: `RecoveryAuthError, RecoveryService`
 - **ResetService.js (54)**
   classes: `ResetService`
-- **TransferService.js (504)**
+- **TransferService.js (525)**
   classes: `TransferService`
 
 ### src/core/exec/
@@ -93,13 +97,13 @@ Types and public methods per header, line counts, constants and UI functions. Op
   classes: `DeviceRegistry`
 - **DeviceWatch.js (143)**
   classes: `DeviceWatch`
-- **ExecutionEngine.js (307)**
+- **ExecutionEngine.js (325)**
   classes: `NotFoundError, ExecutionEngine`
 - **RefusedError.js (17)**
   classes: `RefusedError`
-- **StepExecutor.js (116)**
+- **StepExecutor.js (122)**
   classes: `StepExecutor`
-- **TxGuard.js (241)**
+- **TxGuard.js (256)**
   classes: `TxGuard`
 
 ### src/core/flex/
@@ -113,12 +117,12 @@ Types and public methods per header, line counts, constants and UI functions. Op
 
 ### src/core/model/
 
-- **ConfigValidator.js (350)**
+- **ConfigValidator.js (363)**
   classes: `ConfigValidator`
 - **Issues.js (98)**
   classes: `ValidationError, Issues`
 - **Limits.js (23)**
-- **Migrations.js (78)**
+- **Migrations.js (88)**
   classes: `Migrations`
 - **SnapshotValidator.js (39)**
   classes: `SnapshotValidator`
@@ -140,17 +144,18 @@ Types and public methods per header, line counts, constants and UI functions. Op
 - **DataRoutes.js (129)**
 - **ExecRoutes.js (52)**
 - **FlexRoutes.js (22)**
-- **HttpServer.js (183)**
+- **HttpServer.js (185)**
   classes: `HttpServer`
 - **LiveHub.js (120)**
   classes: `LiveHub`
 - **NotifyRoutes.js (28)**
+- **OverviewRoutes.js (21)**
 - **RecoveryRoutes.js (44)**
 - **Router.js (56)**
   classes: `HttpError, Router`
 - **SimulatorRoutes.js (25)**
-- **StationRoutes.js (45)**
-- **SystemRoutes.js (101)**
+- **StationRoutes.js (61)**
+- **SystemRoutes.js (152)**
 
 ### electron/
 
@@ -160,7 +165,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
 
 - **api.test.js (171)**
 - **audit.test.js (128)**
-- **backup.test.js (257)**
+- **backup.test.js (258)**
 - **dc3-link.test.js (140)**
 - **dc3-sim.test.js (123)**
 - **delivery.test.js (94)**
@@ -171,9 +176,10 @@ Types and public methods per header, line counts, constants and UI functions. Op
 - **harness.js (51)**
 - **health.test.js (11)**
 - **manual.test.js (26)**
-- **model.test.js (217)**
+- **model.test.js (236)**
+- **overview.test.js (253)**
 - **sim.test.js (252)**
-- **station.test.js (162)**
+- **station.test.js (199)**
 - **store-auth.test.js (148)**
 - **system.test.js (320)**
 - **transfer.test.js (317)**
@@ -181,11 +187,11 @@ Types and public methods per header, line counts, constants and UI functions. Op
 
 ### web-tests/
 
-- **demo.spec.js (199)**
-- **manual.spec.js (133)**
+- **demo.spec.js (357)**
+- **manual.spec.js (193)**
 - **serve-demo.js (17)**
 - **serve.js (48)**
-- **ui.spec.js (597)**
+- **ui.spec.js (603)**
 
 ### tools/
 
@@ -195,13 +201,13 @@ Types and public methods per header, line counts, constants and UI functions. Op
 
 ### public/
 
-- **index.html (278)**
+- **index.html (314)**
 - **recovery.html (44)**
-- style.css (289)
+- style.css (326)
 
 ### public/js/
 
-- **app.js (301)**
+- **app.js (304)**
   classes: `LoginView, PasswordDialog, UsersCard, Shell`
 - **core.js (158)**
   classes: `ApiError`
@@ -213,7 +219,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
   classes: `BankView`
 - **editor.js (540)**
   classes: `ButtonEditor`
-- **flex.js (224)**
+- **flex.js (226)**
   classes: `FlexView`
 - **live.js (215)**
   classes: `Live`
@@ -221,11 +227,13 @@ Types and public methods per header, line counts, constants and UI functions. Op
   classes: `LogView`
 - **notify.js (118)**
   classes: `NotifyCard`
+- **overview.js (245)**
+  classes: `OverviewView`
 - **recovery.js (80)**
   classes: `RecoveryPage`
-- **settings.js (295)**
+- **settings.js (297)**
   classes: `DevicesCard, GroupsCard, ButtonsCard`
-- **snapshots.js (156)**
+- **snapshots.js (233)**
   classes: `SnapshotView`
-- **system.js (427)**
+- **system.js (511)**
   classes: `DiscoveryDialog, TokensCard, BackupCard, UpdateCard, NetworkCard, SimulatorCard`

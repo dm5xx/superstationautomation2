@@ -92,6 +92,7 @@ class ConfigValidator {
     is.int(d.heartbeatMs, `${p}.heartbeatMs`, L.MIN_HEARTBEAT_MS, L.MAX_HEARTBEAT_MS);
     is.int(d.failLimit, `${p}.failLimit`, 1, L.MAX_FAIL_LIMIT);
     is.int(d.offlineAfterMs, `${p}.offlineAfterMs`, 0, L.MAX_TIMEOUT_MS);
+    this.#pos(is, d.pos, `${p}.pos`);
     if (is.bool(d.simulated, `${p}.simulated`) && d.simulated) {
       if (d.host !== L.SIM_HOST) is.add(`${p}.host`, `a simulated device runs on ${L.SIM_HOST}`);
       if (Number.isInteger(d.banks) && d.banks > L.MAX_SIM_BANKS) is.add(`${p}.banks`, `a simulated device has at most ${L.MAX_SIM_BANKS} banks`);
@@ -148,6 +149,17 @@ class ConfigValidator {
     check(config.flexRadios, 'flexRadios');
   }
 
+  /** Place in the Overview topology (phase 11): null (automatic) or {x, y}, both 0-1 of the drawing area. */
+  #pos(is, pos, p) {
+    if (pos === null) return;
+    if (!is.object(pos, p)) return;
+    for (const k of ['x', 'y']) {
+      if (typeof pos[k] !== 'number' || !Number.isFinite(pos[k]) || pos[k] < 0 || pos[k] > 1) is.add(`${p}.${k}`, 'must be a number from 0 to 1');
+    }
+    const extra = Object.keys(pos).filter((k) => k !== 'x' && k !== 'y');
+    if (extra.length) is.add(p, `unknown field ${extra.join(', ')}`);
+  }
+
   #radio(is, r, p) {
     is.string(r.id, `${p}.id`, { pattern: ID });
     is.string(r.name, `${p}.name`, { max: 60 });
@@ -156,6 +168,7 @@ class ConfigValidator {
     is.int(r.settleMs, `${p}.settleMs`, 0, L.MAX_SETTLE_MS);
     is.int(r.quietMs, `${p}.quietMs`, 0, L.MAX_QUIET_MS);
     is.bool(r.rulesEnabled, `${p}.rulesEnabled`);
+    this.#pos(is, r.pos, `${p}.pos`);
     if (is.bool(r.simulated, `${p}.simulated`) && r.simulated && r.host !== L.SIM_HOST) {
       is.add(`${p}.host`, `a simulated radio runs on ${L.SIM_HOST}`);
     }

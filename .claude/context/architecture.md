@@ -24,7 +24,8 @@ src/index.js CLI/Docker entry (env SSA_DATA_DIR, PORT, SSA_HOST, SSA_RELEASE_URL
 Core never requires adapters or server. node:crypto is only used in adapters.
 
 ## Persistence (data dir: SSA_DATA_DIR, default ./data, gitignored)
-- `config.json` {schemaVersion:5, devices, flexRadios, buttons, groups, settings:{updateCheck, simulator, notifications, network?}}.
+- `config.json` {schemaVersion:6, devices, flexRadios, buttons, groups, settings:{updateCheck, simulator, notifications, network?}}.
+  v5 -> v6 (phase 11) adds pos:null to every device and Flex radio.
   v4 -> v5 adds per device heartbeatMs 5000, failLimit 3, offlineAfterMs 30000, offlineButtonId/onlineButtonId null and
   settings.notifications {webhooks:[]}. v3 -> v4
   adds simulated:false + settings.simulator {controlPort:15900}. v1 -> v2 adds
@@ -34,7 +35,8 @@ Core never requires adapters or server. node:crypto is only used in adapters.
 - `users.json` {schemaVersion:1, users:[{name, role, hash, createdAt}]}; hash = `scrypt$N$r$p$salt$key`.
 - `snapshots/<name>.json` {schemaVersion:1, name, createdAt, createdBy, devices:[{deviceId, name, banks:[values]}]};
   names `[A-Za-z0-9_-]{1,60}`, unique case-insensitively (Windows). `log/*.jsonl` (phase 2).
-- `tokens.json` {schemaVersion:2, tokens:[{id, name, token (PLAIN, user decision), enabled, clone (v2), validFrom, validUntil (ISO|null),
+- `tokens.json` {schemaVersion:3, tokens:[{id, name, token (PLAIN, user decision), enabled, clone (v2), rights (v3) ⊂
+  fire|snapshot|flex|switch|stop (v2 -> v3: ['fire']), validFrom, validUntil (ISO|null),
   windows:[{days 0-6 (0=Sun), from, to 'HH:MM'}], createdAt, lastUsedAt, lastUsedIp}]}. Owned by TokenService.
 - `meta.json` {schemaVersion:1, appVersion, startedAt} (phase 10): the version that last ran on the data.
 - `backups/<kind>-[<label>-]<UTC stamp>.json` (phase 10): full backups made by SSA² itself; `audit/YYYY-MM.jsonl`.
@@ -45,8 +47,8 @@ Core never requires adapters or server. node:crypto is only used in adapters.
 ## Data model (config.json), validated by ConfigValidator, no silent defaults
 - device {id, name, kind:'dc3', host, port, transport:'ws'|'http', banks 1-64, txSource:'none'|'ptt', holdMs, simulated,
   heartbeatMs 1000-60000, failLimit 1-10, offlineAfterMs 0-3600000, offlineButtonId|null (must not switch the device
-  itself, steps + errorSteps), onlineButtonId|null}
-- flexRadio {id, name, host, port, settleMs, quietMs, rulesEnabled, simulated, rules:[{id, name, minHz, maxHz (inclusive), buttonId}]}
+  itself, steps + errorSteps), onlineButtonId|null, pos: {x, y} 0-1 | null (Overview place, null = automatic)}
+- flexRadio {id, name, host, port, settleMs, quietMs, rulesEnabled, simulated, pos, rules:[{id, name, minHz, maxHz (inclusive), buttonId}]}
   (Flex as TX source of a device is derived from the rule chains by flexMembership, not stored on the device)
 - button {id, title, alt, style:{accent,bg,fg #rrggbb}, steps[1..200], errorSteps[]}
 - step: every step has delayMs (wait AFTER the step).
@@ -236,12 +238,31 @@ createApp -> DataUpgrade.run() --ok--> createStation (as before)
 - UI: js/data.js (confirmRestore, BackupList, TransferCard + import dialog, CloneCard, ResetCard, AuditCard);
   Export buttons in the button list and the snapshot list; token form "Clone" checkbox; core.js copyText().
 
+## Phase 11: overview, emergency stop, status API, /execute rights, snapshot preview, make real (decisions in progress.md)
+- core/StatusService: read-only status document for GET /api/status (public, CORS *, no hosts/ports/secrets): app,
+  uptime, devices (reach, via, latency, banks, tx, ptt sources from TxGuard.activeSources), flex (txHz, mode, interlock,
+  rules), runs {active, last 10, queued} (no dry runs), counters sinceStart/today (server local day): runs, errors,
+  overrides, reconnects. Fed by observe() on the event log (tap in App) and device/radio link changes.
+- core/OverviewLayout.arrange(positions) -> one config save (rounded 4 decimals; unchanged = no save; audit).
+- ExecutionEngine.stopAll({user, source}): every active run aborted as 'cancelled' (rollback, no error chain), log
+  'emergency-stop', live warning to everybody. A run cancelled while QUEUED rolls back nothing (StepExecutor).
+- SnapshotService.plan/preview/load({reachableOnly})/loadFile: preview = per device state ok|offline|missing and
+  banks {now, stored, changed}; live load with an unreachable device -> 409 code 'unreachable' unless reachableOnly.
+  File snapshots (TransferService.snapshotOf: export envelope or bare doc) match devices by id, then name; not saved.
+- Tokens v3 `rights`; /execute (SystemRoutes): command|snapshot(+reachable=1)|flex(+rules=on|off)|
+  device(+bank,+pin+on|+value)|stop=all, each needs its right (403), exactly one action (400).
+- UI: js/overview.js (OverviewView = FIRST and default tab: SVG topology, drag -> PUT /api/overview/positions,
+  "Automatic layout"; emergencyStop() for header #estop), snapshots.js snapshotPreviewDialog (#snapPreview) +
+  "Load from file", system.js TOKEN_RIGHTS checkboxes + example URLs, MakeReal (host/port only, usage count) used by
+  Devices rows, Flex tab and Settings > Simulator "Take over demo".
+
 ## Auth
 - First run: no user -> UI shows setup form, POST /api/auth/setup creates the first admin (once, race-safe).
 - Session: random id in memory (restart = logout), cookie `ssa_sid` HttpOnly SameSite=Strict, sliding 14 days.
   Role looked up per request (role change applies at once); password change/removal ends the user's sessions.
 - Roles (core/auth/Roles.js): admin = all; operator = config.read, chain.fire, bank.switch, snapshot.load/save,
-  tx.override, flex.rules, log.read. Admin only: tokens.manage, backup.manage. Routes declare `{public}` or `{perm}`.
+  tx.override, flex.rules, log.read, emergency.stop, overview.arrange. Admin only: tokens.manage, backup.manage,
+  audit.read. Routes declare `{public}` or `{perm}`.
 - Login throttle: 5 failures per IP in 15 min -> 60 s lock (429 + Retry-After).
 - CSRF: SameSite=Strict + bodies must be application/json (415 otherwise). Body limit 1 MiB.
 - Static: only public/, CSP `default-src 'self'` (no inline script/style in the UI).
@@ -263,6 +284,9 @@ also returns server {now, timeZone, offsetMin}), GET /api/backup (attachment), P
 Phase 6: GET /api/network (config.write).
 Phase 8: GET /api/simulator (config.read: state + nextPort), POST /api/simulator/demo (config.write).
 Phase 9: GET /api/watch, GET /api/notifications, POST /api/notifications/test.
+Phase 11: GET /api/status (public, CORS *), POST /api/emergency-stop (emergency.stop), PUT /api/overview/positions
+{positions} (overview.arrange), GET /api/snapshots/:name/preview, POST /api/snapshots/:name/load {reachableOnly},
+POST /api/snapshot-file/preview|load {file, reachableOnly} (snapshot.load).
 WS /live (session cookie, same Origin): hello (+radios, txSources, update, simulator), device, tx, txSources, flex, run,
 warning, notice, config, update, simulator messages.
 

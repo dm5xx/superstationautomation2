@@ -19,6 +19,7 @@
 <script src="js/system.js" defer></script>
 <script src="js/notify.js" defer></script>
 <script src="js/data.js" defer></script>
+<script src="js/overview.js" defer></script>
 <script src="js/app.js" defer></script>
 </head>
 <body>
@@ -41,6 +42,7 @@
 <header>
   <h1><img src="logo.svg" alt="SuperStationAutomation² – NG Automation"></h1>
   <nav id="tabs">
+    <button data-tab="overview">Overview</button>
     <button data-tab="dashboard">Dashboard</button>
     <button data-tab="devices">Devices</button>
     <button data-tab="snapshots">Snapshots</button>
@@ -52,6 +54,7 @@
     <span id="flexBadges" class="devs"></span>
     <span id="devBadges" class="devs"></span>
     <span id="queue" class="b tx" hidden></span>
+    <button id="estop" class="estop" data-perm="emergency.stop" title="Emergency stop: stops every running and waiting chain at once and rolls it back">STOP</button>
     <a id="updBadge" class="b upd" target="_blank" rel="noopener" hidden></a>
     <span id="live" class="b disconnected">offline</span>
     <button id="who" class="who" title="Change password"></button>
@@ -59,6 +62,33 @@
   </div>
 </header>
 <main>
+  <section id="tab-overview">
+    <div class="card">
+      <h2>Station <button class="x mini" id="ovReset" hidden>Automatic layout</button></h2>
+      <p class="l"><span id="ovHint"></span> Line: green online (label = latency), orange HTTP fallback or connecting, grey offline, red transmitting.</p>
+      <p class="l" id="ovEmpty" hidden>No devices or radios yet. An admin adds them under Settings (or loads the demo setup).</p>
+      <div class="msg err" id="ovMsg"></div>
+      <div id="ovPic" class="ovpic"></div>
+    </div>
+    <div class="ovcols">
+      <div class="card">
+        <h2>Running now</h2>
+        <p class="l" id="ovActiveEmpty">Nothing runs.</p>
+        <table><tbody id="ovActive"></tbody></table>
+        <h3>Last runs</h3>
+        <p class="l" id="ovLastEmpty">No run since the start.</p>
+        <table><tbody id="ovLast"></tbody></table>
+      </div>
+      <div class="card">
+        <h2>Counters</h2>
+        <table>
+          <thead><tr><th></th><th class="num">Since start</th><th class="num">Today</th></tr></thead>
+          <tbody id="ovCounters"></tbody>
+        </table>
+        <p class="l" id="ovUptime"></p>
+      </div>
+    </div>
+  </section>
   <section id="tab-dashboard">
     <div class="card" id="runs" hidden>
       <h2>Runs <button class="x mini" id="runsClear" title="Hide the finished runs">Clear finished</button></h2>
@@ -87,7 +117,8 @@
       <div class="msg err" id="snapMsg"></div>
     </div>
     <div class="card">
-      <h2>Snapshots</h2>
+      <h2>Snapshots <button class="x mini" id="snapFromFile" data-perm="snapshot.load" title="Preview and load a snapshot file without saving it">Load from file ...</button></h2>
+      <input type="file" id="snapFile" accept=".json,application/json" hidden>
       <p class="l" id="snapEmpty" hidden>No snapshots yet.</p>
       <table>
         <thead><tr><th>Name</th><th>Devices</th><th>Banks</th><th>Saved</th><th class="w1"></th><th class="w1"></th><th class="w1"></th><th class="w1"></th></tr></thead>
@@ -142,9 +173,13 @@
     </div>
     <div class="card" data-perm="tokens.manage" id="tokCard">
       <h2>API tokens <button class="x mini" id="tokAdd">New token</button></h2>
-      <p class="l">Fire a button from a StreamDeck, a script or another program: <span class="pv br" id="tokUrl"></span>
-        (or the header <span class="pv">Authorization: Bearer &lt;token&gt;</span>). The TX rules apply as on the dashboard.
-        Tokens are stored in plain text: anybody with the token can fire every button.</p>
+      <p class="l">Control SSA² from a StreamDeck, a script or another program with one HTTP GET. Each token may do only
+        what is ticked in it. Instead of <span class="pv">&amp;token=</span> the header
+        <span class="pv">Authorization: Bearer &lt;token&gt;</span> works too. The TX rules apply as on the dashboard; relays
+        are never switched while a device transmits, and a token cannot override an unknown TX state.
+        Tokens are stored in plain text: anybody with a token can do what it allows.</p>
+      <ul class="l tokurls" id="tokUrls"></ul>
+      <p class="l">Read-only station status for dashboards (no token, open in the LAN): <span class="pv br" id="statusUrl"></span></p>
       <p class="l" id="tokEmpty" hidden>No tokens yet.</p>
       <table>
         <thead><tr><th>Name</th><th>Token</th><th>State</th><th>Usage times</th><th>Last use</th><th></th><th></th></tr></thead>
@@ -236,7 +271,8 @@
         hardware. Tick "Simulated" when you add a device or radio. On the simulator page you can press PTT or tune a radio.</p>
       <p class="l" id="simState"></p>
       <div class="row"><a class="x" id="simPage" target="_blank" rel="noopener" hidden>Open simulator page</a>
-        <button class="x" id="simDemo" data-perm="config.write">Load demo setup</button></div>
+        <button class="x" id="simDemo" data-perm="config.write">Load demo setup</button>
+        <button class="x" id="simTakeOver" hidden title="Replace the simulated devices and radios by your real hardware, one by one">Take over demo ...</button></div>
     </div>
     <div class="card">
       <h2>Update</h2>

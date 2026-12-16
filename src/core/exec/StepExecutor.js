@@ -42,15 +42,21 @@ class StepExecutor {
 
   async #switchDc3(step, ctx) {
     const key = `${step.deviceId}:${step.bank}`;
-    if (ctx.touched && !ctx.touched.has(key)) {
-      ctx.touched.set(key, { deviceId: step.deviceId, bank: step.bank, value: this.devices.bankValue(step.deviceId, step.bank) });
+    const first = Boolean(ctx.touched && !ctx.touched.has(key));
+    if (first) ctx.touched.set(key, { deviceId: step.deviceId, bank: step.bank, value: this.devices.bankValue(step.deviceId, step.bank) });
+    let r;
+    try {
+      r = await this.guard.switch(step.deviceId, stepCommand(step), {
+        signal: ctx.signal,
+        session: ctx.session || undefined,
+        onQueued: (txState) => ctx.onQueued && ctx.onQueued(step.deviceId, txState),
+        mayOverride: () => Boolean(ctx.mayOverride && ctx.mayOverride(step.deviceId)),
+      });
+    } catch (e) {
+      // aborted while queued: the command was never sent, so this bank needs no rollback (no wait for TX end)
+      if (first && ctx.signal && ctx.signal.aborted && e === ctx.signal.reason) ctx.touched.delete(key);
+      throw e;
     }
-    const r = await this.guard.switch(step.deviceId, stepCommand(step), {
-      signal: ctx.signal,
-      session: ctx.session || undefined,
-      onQueued: (txState) => ctx.onQueued && ctx.onQueued(step.deviceId, txState),
-      mayOverride: () => Boolean(ctx.mayOverride && ctx.mayOverride(step.deviceId)),
-    });
     return r && r.via === 'http-fallback' ? { text: 'via HTTP fallback (WebSocket down)' } : undefined;
   }
 

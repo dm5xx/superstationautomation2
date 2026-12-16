@@ -115,6 +115,21 @@ class TxGuard extends EventEmitter {
     return 'idle';
   }
 
+  /**
+   * Which source transmits right now (status API, Overview): ptt = banks with a pressed PTT input, flex = ids of
+   * usable radios of this device that transmit. null for an unknown device.
+   * @returns {{ptt:number[], flex:string[]}|null}
+   */
+  activeSources(id) {
+    const e = this.map.get(id);
+    if (!e) return null;
+    const flex = e.flex.filter((r) => {
+      const info = this.radios && this.radios.info(r);
+      return Boolean(info && info.usable && info.transmitting);
+    });
+    return { ptt: e.txSource === 'ptt' ? [...e.banks].sort((a, b) => a - b) : [], flex };
+  }
+
   #rawTx(e) {
     if (e.txSource === 'ptt' && e.banks.size > 0) return true;
     for (const r of e.flex) {

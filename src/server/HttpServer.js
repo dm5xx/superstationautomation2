@@ -20,7 +20,7 @@ const SECURITY_HEADERS = {
 /**
  * HTTP front: the REST API under /api (routes from ApiRoutes) and the static UI from public/ plus the few core
  * files shared with the browser (`sharedFiles`, URL -> file); nothing else is served. GET /execute (API token) goes
- * through the router as well. Routes may set `maxBody` (default 1 MiB). Resolves the session
+ * through the router as well. Routes may set `maxBody` (default 1 MiB) and `cors` (Access-Control-Allow-Origin: *). Resolves the session
  * cookie to a user before a route runs and enforces its permission.
  */
 class HttpServer {
@@ -55,6 +55,8 @@ class HttpServer {
     const found = this.router.match(req.method, url.pathname);
     if (!found.route) return this.#json(res, found.status, { error: found.status === 404 ? 'not found' : 'method not allowed' });
     const { route, params } = found;
+    // read-only public data (GET /api/status) may be fetched by dashboards on other hosts
+    if (route.opts.cors) res.setHeader('Access-Control-Allow-Origin', '*');
     const { sid, user } = this.userOf(req);
     if (!route.opts.public) {
       if (!user) return this.#json(res, 401, { error: 'login required' });

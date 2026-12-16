@@ -101,6 +101,24 @@ class ExecutionEngine extends EventEmitter {
     return this.#public(run);
   }
 
+  /**
+   * Emergency stop (phase 11, user decision 2026-12-15): cancels every active run, the queued ones too; each is
+   * rolled back like a user cancel (no error chain; an error chain already running stops). Flex rules stay as
+   * they are. Logged once as 'emergency-stop' and announced as a warning. @returns {{stopped:{id, title}[]}}
+   */
+  stopAll({ user, source = 'ui' } = {}) {
+    const runs = [...this.active.values()].filter((r) => !r.ctrl.signal.aborted); // already cancelled ones roll back anyway
+    const by = user || 'a user';
+    for (const r of runs) this.#abort(r, new ChainAbort('cancelled', null, `emergency stop by ${by}`));
+    const stopped = runs.map((r) => ({ id: r.id, title: r.button.title }));
+    const entry = { t: new Date(this.clock.now()).toISOString(), title: 'Emergency stop', event: 'emergency-stop', user: user || null, source, runs: stopped.map((r) => r.title) };
+    this.log.append(entry).catch(this.onLogError);
+    this.emit('warning', stopped.length
+      ? `Emergency stop by ${by}: ${stopped.length} chain(s) stopped and rolled back`
+      : `Emergency stop by ${by}: no chain was running`);
+    return { stopped };
+  }
+
   /** Active runs first, then the recently finished ones (newest first). */
   runs() {
     return [...[...this.active.values()].reverse(), ...this.finished].map((r) => this.#public(r));

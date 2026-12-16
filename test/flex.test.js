@@ -39,7 +39,7 @@ function fakeRadio(radio, events) {
   return c;
 }
 
-const radioCfg = (extra = {}) => ({ id: 'flex', name: 'FLEX', host: 'h', port: 4992, settleMs: 200, quietMs: 500, rulesEnabled: true, simulated: false, rules: [], ...extra });
+const radioCfg = (extra = {}) => ({ id: 'flex', name: 'FLEX', host: 'h', port: 4992, settleMs: 200, quietMs: 500, rulesEnabled: true, simulated: false, pos: null, rules: [], ...extra });
 const rule = (id, minHz, maxHz, buttonId) => ({ id, name: id, minHz, maxHz, buttonId });
 
 function flexHarness({ devices, radios = [radioCfg()], buttons = [] }) {
@@ -58,7 +58,7 @@ function flexHarness({ devices, radios = [radioCfg()], buttons = [] }) {
   const radioReg = new FlexRegistry({ createConnection: (r) => { rconns[r.id] = fakeRadio(r, events); return rconns[r.id]; } });
   const interlocks = new InterlockCoordinator({ radios: radioReg, timer });
   const guard = new TxGuard({ clock, timer, devices: registry, radios: radioReg, interlocks });
-  const cfg = { schemaVersion: 5, devices, flexRadios: radios, buttons, groups: [], settings: { updateCheck: false, simulator: { controlPort: 15900 }, notifications: { webhooks: [] } } };
+  const cfg = { schemaVersion: 6, devices, flexRadios: radios, buttons, groups: [], settings: { updateCheck: false, simulator: { controlPort: 15900 }, notifications: { webhooks: [] } } };
   const config = {
     revision: 1, get: () => structuredClone(cfg),
     async save(next) { Object.assign(cfg, next); this.revision += 1; apply(); return this.revision; },

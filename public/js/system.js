@@ -91,6 +91,15 @@ const localToIso = (v) => (v ? new Date(v).toISOString() : null);
 const windowText = (w) => `${DAY_NUM.filter((d) => w.days.includes(d)).map((d) => DAYS[DAY_NUM.indexOf(d)]).join(' ')} ${w.from}-${w.to}`;
 
 /** Admin page "API tokens": name, token (plain text, copy), on/off, validity period, weekly usage windows. */
+/** /execute rights of a token (phase 11, server TOKEN_RIGHTS) with the example call shown in the card. */
+const TOKEN_RIGHTS = [
+  { key: 'fire', text: 'Fire buttons', query: ['command=<button title or id>'] },
+  { key: 'snapshot', text: 'Load snapshots', query: ['snapshot=<name>', 'snapshot=<name>&reachable=1'], note: 'reachable=1: switch only the reachable devices' },
+  { key: 'flex', text: 'Switch Flex rules on/off', query: ['flex=<radio name or id>&rules=on'] },
+  { key: 'switch', text: 'Switch relays and banks', query: ['device=<name or id>&bank=0&pin=3&on=1', 'device=<name or id>&bank=0&value=8'], note: 'one relay, or the whole bank' },
+  { key: 'stop', text: 'Emergency stop', query: ['stop=all'] },
+];
+
 class TokensCard {
   constructor(shell) {
     this.shell = shell;
@@ -111,7 +120,9 @@ class TokensCard {
   }
 
   render() {
-    $('tokUrl').textContent = `${location.origin}/execute?command=<button title or id>&token=<token>`;
+    $('tokUrls').replaceChildren(...TOKEN_RIGHTS.map((r) => el('li', {}, `${r.text}${r.note ? ` (${r.note})` : ''}:`,
+      ...r.query.map((q) => el('div', { className: 'pv br', textContent: `${location.origin}/execute?${q}&token=<token>` })))));
+    $('statusUrl').textContent = `${location.origin}/api/status`;
     if (this.server) {
       const off = this.server.offsetMin;
       const tz = `UTC${off >= 0 ? '+' : '-'}${String(Math.floor(Math.abs(off) / 60)).padStart(2, '0')}:${String(Math.abs(off) % 60).padStart(2, '0')}`;
@@ -129,7 +140,9 @@ class TokensCard {
       del.addEventListener('click', () => this.remove(t));
       const period = [t.validFrom ? `from ${new Date(t.validFrom).toLocaleString()}` : '', t.validUntil ? `until ${new Date(t.validUntil).toLocaleString()}` : ''].filter(Boolean).join(' ');
       const times = [period, ...t.windows.map(windowText)].filter(Boolean).join('; ') || 'any time';
-      const row = el('tr', {}, el('td', {}, t.name, t.clone ? el('span', { className: 'b clone', textContent: 'clone', title: 'May read and replace the whole station' }) : null),
+      const rights = TOKEN_RIGHTS.filter((r) => t.rights.includes(r.key)).map((r) => r.text.toLowerCase()).join(', ') || 'no /execute right';
+      const row = el('tr', {}, el('td', {}, t.name, t.clone ? el('span', { className: 'b clone', textContent: 'clone', title: 'May read and replace the whole station' }) : null,
+        el('div', { className: 'l tokrights', textContent: rights })),
         el('td', {}, el('span', { className: 'pv br tok', textContent: t.token }), ' ', copy),
         el('td', {}, el('span', { className: `b ${t.enabled ? 'connected' : 'disconnected'}`, textContent: t.enabled ? 'on' : 'off' }), ' ', onoff),
         el('td', { className: 'l', textContent: times }),
@@ -151,7 +164,12 @@ class TokensCard {
   }
 
   edit(token) {
-    const t = token ? clone(token) : { name: '', enabled: true, clone: false, validFrom: null, validUntil: null, windows: [] };
+    const t = token ? clone(token) : { name: '', enabled: true, clone: false, rights: ['fire'], validFrom: null, validUntil: null, windows: [] };
+    const rightBoxes = TOKEN_RIGHTS.map((r) => {
+      const box = el('input', { type: 'checkbox', checked: t.rights.includes(r.key) });
+      box.dataset.right = r.key;
+      return el('label', { className: 'chk' }, box, r.text);
+    });
     const name = el('input', { id: 'tName', value: t.name, required: true, maxLength: 40, placeholder: 'e.g. StreamDeck' });
     const enabled = el('input', { type: 'checkbox', id: 'tEnabled', checked: t.enabled });
     const cloneRight = el('input', { type: 'checkbox', id: 'tClone', checked: Boolean(t.clone) });
@@ -178,6 +196,7 @@ class TokensCard {
       title: token ? `Token ${token.name}` : 'New API token',
       wide: true,
       rows: [...field('Name', name), el('span'), el('label', { className: 'chk' }, enabled, 'enabled'),
+        el('label', { textContent: 'May' }), el('div', { className: 'evts', id: 'tRights' }, ...rightBoxes),
         el('span'), el('label', { className: 'chk', title: 'Only for "Clone to or from another SSA²"' }, cloneRight,
           'Clone: may read and replace the WHOLE station (for another SSA²; keep this token secret)'),
         ...field('Valid from', from), ...field('Valid until', until),
@@ -187,6 +206,7 @@ class TokensCard {
       onOk: async () => {
         const body = {
           name: name.value.trim(), enabled: enabled.checked, clone: cloneRight.checked, validFrom: localToIso(from.value), validUntil: localToIso(until.value),
+          rights: rightBoxes.map((l) => l.firstChild).filter((b) => b.checked).map((b) => b.dataset.right),
           windows: [...list.querySelectorAll('.twin')].map((r) => r.read()),
         };
         if (token) {
@@ -362,6 +382,56 @@ class NetworkCard {
 }
 
 /**
+ * "Make real" (phase 11, user request 2026-12-15): turns a simulated device or Flex radio into real hardware. Only
+ * host and port are asked; transport, banks and everything else stay, and so do the buttons, groups and rules that
+ * point at the same id. @returns {Promise<boolean>} true when saved
+ */
+const MakeReal = {
+  /** What points at the device or radio: {buttons, rules}. */
+  usage(cfg, kind, id) {
+    if (kind === 'device') {
+      const buttons = cfg.buttons.filter((b) => usesDevice(b, id));
+      const ids = new Set(buttons.map((b) => b.id));
+      const rules = cfg.flexRadios.reduce((n, r) => n + r.rules.filter((x) => ids.has(x.buttonId)).length, 0);
+      return { buttons: buttons.length, rules };
+    }
+    const needle = `"radioId":${JSON.stringify(id)}`;
+    const radio = cfg.flexRadios.find((r) => r.id === id);
+    return { buttons: cfg.buttons.filter((b) => JSON.stringify([b.steps, b.errorSteps]).includes(needle)).length, rules: radio ? radio.rules.length : 0 };
+  },
+
+  open(live, kind, item, { step = '' } = {}) {
+    return new Promise((resolve) => {
+      let saved = false;
+      const flex = kind === 'flex';
+      const u = MakeReal.usage(live.config, kind, item.id);
+      const host = el('input', { id: 'mrHost', required: true, placeholder: 'IP address or host name', autocomplete: 'off' });
+      const port = el('input', { id: 'mrPort', type: 'number', min: 1, max: 65535, value: flex ? 4992 : 80, required: true });
+      const what = flex ? 'radio' : 'device';
+      const dlg = formDialog({
+        title: `${step}Make ${item.name} real`,
+        okText: 'Make real',
+        cancelText: step ? 'Skip' : 'Cancel',
+        rows: [el('p', { className: 'l full', textContent: `${item.name} runs in the built-in simulator now. Enter the address of the real ${flex ? 'FlexRadio' : 'controller'}; `
+          + `${flex ? 'the rules and settings' : 'the transport, banks, TX source and connection watch'} stay as they are.` }),
+        ...field('Host', host), ...field('Port', port),
+        el('p', { className: 'l full', id: 'mrUsage', textContent: `${u.buttons} button(s) and ${u.rules} rule(s) use this ${what} and stay. Check them afterwards: they switch real hardware from now on.` })],
+        onOk: async () => {
+          await mutateConfig(live, (c) => {
+            const x = (flex ? c.flexRadios : c.devices).find((y) => y.id === item.id);
+            if (!x) throw new Error(`${item.name} no longer exists`);
+            Object.assign(x, { host: host.value.trim(), port: port.valueAsNumber, simulated: false });
+          });
+          saved = true;
+          Toast.show(`${item.name} is real now (${host.value.trim()}:${port.valueAsNumber}).`);
+        },
+      });
+      dlg.addEventListener('close', () => resolve(saved));
+    });
+  },
+};
+
+/**
  * Settings > Simulator (phase 8): state of the built-in simulator, link to its page, "Load demo setup" for an empty
  * station; offerDemo() asks right after the first admin was created.
  */
@@ -372,6 +442,7 @@ class SimulatorCard {
     live.on('simulator', () => this.render());
     live.on('config', () => this.render());
     $('simDemo').addEventListener('click', () => this.#loadDemo());
+    $('simTakeOver').addEventListener('click', () => this.#takeOver());
   }
 
   get empty() {
@@ -394,8 +465,21 @@ class SimulatorCard {
       page.href = s.controlUrl;
       page.title = 'Opens on the computer that runs SSA² (127.0.0.1)';
     }
+    const c = this.live.config;
+    $('simTakeOver').hidden = !this.shell.can('config.write') || !c || ![...c.devices, ...c.flexRadios].some((x) => x.simulated);
     $('simDemo').disabled = !this.empty;
     $('simDemo').title = this.empty ? 'Fill the empty station with a demo setup on the simulator' : 'Only for an empty station (no devices, radios, buttons or groups)';
+  }
+
+  /** "Take over demo": every simulated radio and device, one dialog each (Skip leaves it simulated). */
+  async #takeOver() {
+    const c = this.live.config;
+    const list = [...c.flexRadios.filter((r) => r.simulated).map((r) => ['flex', r]), ...c.devices.filter((d) => d.simulated).map((d) => ['device', d])];
+    let done = 0;
+    for (const [i, [kind, item]] of list.entries()) {
+      if (await MakeReal.open(this.live, kind, item, { step: `${i + 1}/${list.length}: ` })) done += 1;
+    }
+    Toast.show(`${done} of ${list.length} simulated device(s)/radio(s) made real.`);
   }
 
   offerDemo() {

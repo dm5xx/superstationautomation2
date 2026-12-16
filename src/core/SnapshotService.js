@@ -94,28 +94,69 @@ class SnapshotService {
   }
 
   /**
-   * Starts loading a snapshot (or its test run). Devices that no longer exist are skipped; banks above the
-   * device's current bank count too. @returns {{run:object, skipped:string[]}}
+   * What loading `doc` would do (phase 11, decision Q8): per stored device the device here (by id; for a file also
+   * by name, case-insensitive), state ok | offline | missing, and per bank the value now and the stored one.
+   * Banks above the device's current bank count are counted in extraBanks and never sent.
    */
-  async load(name, { user, dryRun = false }) {
-    const doc = await this.get(name);
+  plan(doc, { byName = false } = {}) {
     const cfg = this.config.get();
-    const steps = [];
-    const skipped = [];
-    for (const d of doc.devices) {
-      const dev = cfg.devices.find((x) => x.id === d.deviceId);
-      if (!dev) {
-        skipped.push(`${d.name || d.deviceId} (device no longer exists)`);
-        continue;
-      }
-      if (d.banks.length > dev.banks) skipped.push(`${dev.name}: banks above ${dev.banks - 1} (the device has ${dev.banks} now)`);
-      d.banks.slice(0, dev.banks).forEach((value, bank) => {
-        steps.push({ type: 'dc3', deviceId: dev.id, action: 'bank', bank, value, delayMs: BANK_DELAY_MS });
+    const lower = (t) => String(t || '').toLowerCase();
+    const devices = doc.devices.map((d) => {
+      const label = d.name || d.deviceId;
+      let dev = cfg.devices.find((x) => x.id === d.deviceId);
+      if (!dev && byName && d.name) dev = cfg.devices.find((x) => lower(x.name) === lower(d.name));
+      if (!dev) return { deviceId: d.deviceId, name: label, target: null, state: 'missing', banks: [], extraBanks: 0 };
+      const info = this.devices.info(dev.id);
+      const banks = d.banks.slice(0, dev.banks).map((stored, bank) => {
+        const now = this.devices.bankValue(dev.id, bank);
+        return { bank, stored, now, changed: now !== stored };
       });
+      return {
+        deviceId: d.deviceId, name: label, target: { id: dev.id, name: dev.name }, state: info && info.online ? 'ok' : 'offline',
+        banks, extraBanks: Math.max(0, d.banks.length - dev.banks),
+      };
+    });
+    const unreachable = devices.filter((d) => d.state !== 'ok').map((d) => (d.state === 'missing' ? `${d.name} (not configured here)` : `${d.target.name} (offline)`));
+    const changes = devices.filter((d) => d.state === 'ok').reduce((n, d) => n + d.banks.filter((b) => b.changed).length, 0);
+    return { name: doc.name, createdAt: doc.createdAt, createdBy: doc.createdBy || null, devices, unreachable, changes };
+  }
+
+  /** Preview of a stored snapshot. */
+  async preview(name) {
+    return this.plan(await this.get(name));
+  }
+
+  /**
+   * Starts loading a stored snapshot (or its test run). A live load is refused (409 code unreachable) while a stored
+   * device is missing or offline, unless `reachableOnly`: then only the reachable devices are switched.
+   * @returns {Promise<{run:object, skipped:string[]}>}
+   */
+  async load(name, { user, dryRun = false, reachableOnly = false, source = 'snapshot' }) {
+    return this.#start(await this.get(name), { user, dryRun, reachableOnly, source, file: false });
+  }
+
+  /** Loads a snapshot from a file without saving it (`doc` validated by the caller, devices also matched by name). */
+  loadFile(doc, { user, reachableOnly = false }) {
+    return this.#start(doc, { user, dryRun: false, reachableOnly, source: 'snapshot', file: true });
+  }
+
+  #start(doc, { user, dryRun, reachableOnly, source, file }) {
+    const p = this.plan(doc, { byName: file });
+    if (!dryRun && p.unreachable.length && !reachableOnly) {
+      throw new RefusedError(`snapshot "${doc.name}" not loaded: ${p.unreachable.join(', ')} not reachable. Load the reachable devices only, or try again later.`,
+        { code: 'unreachable', unreachable: p.unreachable });
     }
-    if (steps.length === 0) throw new RefusedError(`snapshot "${name}" has nothing to switch: ${skipped.join('; ')}`, { code: 'empty' });
-    const button = { id: `snapshot-${doc.name}`, title: `Snapshot ${doc.name}`, steps, errorSteps: [] };
-    const run = this.engine.runAdHoc(button, { user, dryRun, source: 'snapshot' });
+    const steps = [];
+    const skipped = [...p.unreachable];
+    for (const d of p.devices) {
+      if (!d.target || (d.state !== 'ok' && !dryRun)) continue;
+      if (d.extraBanks) skipped.push(`${d.target.name}: banks above ${d.banks.length - 1} (the device has ${d.banks.length} now)`);
+      for (const b of d.banks) steps.push({ type: 'dc3', deviceId: d.target.id, action: 'bank', bank: b.bank, value: b.stored, delayMs: BANK_DELAY_MS });
+    }
+    if (steps.length === 0) throw new RefusedError(`snapshot "${doc.name}" has nothing to switch: ${skipped.join('; ')}`, { code: 'empty' });
+    const title = file ? `Snapshot ${doc.name} (file)` : `Snapshot ${doc.name}`;
+    const button = { id: `snapshot-${file ? 'file-' : ''}${doc.name}`, title, steps, errorSteps: [] };
+    const run = this.engine.runAdHoc(button, { user, dryRun, source });
     return { run, skipped };
   }
 

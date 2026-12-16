@@ -1,6 +1,52 @@
 'use strict';
 // Snapshots tab: save the current state of chosen devices under a name, list, show, test, load, delete.
-// Loading runs like a chain on the server (progress in the dashboard run panel).
+// Loading runs like a chain on the server (progress in the dashboard run panel). Phase 11: Load shows a preview
+// with the differences first; a snapshot file can be loaded without saving it.
+
+/**
+ * Preview before loading (decision Q8): per device the values now and stored (changed ones marked), missing or
+ * offline devices listed. @returns {Promise<null|{reachableOnly:boolean}>} null = cancelled
+ */
+function snapshotPreviewDialog(p, title) {
+  return new Promise((resolve) => {
+    const val = (v) => (Number.isInteger(v) ? String(v) : '?');
+    const rows = p.devices.map((d) => {
+      const name = d.target && d.target.name !== d.name ? `${d.name} → ${d.target.name}` : d.name;
+      const state = { ok: ['connected', 'online'], offline: ['disconnected', 'offline'], missing: ['disconnected', 'not configured here'] }[d.state];
+      const banks = d.banks.map((b) => el('span', { className: `snapb${b.changed ? ' chg' : ''}`, title: b.changed ? 'changes' : 'stays',
+        textContent: `B${b.bank} ${b.changed ? `${val(b.now)} → ${b.stored}` : b.stored}` }));
+      const row = el('tr', {}, el('td', { textContent: name }), el('td', {}, el('span', { className: `b ${state[0]}`, textContent: state[1] })),
+        el('td', {}, el('div', { className: 'snapbanks' }, ...banks,
+          d.extraBanks ? el('span', { className: 'l', textContent: ` (+${d.extraBanks} bank(s) the device does not have, skipped)` }) : null)));
+      row.dataset.device = d.deviceId;
+      row.dataset.state = d.state;
+      return row;
+    });
+    const reachable = p.devices.some((d) => d.state === 'ok');
+    const blocked = p.unreachable.length > 0;
+    const choice = { value: null };
+    const btn = (text, cls, value, disabled = false) => {
+      const b = el('button', { className: `x ${cls}`, type: 'button', textContent: text, disabled });
+      b.addEventListener('click', () => { choice.value = value; dlg.close(); });
+      return b;
+    };
+    const dlg = el('dialog', { className: 'wide', id: 'snapPreview' }, el('div', {},
+      el('h2', { textContent: title }),
+      el('p', { className: 'l', textContent: `Saved ${new Date(p.createdAt).toLocaleString()}${p.createdBy ? ` by ${p.createdBy}` : ''}. `
+        + `${p.changes} bank(s) change; every stored bank is sent. Changed banks show "now → stored".` }),
+      el('table', {}, el('thead', {}, el('tr', {}, el('th', { textContent: 'Device' }), el('th', { textContent: 'State' }), el('th', { textContent: 'Banks' }))), el('tbody', {}, ...rows)),
+      blocked ? el('p', { className: 'warn', textContent: `Not reachable: ${p.unreachable.join(', ')}. Load the reachable devices only, or try again later.` }) : null,
+      el('div', { className: 'row' },
+        blocked ? btn('Load reachable devices only', 'p', { reachableOnly: true }, !reachable) : btn('Load', 'p', { reachableOnly: false }),
+        btn('Cancel', '', null))));
+    dlg.addEventListener('close', () => {
+      dlg.remove();
+      resolve(choice.value);
+    });
+    document.body.append(dlg);
+    dlg.showModal();
+  });
+}
 
 class SnapshotView {
   constructor(shell, live) {
@@ -13,6 +59,8 @@ class SnapshotView {
       e.preventDefault();
       this.#save();
     });
+    $('snapFromFile').addEventListener('click', () => $('snapFile').click());
+    $('snapFile').addEventListener('change', () => this.#loadFile());
     live.on('devices', () => this.visible && this.#renderPick());
     live.on('config', () => this.visible && this.#renderPick());
   }
@@ -130,16 +178,45 @@ class SnapshotView {
   }
 
   async #load(s, dry) {
-    if (!dry && !confirm(`Load snapshot ${s.name}? It switches every stored bank of ${s.devices.map((d) => d.name).join(', ')}.`)) return;
     try {
-      const { run, skipped } = await Api.post(`/api/snapshots/${encodeURIComponent(s.name)}/${dry ? 'test' : 'load'}`);
-      if (skipped.length) Toast.show(`Skipped: ${skipped.join('; ')}`, 'warn', 8000);
-      this.live.runs.set(run.id, { ...run, ...(this.live.runs.get(run.id) || {}) });
-      this.shell.dashboard.open.set(run.id, true);
-      location.hash = 'dashboard'; // progress is shown in the run panel
+      let body = {};
+      if (!dry) {
+        const pick = await snapshotPreviewDialog(await Api.get(`/api/snapshots/${encodeURIComponent(s.name)}/preview`), `Load snapshot ${s.name}`);
+        if (!pick) return;
+        body = pick;
+      }
+      this.#started(await Api.post(`/api/snapshots/${encodeURIComponent(s.name)}/${dry ? 'test' : 'load'}`, body));
     } catch (e) {
       Toast.show(e.message, 'err', 6000);
     }
+  }
+
+  /** Snapshot file (export envelope or bare snapshot): preview, then load WITHOUT saving it (saving = import). */
+  async #loadFile() {
+    const f = $('snapFile').files[0];
+    $('snapFile').value = '';
+    if (!f) return;
+    try {
+      let file;
+      try {
+        file = JSON.parse(await f.text());
+      } catch {
+        throw new Error(`${f.name} is not a JSON file`);
+      }
+      const { snapshot, preview } = await Api.post('/api/snapshot-file/preview', { file });
+      const pick = await snapshotPreviewDialog(preview, `Load snapshot ${snapshot.name} from ${f.name}`);
+      if (!pick) return;
+      this.#started(await Api.post('/api/snapshot-file/load', { file, reachableOnly: pick.reachableOnly }));
+    } catch (e) {
+      Toast.show(e.message, 'err', 7000);
+    }
+  }
+
+  #started({ run, skipped }) {
+    if (skipped.length) Toast.show(`Skipped: ${skipped.join('; ')}`, 'warn', 8000);
+    this.live.runs.set(run.id, { ...run, ...(this.live.runs.get(run.id) || {}) });
+    this.shell.dashboard.open.set(run.id, true);
+    location.hash = 'dashboard'; // progress is shown in the run panel
   }
 
   async #remove(s) {

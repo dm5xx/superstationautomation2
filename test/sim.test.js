@@ -196,7 +196,7 @@ test('SimProcess: forks station-sim, the device answers, stop ends the child; a 
   const spec = simSpec({
     ...emptyConfig(),
     settings: { updateCheck: false, simulator: { controlPort: control }, notifications: { webhooks: [] } },
-    devices: [{ id: 'd1', name: 'D1', kind: 'dc3', host: '127.0.0.1', port, transport: 'ws', banks: 2, txSource: 'ptt', holdMs: 0, simulated: true, heartbeatMs: 5000, failLimit: 3, offlineAfterMs: 30000, offlineButtonId: null, onlineButtonId: null }],
+    devices: [{ id: 'd1', name: 'D1', kind: 'dc3', host: '127.0.0.1', port, transport: 'ws', banks: 2, txSource: 'ptt', holdMs: 0, simulated: true, heartbeatMs: 5000, failLimit: 3, offlineAfterMs: 30000, offlineButtonId: null, onlineButtonId: null, pos: null }],
   });
   const ready = await proc.start(spec);
   assert.strictEqual(ready.control, `http://127.0.0.1:${control}`);

@@ -118,18 +118,19 @@ test('migrations run step by step and refuse newer or unversioned documents', ()
   assert.throws(() => m.run({ schemaVersion: 4 }), /newer than this software/);
   assert.throws(() => m.run({}), /schemaVersion missing/);
   assert.throws(() => new Migrations('gap', 3, { 1: (d) => d }).run({ schemaVersion: 1 }), /no migration from schemaVersion 2/);
-  assert.strictEqual(configMigrations.current, 5);
+  assert.strictEqual(configMigrations.current, 6);
 });
 
-test('config migration 1 -> 5 adds rulesEnabled (off), settings, simulated (false) + simulator page port, keeps the rest', () => {
+test('config migration 1 -> 6 adds rulesEnabled (off), settings, simulated (false) + simulator page port, keeps the rest', () => {
   const v1 = validConfig();
   v1.schemaVersion = 1;
   delete v1.flexRadios[0].rulesEnabled;
   delete v1.settings;
-  for (const x of [...v1.devices, ...v1.flexRadios]) delete x.simulated;
+  for (const x of [...v1.devices, ...v1.flexRadios]) { delete x.simulated; delete x.pos; }
   for (const d of v1.devices) for (const k of Object.keys(DEVICE_LINK_DEFAULTS)) delete d[k];
   const { doc } = configMigrations.run(v1);
-  assert.strictEqual(doc.schemaVersion, 5);
+  assert.strictEqual(doc.schemaVersion, 6);
+  assert.ok([...doc.devices, ...doc.flexRadios].every((x) => x.pos === null));
   assert.strictEqual(doc.flexRadios[0].rulesEnabled, false);
   assert.deepStrictEqual(doc.settings, { updateCheck: true, simulator: { controlPort: 15900 }, notifications: { webhooks: [] } });
   assert.ok([...doc.devices, ...doc.flexRadios].every((x) => x.simulated === false));
@@ -159,6 +160,24 @@ test('config migration 4 -> 5 adds the link watch defaults per device and an emp
   assert.strictEqual(doc.devices[1].heartbeatMs, 2000);
   assert.deepStrictEqual(doc.settings.notifications, { webhooks: [] });
   assert.deepStrictEqual(new ConfigValidator().validate(doc), []);
+});
+
+test('config migration 5 -> 6 adds pos null (automatic place in the Overview); positions are validated', () => {
+  const v5 = validConfig();
+  v5.schemaVersion = 5;
+  for (const x of [...v5.devices, ...v5.flexRadios]) delete x.pos;
+  v5.devices[1].pos = { x: 0.5, y: 0.25 }; // an existing value stays
+  const { doc } = configMigrations.run(v5);
+  assert.strictEqual(doc.devices[0].pos, null);
+  assert.deepStrictEqual(doc.devices[1].pos, { x: 0.5, y: 0.25 });
+  assert.strictEqual(doc.flexRadios[0].pos, null);
+  assert.deepStrictEqual(new ConfigValidator().validate(doc), []);
+  const bad = validConfig();
+  bad.devices[0].pos = { x: 1.5, y: 'a', z: 1 };
+  bad.devices[1].pos = [0, 0];
+  delete bad.flexRadios[0].pos;
+  assert.deepStrictEqual(new ConfigValidator().validate(bad).map((i) => i.path).sort(),
+    ['devices[0].pos', 'devices[0].pos.x', 'devices[0].pos.y', 'devices[1].pos', 'flexRadios[0].pos']);
 });
 
 test('link watch, offline/online chains and webhooks are validated', () => {

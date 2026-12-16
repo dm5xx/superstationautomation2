@@ -65,3 +65,9 @@
 - createApp({version}) plays updates/downgrades in tests; the real version comes from package.json.
 - ExecutionEngine.busy is a getter: tests fake it with Object.defineProperty(engine, 'busy', {value:1, configurable:true}).
 - serve-demo.js writes config.json without meta.json, so the demo/manual servers start with a pre-update-unknown backup.
+- Phase 11: Overview is the default tab. UI specs that need the dashboard open `/#dashboard` (login helpers in all three
+  specs). demo.spec.js phase 11 block: sim control of the demo server = http://127.0.0.1:15900 (manual: 16900),
+  PTT via /api/dc3/<device id>. "Make real" to 127.0.0.1:9 gives a reliably offline device.
+- Never put display:flex on a <td>: the cell leaves the table row alignment; wrap the content in a div.
+- Manual screenshots: remove `.toast` before a card shot; full-page shots for tall tabs (sticky header hides the top
+  of a scrolled element screenshot).

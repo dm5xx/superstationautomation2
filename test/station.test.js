@@ -140,8 +140,10 @@ test('snapshots: loading runs S/<bank>/<value> per bank like a chain, 100 ms aft
   assert.deepStrictEqual([...h.conns.a.sent, ...h.conns.b.sent], [], 'test switches nothing');
 
   h.conns.b.ptt(0, true);
-  const { run, skipped } = await h.snapshots.load('s1', { user: 'op' });
-  assert.deepStrictEqual(skipped, ['B: banks above 0 (the device has 1 now)', 'C (device no longer exists)']);
+  await assert.rejects(h.snapshots.load('s1', { user: 'op' }), (e) => refused('unreachable')(e)
+    && /C \(not configured here\)/.test(e.message) && e.extra.unreachable.length === 1, 'a missing device: refused');
+  const { run, skipped } = await h.snapshots.load('s1', { user: 'op', reachableOnly: true });
+  assert.deepStrictEqual(skipped, ['C (not configured here)', 'B: banks above 0 (the device has 1 now)']);
   assert.strictEqual(run.source, 'snapshot');
   assert.deepStrictEqual(run.plan.steps.map((s) => s.summary), [
     'Bank 0 of A: value 3 (pins 0, 1 on), then wait 100 ms', 'Bank 1 of A: value 4 (pins 2 on), then wait 100 ms',
@@ -158,5 +160,40 @@ test('snapshots: loading runs S/<bank>/<value> per bank like a chain, 100 ms aft
   assert.deepStrictEqual(h.conns.b.sent, ['S/0/1']);
 
   h.cfg.devices = [];
-  await assert.rejects(h.snapshots.load('s1', { user: 'op' }), refused('empty'));
+  await assert.rejects(h.snapshots.load('s1', { user: 'op', reachableOnly: true }), refused('empty'));
+});
+
+test('snapshot preview: per bank now vs stored; offline device refused unless reachable only; file matched by name', async (t) => {
+  const h = stationHarness(t, [dev('a'), dev('b')]);
+  h.conns.a.status.values = [3, 4];
+  h.conns.b.status.values = [1, 0];
+  await h.snapshots.save('s2', ['a', 'b'], { user: 'op' });
+  h.conns.a.status.values = [3, 0];
+  const p = await h.snapshots.preview('s2');
+  assert.deepStrictEqual(p.devices.map((d) => [d.name, d.state, d.banks.map((b) => [b.now, b.stored, b.changed])]), [
+    ['A', 'ok', [[3, 3, false], [0, 4, true]]], ['B', 'ok', [[1, 1, false], [0, 0, false]]]]);
+  assert.strictEqual(p.changes, 1);
+  assert.deepStrictEqual(p.unreachable, []);
+
+  h.conns.b.setLink(false);
+  assert.deepStrictEqual((await h.snapshots.preview('s2')).unreachable, ['B (offline)']);
+  await assert.rejects(h.snapshots.load('s2', { user: 'op' }), refused('unreachable'));
+  const test1 = await h.snapshots.load('s2', { user: 'op', dryRun: true });
+  assert.ok(test1.run.plan.steps.length === 4, 'a test run lists every device (its steps show what fails)');
+  await h.result(test1.run.id, 5000);
+  const { run, skipped } = await h.snapshots.load('s2', { user: 'op', reachableOnly: true });
+  assert.deepStrictEqual(skipped, ['B (offline)']);
+  assert.strictEqual((await h.result(run.id, 2000)).state, 'done');
+  assert.deepStrictEqual(h.conns.a.sent, ['S/0/3', 'S/1/4']);
+  assert.deepStrictEqual(h.conns.b.sent, []);
+
+  // a file from another station: device ids differ, names match (case-insensitive); not saved
+  const file = { schemaVersion: 1, name: 'other', createdAt: '2026-12-15T10:00:00.000Z', devices: [{ deviceId: 'x9', name: 'a', banks: [5, 6] }] };
+  assert.deepStrictEqual(h.snapshots.plan(file, { byName: true }).devices[0].target, { id: 'a', name: 'A' });
+  assert.strictEqual(h.snapshots.plan(file).devices[0].state, 'missing', 'stored snapshots match by id only');
+  const f = h.snapshots.loadFile(file, { user: 'op' });
+  assert.strictEqual(f.run.title, 'Snapshot other (file)');
+  await h.result(f.run.id, 2000);
+  assert.deepStrictEqual(h.conns.a.sent.slice(-2), ['S/0/5', 'S/1/6']);
+  assert.deepStrictEqual((await h.snapshots.list()).map((x) => x.name), ['s2'], 'a file load saves nothing');
 });

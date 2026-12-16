@@ -217,6 +217,72 @@ Plan: `plan-ssa2.md`. Phase 0 done (../station-sim, tag v0.1.0).
   runs; audit entries never contain values (URLs, hosts), max 30 lines; JsonlRunLog now keeps keepDays files in all
   (before: one more); Settings > Backup lists automatic backups, Delete is audited.
 
+## Phase 11 - Status API, /execute extension, emergency stop, snapshot preview, topology: IN PROGRESS
+- User decisions 2026-12-15 (phase 11):
+  - Emergency stop: cancel all running AND queued runs, each rolled back, no error chain; Flex rules unchanged.
+    UI: red button always in the header for admin + operator, one click, no confirm; toast + log. Also /execute.
+  - Topology: new FIRST tab "Overview"; node positions stored in config.json (shared, in backups), admin + operator
+    may move them.
+  - Tokens get rights per token (checkboxes): fire buttons, load snapshots, Flex rules, switch relay/bank, emergency
+    stop (+ clone as before). Existing tokens keep only "fire buttons" (+ their clone flag).
+  - Snapshot from file: choose file -> preview with differences -> load, WITHOUT saving it (saving = import).
+  - GET /api/status: CORS Access-Control-Allow-Origin: * (only this route).
+  - /execute relay/bank: synchronous like the bank view click (never queued): 200 done, 409 + reason for
+    tx/hold/unknown/busy/offline; no override via token.
+  - /execute snapshot with missing/offline device: 409 with list; `reachable=1` switches only reachable devices.
+  - Demo -> real (user request mid-phase, decision 2026-12-15, build in phase 11): per simulated device / Flex radio
+    a "Make real" action: dialog asks host/port (transport, banks stay), simulated flag off; buttons, groups, rules
+    keep pointing at the same id, then edit as usual. The dialog says "N buttons and M rules use this device and
+    stay". PLUS Settings > Simulator "Take over demo" walks every simulated device/radio through that dialog.
+- Status 2026-12-15 (NOT committed yet): BACKEND DONE, npm test 136 green incl. coverage gate + code index.
+  Roles emergency.stop + overview.arrange (admin, operator); config v6 devices/flexRadios `pos` {x,y 0-1}|null
+  (fixture test/fixtures-data/config-v5.json); tokens v3 `rights` ⊂ fire|snapshot|flex|switch|stop (TOKEN_RIGHTS in
+  Migrations; create without rights = ['fire']; RIGHT_TEXT); engine.stopAll({user, source}) (log 'emergency-stop',
+  warning); TxGuard.activeSources(id); core/StatusService (observe() via eventLog tap in App; reconnect = online again
+  after a loss); core/OverviewLayout.arrange(positions {"device:<id>"|"flex:<id>": pos|null}); SnapshotService
+  plan/preview/load({reachableOnly})/loadFile (file devices matched by id then name; title "Snapshot x (file)";
+  live load refused 409 code unreachable + extra.unreachable; dry run lists all); TransferService.snapshotOf(file)
+  (export envelope or bare doc). Routes: GET /api/status {public, cors}, POST /api/emergency-stop,
+  PUT /api/overview/positions (server/OverviewRoutes.js); GET /api/snapshots/:name/preview, POST
+  /api/snapshots/:name/load {reachableOnly}, POST /api/snapshot-file/preview|load {file, reachableOnly}
+  (StationRoutes); /execute actions command|snapshot(+reachable=1)|flex(+rules=on|off)|device(+bank,+pin+on|+value)|
+  stop=all (SystemRoutes). Bug fixed on the way: a run cancelled while QUEUED no longer rolls back the bank it never
+  switched (StepExecutor drops the touched entry when guard.switch throws the abort reason).
+  Tests: test/overview.test.js (new), station.test.js, model.test.js, backup.test.js updated.
+- NEXT (UI, then docs): 1) header red STOP button (data-perm emergency.stop, POST /api/emergency-stop, no confirm);
+  2) new FIRST tab "Overview" (js/overview.js): SVG topology, SSA² fixed centre, nodes per device + Flex radio at
+  pos or auto circle, drag (overview.arrange) -> PUT positions, line color = reach/TX, label latency, PTT dot +
+  source, SIM tag, active + last runs list; 3) snapshot Load -> preview dialog (now/stored per bank, changed
+  highlighted, unreachable list + "Load reachable devices only"), "Load from file" button; 4) token form rights
+  checkboxes + example URLs per action; 5) "Make real" for simulated device/radio (dialog host/port, "N buttons and
+  M rules use this device and stay"), Settings > Simulator "Take over demo" (all, one by one); 6) Playwright specs,
+  manual chapters (overview, emergency stop, status API/execute, snapshots, make real) + `npm run manual`;
+  architecture.md (phase 11 section, API list, data model pos/rights), workflows.md; gen_context; commit + push.
+- UI WRITTEN 2026-12-15 (not tested, not committed; `node --check` ok on all public/js):
+  1) header #estop (data-perm emergency.stop) -> emergencyStop() in js/overview.js (no own toast: the server's live
+     warning reaches everybody); 2) js/overview.js OverviewView (tab "overview" = FIRST and DEFAULT tab now, app.js
+     fallback 'overview'): SVG from GET /api/status + config pos, auto ellipse, drag -> PUT positions, "Automatic
+     layout" #ovReset, runs (#ovActive/#ovLast), counters (#ovCounters), #ovUptime; CSS .ov* + .estop in style.css;
+     3) snapshots.js snapshotPreviewDialog (#snapPreview, rows data-device/data-state, .snapb.chg, button "Load" or
+     "Load reachable devices only") + "Load from file ..." (#snapFromFile/#snapFile -> /api/snapshot-file/preview|load);
+     4) system.js TOKEN_RIGHTS (client list) -> rights checkboxes #tRights in the token dialog, rights text in rows
+     (.tokrights), example URLs #tokUrls + #statusUrl in index.html; 5) system.js MakeReal.usage/open (dialog #mrHost
+     #mrPort #mrUsage, Cancel = "Skip" in the walk) used by Devices rows (button .mkreal), Flex tab tools, Settings >
+     Simulator #simTakeOver "Take over demo ..." (#takeOver walks all simulated radios then devices).
+- DONE 2026-12-16: a) 6 phase 11 specs in demo.spec.js (overview/drag/automatic layout, emergency stop, snapshot
+  preview + file, make real rotator-box -> offline -> "Load reachable devices only", token rights + /api/status CORS,
+  take over demo Skip x4); old specs adapted to the new default tab (login helpers open /#dashboard, operator fallback
+  = #tab-overview, snapshot Load uses #snapPreview). b) `npm test` green (coverage ok), UI 41/41 green; gen_context run.
+- DONE 2026-12-16: c) manual chapters overview.md (overview + STOP), snapshots.md, remote-control.md (tokens,
+  /execute, /api/status), simulator.md "Make it real"; README chapter list; manual.spec.js last test makes 8 new
+  images; preview bank cell fix (flex moved to an inner div.snapbanks; flex on <td> broke row alignment).
+- DONE 2026-12-16: d) architecture.md phase 11 section, workflows.md; e) gen_context, npm test (136, coverage ok),
+  UI 41/41, manual 5/5; committed + pushed as "Phase 11". PHASE 11 COMPLETE. NEXT: phase 12 per plan-ssa2.md.
+- Own choices so far (tell the user): /execute device=<id or name, case-insensitive>, flex=<id or name>; `stop=all`
+  only; status lists no hosts/ports; test runs not in status runs; last 10 finished runs; status "today" = server
+  local day; snapshot file body limit 4 MiB; positions rounded to 4 decimals, unchanged = no save; token with no
+  rights allowed (e.g. clone only).
+
 ## Decisions since the plan
 - 2026-12-15 (phase 3): NO legacy import of old SSA files (user: not backwards compatible) - drops plan item
   "Import der alten JSON-Dateien" / LegacyImporter.

@@ -162,6 +162,7 @@ class Shell {
     this.cloneCard = new CloneCard(this);
     this.resetCard = new ResetCard(this);
     this.auditCard = new AuditCard();
+    this.overview = new OverviewView(this, this.live);
     this.login = new LoginView((user, firstRun) => this.enter(user, firstRun));
     Api.onUnauthorized = () => this.start();
     Api.onReachable = (ok) => { if (!ok) this.#link('offline'); };
@@ -184,6 +185,7 @@ class Shell {
       this.start();
     });
     $('who').addEventListener('click', () => this.pwDialog.open());
+    $('estop').addEventListener('click', () => emergencyStop());
   }
 
   can(perm) {
@@ -274,7 +276,7 @@ class Shell {
 
   #showTab() {
     let tab = location.hash.slice(1);
-    if (!this.#tabAllowed(tab)) tab = 'dashboard';
+    if (!this.#tabAllowed(tab)) tab = 'overview';
     document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
     document.querySelectorAll('main > section').forEach((s) => s.classList.toggle('on', s.id === `tab-${tab}`));
     if (tab === 'dashboard') this.dashboard.render();
@@ -295,6 +297,7 @@ class Shell {
     if (tab === 'devices') this.bankView.show(); else this.bankView.hide();
     if (tab === 'snapshots') this.snapshotView.show(); else this.snapshotView.hide();
     if (tab === 'flex') this.flexView.show(); else this.flexView.hide();
+    if (tab === 'overview') this.overview.show(); else this.overview.hide();
   }
 }
 

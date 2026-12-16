@@ -43,3 +43,19 @@ On the simulator page you play the part of the station:
 
 Good to know: when you change a simulated device (for example its banks), the simulator restarts and all simulated
 relays start again from "off".
+
+## Make it real
+
+When your real hardware is ready, you do not have to build your buttons again. **Make real** swaps a simulated device
+or radio for the real one:
+
+![Make a simulated device real: only the address is asked](img/make-real.png)
+
+- Press **Make real** next to a simulated device (**Settings > Devices**) or radio (**Flex** tab).
+- Type the address (host and port) of the real controller or FlexRadio and press **Make real**.
+- Everything else stays: the transport, banks, TX source, connection watch, and every button, group and Flex rule that
+  uses it. The dialog tells you how many buttons and rules use it: check them afterwards, because from now on they
+  switch real hardware.
+
+**Settings > Simulator > Take over demo ...** walks through every simulated radio and device, one dialog each.
+**Skip** leaves that one simulated, so you can change over one device at a time.

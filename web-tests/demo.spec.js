@@ -5,7 +5,7 @@ const { test, expect } = require('@playwright/test');
 test.describe.configure({ mode: 'serial' });
 
 async function login(page) {
-  await page.goto('/');
+  await page.goto('/#dashboard');
   await page.fill('#lName', 'admin');
   await page.fill('#lPass', 'geheim123');
   await page.click('#loginBtn');
@@ -17,7 +17,7 @@ const liveRun = (page) => page.locator('#runList details.run', { hasNot: page.lo
 test('first run offers the demo; it loads groups, buttons and simulated devices that come online', async ({ page }) => {
   const errors = [];
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
-  await page.goto('/');
+  await page.goto('/#dashboard');
   await page.fill('#lName', 'admin');
   await page.fill('#lPass', 'geheim123');
   await page.fill('#lPass2', 'geheim123');
@@ -74,6 +74,164 @@ test('simulator card: running, page link, demo only for an empty station; a new 
   await expect(page.locator('#dHost')).toHaveValue('');
   await expect(page.locator('#dHost')).not.toHaveAttribute('readonly', '');
   await page.click('dialog[open] button:has-text("Cancel")');
+});
+
+// ---- phase 11: overview, emergency stop, snapshot preview / file, token rights, make real ----
+
+const SIM = 'http://127.0.0.1:15900';
+const devPos = async (page, id) => (await (await page.request.get('/api/config')).json()).config.devices.find((d) => d.id === id).pos;
+
+test('overview is the first tab: a node per device and radio, drag stores the place, automatic layout clears it', async ({ page }) => {
+  await page.goto('/');
+  await page.fill('#lName', 'admin');
+  await page.fill('#lPass', 'geheim123');
+  await page.click('#loginBtn');
+  await expect(page.locator('#tabs button').first()).toHaveText('Overview');
+  await expect(page.locator('#tab-overview')).toBeVisible();
+  const nodes = page.locator('#ovSvg g.ovnode[data-device], #ovSvg g.ovnode[data-radio]');
+  await expect(nodes).toHaveCount(5);
+  await expect(page.locator('#ovSvg g[data-device="demo-amp"]')).toHaveAttribute('data-state', 'ok', { timeout: 15000 });
+  await expect(page.locator('#ovSvg g[data-device="rotator-box"] .ovsim')).toHaveText('SIM');
+  await expect(page.locator('#ovSvg g[data-radio="demo-flex"]')).toHaveAttribute('data-state', 'ok');
+  await expect(page.locator('#ovCounters tr')).toHaveCount(4);
+  await expect(page.locator('#ovUptime')).toContainText('Running for');
+  await expect(page.locator('#ovLast tr').first()).toBeVisible(); // the 20 m rule and the amp run
+  await expect(page.locator('#ovReset')).toBeHidden();
+
+  expect(await devPos(page, 'demo-ant')).toBeNull();
+  const box = await page.locator('#ovSvg g[data-device="demo-ant"] rect').boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 60, box.y + box.height / 2 + 80, { steps: 5 });
+  await page.mouse.up();
+  await expect.poll(() => devPos(page, 'demo-ant')).not.toBeNull();
+  await expect(page.locator('#ovReset')).toBeVisible();
+  page.once('dialog', (d) => d.accept());
+  await page.click('#ovReset');
+  await expect.poll(() => devPos(page, 'demo-ant')).toBeNull();
+  await expect(page.locator('#ovReset')).toBeHidden();
+});
+
+test('emergency stop: a run waiting for TX is stopped at once, every browser gets the warning', async ({ page }) => {
+  await login(page);
+  const badge = page.locator('#devBadges .dev[data-device="demo-amp"]');
+  await expect(badge).toHaveClass(/connected/, { timeout: 15000 });
+  const ptt = (pressed) => page.request.post(`${SIM}/api/dc3/demo-amp`, { data: { ptt: { index: 0, pressed } } });
+  expect((await ptt(true)).ok()).toBe(true);
+  await expect(badge).toHaveAttribute('data-tx', 'tx');
+  await page.click('#runsClear');
+  await page.locator('#groups .bw[data-button="demo-amp-on"] .mbtn').click();
+  await expect(page.locator('#queue')).toHaveText('1 waiting for TX');
+  await page.click('#estop');
+  await expect(liveRun(page).locator('.rs')).toHaveText('stopped');
+  await expect(page.locator('.toast.warn', { hasText: 'Emergency stop by admin: 1 chain(s) stopped and rolled back' })).toBeVisible();
+  await expect(page.locator('#queue')).toBeHidden();
+  await ptt(false);
+  await expect(badge).not.toHaveAttribute('data-tx', 'tx', { timeout: 5000 });
+});
+
+test('snapshot: Load shows the changed banks first; a snapshot file is previewed without saving it', async ({ page }, testInfo) => {
+  await login(page);
+  await page.click('#tabs button[data-tab="snapshots"]');
+  await page.fill('#snapName', 'demo_all');
+  await page.click('#snapForm button');
+  await expect(page.locator('#snapRows tr[data-snapshot="demo_all"]')).toHaveCount(1);
+  await page.click('#tabs button[data-tab="dashboard"]');
+  await page.click('#runsClear');
+  await page.locator('#groups .bw[data-button="demo-40m"] .mbtn').click();
+  await expect(liveRun(page).locator('.rs')).toHaveText('done');
+
+  await page.click('#tabs button[data-tab="snapshots"]');
+  await page.locator('#snapRows tr[data-snapshot="demo_all"] button', { hasText: 'Load' }).click();
+  const prev = page.locator('#snapPreview');
+  await expect(prev.locator('h2')).toHaveText('Load snapshot demo_all');
+  await expect(prev.locator('tr[data-state="ok"]')).toHaveCount(4);
+  await expect(prev.locator('tr[data-device="demo-ant"] .snapb.chg')).toHaveCount(1);
+  await prev.locator('button', { hasText: /^Load$/ }).click();
+  await expect(page).toHaveURL(/#dashboard$/);
+  await expect(liveRun(page).locator('summary b')).toHaveText('Snapshot demo_all');
+  await expect(liveRun(page).locator('.rs')).toHaveText('done', { timeout: 10000 });
+
+  await page.click('#tabs button[data-tab="snapshots"]');
+  const [download] = await Promise.all([
+    page.waitForEvent('download'), page.locator('#snapRows tr[data-snapshot="demo_all"] button', { hasText: 'Export' }).click(),
+  ]);
+  const file = testInfo.outputPath('snapshot.json');
+  await download.saveAs(file);
+  await page.setInputFiles('#snapFile', file);
+  await expect(prev.locator('h2')).toHaveText(/^Load snapshot demo_all from .+\.json$/);
+  await expect(prev.locator('.snapb.chg')).toHaveCount(0); // just loaded: nothing changes
+  await prev.locator('button', { hasText: 'Cancel' }).click();
+  await expect(prev).toHaveCount(0);
+  await expect(page.locator('#snapRows tr[data-snapshot]')).toHaveCount(1); // the file was not saved
+});
+
+test('make real: only host and port change; an unreachable real device -> snapshot loads the reachable devices only', async ({ page }) => {
+  await login(page);
+  await page.click('#tabs button[data-tab="settings"]');
+  await page.locator('#devRows tr[data-device="rotator-box"] .mkreal').click();
+  await expect(page.locator('dialog[open] h2')).toHaveText('Make Rotator box real');
+  await expect(page.locator('#mrUsage')).toContainText('0 button(s) and 0 rule(s) use this device and stay');
+  await page.fill('#mrHost', '127.0.0.1');
+  await page.fill('#mrPort', '9'); // nothing listens there
+  await page.click('dialog[open] button.p');
+  await expect(page.locator('.toast', { hasText: 'Rotator box is real now (127.0.0.1:9).' })).toBeVisible();
+  await expect(page.locator('#devRows tr[data-device="rotator-box"] .b.simdev')).toHaveCount(0);
+  await expect(page.locator('#simState')).toHaveText('Running: 3 simulated device(s), 1 simulated radio(s).', { timeout: 15000 });
+  await expect(page.locator('#devBadges .dev[data-device="rotator-box"]')).not.toHaveClass(/connected/, { timeout: 30000 });
+  for (const id of ['demo-ant', 'demo-bpf', 'demo-amp']) {
+    await expect(page.locator(`#devBadges .dev[data-device="${id}"]`)).toHaveClass(/connected/, { timeout: 15000 });
+  }
+
+  await page.click('#tabs button[data-tab="overview"]');
+  await expect(page.locator('#ovSvg g[data-device="rotator-box"]')).toHaveAttribute('data-state', /^(off|conn)$/);
+  await expect(page.locator('#ovSvg g[data-device="rotator-box"] .ovsim')).toHaveCount(0);
+
+  await page.click('#tabs button[data-tab="snapshots"]');
+  await page.locator('#snapRows tr[data-snapshot="demo_all"] button', { hasText: 'Load' }).click();
+  const prev = page.locator('#snapPreview');
+  await expect(prev.locator('tr[data-device="rotator-box"]')).toHaveAttribute('data-state', 'offline');
+  await expect(prev.locator('p.warn')).toContainText('Not reachable: Rotator box');
+  await expect(prev.locator('button.p')).toHaveText('Load reachable devices only');
+  await prev.locator('button', { hasText: 'Cancel' }).click();
+});
+
+test('token rights: snapshot + stop only; example URLs; /api/status is open with CORS', async ({ page, request }) => {
+  await login(page);
+  await page.click('#tabs button[data-tab="settings"]');
+  await expect(page.locator('#tokUrls')).toContainText('/execute?stop=all&token=<token>');
+  await expect(page.locator('#statusUrl')).toHaveText(/\/api\/status$/);
+  await page.click('#tokAdd');
+  await page.fill('#tName', 'Deck');
+  await page.uncheck('#tRights input[data-right="fire"]');
+  await page.check('#tRights input[data-right="snapshot"]');
+  await page.check('#tRights input[data-right="stop"]');
+  await page.click('dialog[open] button.p');
+  const row = page.locator('#tokRows tr[data-token="Deck"]');
+  await expect(row.locator('.tokrights')).toHaveText('load snapshots, emergency stop');
+  const token = await row.locator('.tok').textContent();
+  expect((await request.get(`/execute?stop=all&token=${token}`)).status()).toBe(200);
+  expect((await request.get(`/execute?command=Amp%20on&token=${token}`)).status()).toBe(403);
+  const st = await request.get('/api/status');
+  expect(st.status()).toBe(200);
+  expect(st.headers()['access-control-allow-origin']).toBe('*');
+  expect((await st.json()).devices.map((d) => d.id)).toContain('demo-amp');
+});
+
+test('take over demo: one dialog per simulated radio and device; Skip leaves it simulated', async ({ page }) => {
+  await login(page);
+  await page.click('#tabs button[data-tab="settings"]');
+  await page.click('#simTakeOver');
+  const titles = [];
+  for (let i = 0; i < 4; i += 1) {
+    const h = page.locator('dialog[open] h2');
+    await expect(h).toHaveText(new RegExp(`^${i + 1}/4: Make .+ real$`));
+    titles.push(await h.textContent());
+    await page.click('dialog[open] button:has-text("Skip")');
+  }
+  expect(titles[0]).toBe('1/4: Make FLEX demo real');
+  await expect(page.locator('.toast', { hasText: '0 of 4 simulated device(s)/radio(s) made real.' })).toBeVisible();
+  await expect(page.locator('#simState')).toHaveText('Running: 3 simulated device(s), 1 simulated radio(s).');
 });
 
 // ---- phase 10: export / import, automatic backups, reset, clone, audit log, recovery page ----

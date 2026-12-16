@@ -287,3 +287,40 @@ input[readonly]:not(.pv){opacity:.7}
 dialog.import h3.full{margin:12px 0 0}
 .aulines{margin:4px 0 0;padding-left:18px}
 #bkRows .pv{font-size:12px}
+/* phase 11: emergency stop, overview topology */
+.estop{background:var(--red);color:#fff;border:2px solid #fff;border-radius:8px;font-weight:800;letter-spacing:.08em;padding:4px 14px;cursor:pointer;font-size:14px}
+.estop:hover{background:#c00;box-shadow:0 0 10px var(--red)}
+.estop:active{transform:translateY(1px)}
+.ovpic{background:var(--bg);border:1px solid var(--line);border-radius:8px}
+.ovsvg{display:block;width:100%;height:auto;user-select:none;touch-action:none}
+.ovl{stroke-width:3;stroke:var(--gray)}
+.ovl.ok{stroke:var(--lime)}
+.ovl.fallback,.ovl.conn{stroke:var(--orange);stroke-dasharray:8 6}
+.ovl.off{stroke:var(--gray);stroke-dasharray:3 6}
+.ovl.tx{stroke:var(--red);stroke-width:4}
+.ovlab{font-size:13px;fill:var(--text);paint-order:stroke;stroke:var(--bg);stroke-width:4px}
+.ovlab.off{fill:var(--gray)}
+.ovbox{fill:var(--panel);stroke:var(--line);stroke-width:2}
+.ovnode.ok .ovbox{stroke:var(--lime)}
+.ovnode.fallback .ovbox,.ovnode.conn .ovbox{stroke:var(--orange)}
+.ovnode.tx .ovbox{stroke:var(--red)}
+.ovnode.off{opacity:.7}
+.ovnode.centre .ovbox{fill:#000;stroke:var(--lime);stroke-width:3}
+.ovnode.movable{cursor:grab}
+.ovnode.dragging{cursor:grabbing}
+.ovname{font-size:15px;font-weight:600;fill:var(--text)}
+.ovsub{font-size:12px;fill:#bbb}
+.ovsim{font-size:10px;font-weight:700;fill:var(--gold)}
+.ovdot{fill:var(--gray)}
+.ovdot.tx{fill:var(--red)}
+.ovdot.hold{fill:var(--orange)}
+.ovdot.unknown{fill:none;stroke:var(--gold);stroke-dasharray:2 2}
+.ovcols{display:grid;grid-template-columns:2fr 1fr;gap:16px}
+@media (max-width:800px){.ovcols{grid-template-columns:1fr}}
+td.num,th.num{text-align:right}
+.snapbanks{display:flex;flex-wrap:wrap;gap:4px 10px;font-family:monospace;font-size:13px}
+.snapb{opacity:.7}
+.snapb.chg{opacity:1;color:var(--orange);font-weight:700}
+.tokurls{margin:4px 0 8px;padding-left:18px}
+.tokurls li{margin-bottom:4px}
+.tokrights{font-size:12px}

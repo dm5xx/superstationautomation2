@@ -85,7 +85,9 @@ class FlexView {
       el('tbody', {}, ...rows))
       : el('p', { className: 'l', textContent: 'No rules: the radio is only watched (TX state, Flex steps and checks).' });
     const note = el('p', { className: 'l', textContent: 'A rule fires its button when the TX slice enters its range (also on connect) and stays there; first matching rule wins. Devices switched by a rule button get this radio as TX source and are blocked while it transmits.' });
-    const tools = admin ? el('div', { className: 'row' }, this.#btn('Edit radio', 'x', () => this.editRadio(r)), this.#btn('Delete radio', 'x d', () => this.removeRadio(r))) : null;
+    const tools = admin ? el('div', { className: 'row' }, this.#btn('Edit radio', 'x', () => this.editRadio(r)),
+      r.simulated ? this.#btn('Make real', 'x mkreal', () => MakeReal.open(this.live, 'flex', r)) : null,
+      this.#btn('Delete radio', 'x d', () => this.removeRadio(r))) : null;
     const box = el('div', { className: 'card devblock' }, head, facts, ruleHead, table, note, tools);
     box.dataset.radio = r.id;
     box.dataset.tx = state;
@@ -114,7 +116,7 @@ class FlexView {
   /** `preset` (new radio only): {name, host, port} from "Find devices". */
   editRadio(radio, preset = null) {
     const cfg = this.live.config;
-    const r = radio ? clone(radio) : { id: '', name: '', host: '', port: 4992, settleMs: 200, quietMs: 500, rulesEnabled: true, simulated: false, rules: [], ...(preset || {}) };
+    const r = radio ? clone(radio) : { id: '', name: '', host: '', port: 4992, settleMs: 200, quietMs: 500, rulesEnabled: true, simulated: false, pos: null, rules: [], ...(preset || {}) };
     const name = el('input', { id: 'fName', value: r.name, required: true, maxLength: 60 });
     const id = el('input', { id: 'fId', value: r.id, readOnly: true, className: 'pv' });
     const newId = () => { id.value = idFrom(name.value, cfg.flexRadios.map((x) => x.id), 'flex'); };
@@ -153,7 +155,7 @@ class FlexView {
         });
         await mutateConfig(this.live, (c) => {
           const i = c.flexRadios.findIndex((x) => x.id === r.id);
-          if (i >= 0) c.flexRadios[i] = { ...c.flexRadios[i], ...r, rules: c.flexRadios[i].rules, rulesEnabled: c.flexRadios[i].rulesEnabled };
+          if (i >= 0) c.flexRadios[i] = { ...c.flexRadios[i], ...r, rules: c.flexRadios[i].rules, rulesEnabled: c.flexRadios[i].rulesEnabled, pos: c.flexRadios[i].pos };
           else c.flexRadios.push(r);
         });
         Toast.show(`${r.name} saved.`);

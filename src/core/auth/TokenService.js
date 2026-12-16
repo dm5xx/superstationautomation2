@@ -1,6 +1,6 @@
 'use strict';
 const { Issues } = require('../model/Issues');
-const { tokensMigrations, TOKENS_VERSION } = require('../model/Migrations');
+const { tokensMigrations, TOKENS_VERSION, TOKEN_RIGHTS } = require('../model/Migrations');
 
 const FILE = 'tokens.json';
 const NAME = /^[A-Za-z0-9 _.-]{1,40}$/;
@@ -10,6 +10,7 @@ const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 const MAX_TOKENS = 100;
 const MAX_WINDOWS = 20;
 const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const RIGHT_TEXT = { fire: 'fire buttons', snapshot: 'load snapshots', flex: 'switch Flex rules', switch: 'switch relays and banks', stop: 'press the emergency stop' };
 
 /** /execute refused for a known reason; status 401 (unknown token) or 403 (disabled, outside its usage times). */
 class TokenError extends Error {
@@ -27,6 +28,7 @@ const minutes = (hhmm) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3));
  * again (user decision 2026-12-15: rudimentary protection only). Each token:
  * {id, name, token, enabled, validFrom, validUntil (ISO or null), windows:[{days:[0-6, 0 = Sunday], from, to 'HH:MM'}],
  * clone (v2, phase 10: the token may also read and replace the whole station for "Clone to/from another SSA²"),
+ * rights (v3, phase 11: what it may do at /execute, subset of TOKEN_RIGHTS; a new token without rights gets ['fire']),
  * createdAt, lastUsedAt, lastUsedIp}. Usage windows are in the server's local time; from > to runs over midnight
  * (the day is the day it starts). No windows = any time.
  */
@@ -91,10 +93,11 @@ class TokenService {
    * expired / outside its usage times (the message says which).
    * @returns {Promise<{id:string, name:string}>}
    */
-  async use(text, ip = '', { clone = false } = {}) {
+  async use(text, ip = '', { clone = false, right = null } = {}) {
     const t = this.#byText(text);
     if (!t) throw new TokenError('unknown token', 401);
     if (clone && !t.clone) throw new TokenError(`token "${t.name}" has no clone right`, 403);
+    if (right && !t.rights.includes(right)) throw new TokenError(`token "${t.name}" may not ${RIGHT_TEXT[right]}`, 403);
     const why = this.refusal(t, this.clock.now());
     if (why) throw new TokenError(`token "${t.name}" ${why}`, 403);
     t.lastUsedAt = new Date(this.clock.now()).toISOString();
@@ -148,11 +151,20 @@ class TokenService {
     }
     is.throwIfAny();
     if (input.clone !== undefined && typeof input.clone !== 'boolean') is.add('clone', 'must be true or false');
+    const rights = input.rights === undefined && ownId === null ? ['fire'] : input.rights;
+    TokenService.checkRights(is, rights, 'rights');
     is.throwIfAny();
     return {
-      name: input.name.trim(), enabled: input.enabled, clone: input.clone === true, validFrom: input.validFrom || null,
+      name: input.name.trim(), enabled: input.enabled, clone: input.clone === true,
+      rights: TOKEN_RIGHTS.filter((r) => rights.includes(r)), validFrom: input.validFrom || null,
       validUntil: input.validUntil || null, windows: input.windows.map((w) => ({ days: [...new Set(w.days)].sort(), from: w.from, to: w.to })),
     };
+  }
+
+  static checkRights(is, rights, p) {
+    if (!is.array(rights, p)) return;
+    rights.forEach((r, i) => { if (!TOKEN_RIGHTS.includes(r)) is.add(`${p}[${i}]`, `must be one of ${TOKEN_RIGHTS.join(', ')}`); });
+    if (new Set(rights).size !== rights.length) is.add(p, 'lists a right twice');
   }
 
   /** Field checks shared by create/update and the tokens.json / backup validation. */
@@ -194,6 +206,7 @@ class TokenService {
       is.string(t.id, `${p}.id`, { pattern: ID });
       is.string(t.token, `${p}.token`, { pattern: TOKEN });
       is.bool(t.clone, `${p}.clone`);
+      TokenService.checkRights(is, t.rights, `${p}.rights`);
       TokenService.checkFields(is, t, `${p}.`);
     });
     is.unique(doc.tokens, 'id', 'tokens');
@@ -218,4 +231,4 @@ class TokenService {
   }
 }
 
-module.exports = { TokenService, TokenError, TOKENS_FILE: FILE };
+module.exports = { TokenService, TokenError, TOKENS_FILE: FILE, RIGHT_TEXT };

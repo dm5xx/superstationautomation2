@@ -30,6 +30,9 @@ const { TransferService } = require('../core/backup/TransferService');
 const { ResetService } = require('../core/backup/ResetService');
 const { CloneService } = require('../core/backup/CloneService');
 const { addDataRoutes } = require('../server/DataRoutes');
+const { addOverviewRoutes } = require('../server/OverviewRoutes');
+const { StatusService } = require('../core/StatusService');
+const { OverviewLayout } = require('../core/OverviewLayout');
 const { JsonFileStore } = require('../adapters/JsonFileStore');
 const { ScryptHasher, cryptoRandom } = require('../adapters/ScryptHasher');
 const { Dc3Connection } = require('../adapters/Dc3Connection');
@@ -119,8 +122,9 @@ async function createStation({
   const audit = new AuditTrail({ log: auditLog(dataDir, clock), clock, onLogError: (e) => log(`audit log: ${e.message}`) });
   audit.watch(config);
   const notifier = new WebhookNotifier({ config, http, clock, timer, app: appInfo, onError: log });
-  // every writer logs through this tap: the notifier sees each entry (webhooks), the file gets it
-  const eventLog = { append: (entry) => { notifier.observe(entry); return runLog.append(entry); } };
+  // every writer logs through this tap: the notifier (webhooks) and the status counters see each entry, the file gets it
+  let status = null;
+  const eventLog = { append: (entry) => { notifier.observe(entry); if (status) status.observe(entry); return runLog.append(entry); } };
   const executor = new StepExecutor({ guard, devices, radios, http, log });
   const engine = new ExecutionEngine({ config, executor, timer, clock, guard, log: eventLog, onLogError });
   const switcher = new BankSwitcher({ config, devices, guard, engine, log: eventLog, clock, onLogError });
@@ -128,6 +132,8 @@ async function createStation({
   const snapshots = new SnapshotService({ store, config, devices, engine, clock, log: eventLog, onLogError });
   const rules = new FrequencyRuleEngine({ radios, engine, timer, clock, config, log: eventLog, onLogError, onError: log });
   const simulator = new SimulatorService({ createProcess: newSimProcess, timer, log });
+  status = new StatusService({ devices, radios, guard, engine, rules, config, clock, app: appInfo });
+  const layout = new OverviewLayout({ config });
   const applyDevices = (cfg) => {
     simulator.configure(cfg); // the simulated devices come up while their connections start retrying
     interlocks.configure(cfg.flexRadios);
@@ -148,12 +154,13 @@ async function createStation({
 
   const router = buildApiRoutes({ health, users, sessions, throttle, config, audit });
   addExecRoutes(router, { devices, guard, engine, config, runLog });
-  addStationRoutes(router, { switcher, engine, snapshots });
+  addStationRoutes(router, { switcher, engine, snapshots, transfer });
   addFlexRoutes(router, { radios, rules });
   // address in use (set by start/listen); the Settings "Network" card compares it with the stored settings
   const listening = { host: null, port: null, requestedPort: null, env: {} };
   const network = () => networkState(config.get().settings, listening);
-  addSystemRoutes(router, { tokens, engine, throttle: tokenThrottle, backup, discovery, updates, clock, network, audit });
+  addSystemRoutes(router, { tokens, engine, throttle: tokenThrottle, backup, discovery, updates, clock, network, audit, snapshots, switcher, rules, config });
+  addOverviewRoutes(router, { status, engine, layout });
   addSimulatorRoutes(router, { simulator, config });
   addNotifyRoutes(router, { notifier, watch, devices });
   addDataRoutes(router, { backups, backup, transfer, reset, clone, tokens, throttle: new LoginThrottle(clock), audit });
@@ -162,7 +169,7 @@ async function createStation({
   updates.start();
   return {
     config, users, sessions, server, devices, radios, interlocks, rules, guard, engine, runLog, switcher, snapshots,
-    tokens, backup, backups, audit, transfer, reset, clone, discovery, updates, simulator, watch, notifier, upgrade, recovery: false,
+    tokens, backup, backups, audit, transfer, reset, clone, discovery, updates, simulator, watch, notifier, status, layout, upgrade, recovery: false,
     async listen(port, host = '127.0.0.1', env = {}) {
       const actual = await server.listen(port, host);
       Object.assign(listening, { host, port: actual, requestedPort: port, env: { SSA_HOST: env.SSA_HOST, PORT: env.PORT } });

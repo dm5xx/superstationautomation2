@@ -139,6 +139,27 @@ class TransferService {
     return fail('kind', `must be one of ${KINDS.join(', ')}`);
   }
 
+  /**
+   * The snapshot of a snapshot export file, migrated and validated (phase 11: "load from file" without saving).
+   * A bare snapshot document ({schemaVersion, name, devices, ...}) is accepted too.
+   */
+  snapshotOf(file) {
+    if (file && typeof file === 'object' && !Array.isArray(file) && file.ssaExport === undefined && file.ssaBackup === undefined && Array.isArray(file.devices)) {
+      let snap;
+      try {
+        snap = snapshotMigrations.run(file).doc;
+      } catch (e) {
+        fail('schemaVersion', e.message);
+      }
+      const issues = this.snapshotValidator.validate(snap);
+      if (issues.length) throw new ValidationError(issues);
+      return snap;
+    }
+    const f = this.#parse(file);
+    if (f.kind !== 'snapshot') fail('kind', `is a ${KIND_TEXT[f.kind]} file, not a snapshot`);
+    return f.snapshot;
+  }
+
   // ---------------------------------------------------------------- import
 
   /** What an import of `file` would do; nothing is changed. `mode`: 'merge' | 'replace' (setup only). */

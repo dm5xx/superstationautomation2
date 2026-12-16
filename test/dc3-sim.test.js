@@ -29,7 +29,7 @@ const until = async (fn, ms = 3000) => {
 
 const deviceOf = (s, name, extra = {}) => ({
   id: name.toLowerCase(), name, kind: 'dc3', host: '127.0.0.1', port: s.dc3(name).port, transport: 'ws',
-  banks: s.dc3(name).model.banks, txSource: 'ptt', holdMs: 200, simulated: false, heartbeatMs: 5000, failLimit: 3, offlineAfterMs: 30000, offlineButtonId: null, onlineButtonId: null, ...extra,
+  banks: s.dc3(name).model.banks, txSource: 'ptt', holdMs: 200, simulated: false, heartbeatMs: 5000, failLimit: 3, offlineAfterMs: 30000, offlineButtonId: null, onlineButtonId: null, pos: null, ...extra,
 });
 
 function connect(t, device, opts = {}) {
@@ -91,7 +91,7 @@ test('end to end: a chain over two simulated devices; PTT holds it in the queue,
   t.after(() => app.close());
   const style = { accent: '#32cd32', bg: '#24272d', fg: '#ffffff' };
   await app.config.save({
-    schemaVersion: 5, devices: [remotius, k9ay], flexRadios: [], groups: [], settings: { updateCheck: false, simulator: { controlPort: 15900 }, notifications: { webhooks: [] } },
+    schemaVersion: 6, devices: [remotius, k9ay], flexRadios: [], groups: [], settings: { updateCheck: false, simulator: { controlPort: 15900 }, notifications: { webhooks: [] } },
     buttons: [{
       id: 'b20', title: '20 m', alt: '', style, errorSteps: [],
       steps: [

@@ -29,7 +29,7 @@ class Migrations {
   }
 }
 
-const CONFIG_VERSION = 5;
+const CONFIG_VERSION = 6;
 const SIM_CONTROL_PORT = 15900; // default port of the simulator page (phase 8); simulated devices use the ports above it
 /** Link watch of a device (phase 9, user decision 2026-12-15): "G" every 5 s, 3 misses = link lost. */
 const DEVICE_LINK_DEFAULTS = Object.freeze({
@@ -37,7 +37,9 @@ const DEVICE_LINK_DEFAULTS = Object.freeze({
 });
 const USERS_VERSION = 1;
 const SNAPSHOT_VERSION = 1;
-const TOKENS_VERSION = 2;
+const TOKENS_VERSION = 3;
+/** Actions of an API token at /execute (phase 11, user decision 2026-12-15); `clone` stays a flag of its own. */
+const TOKEN_RIGHTS = Object.freeze(['fire', 'snapshot', 'flex', 'switch', 'stop']);
 
 const configMigrations = new Migrations('config', CONFIG_VERSION, {
   // v2 (phase 4): automatic frequency rules can be switched off per radio; existing radios start with them off
@@ -57,12 +59,20 @@ const configMigrations = new Migrations('config', CONFIG_VERSION, {
     devices: (doc.devices || []).map((d) => ({ ...DEVICE_LINK_DEFAULTS, ...d })),
     settings: { notifications: { webhooks: [] }, ...(doc.settings || {}) },
   }),
+  // v6 (phase 11): position in the Overview topology (null = automatic place)
+  5: (doc) => ({
+    ...doc,
+    devices: (doc.devices || []).map((d) => ({ pos: null, ...d })),
+    flexRadios: (doc.flexRadios || []).map((r) => ({ pos: null, ...r })),
+  }),
 });
 const usersMigrations = new Migrations('users', USERS_VERSION);
 const snapshotMigrations = new Migrations('snapshot', SNAPSHOT_VERSION);
 const tokensMigrations = new Migrations('tokens', TOKENS_VERSION, {
   // v2 (phase 10): a token may carry the clone right; existing tokens do not
   1: (doc) => ({ ...doc, tokens: (doc.tokens || []).map((t) => ({ clone: false, ...t })) }),
+  // v3 (phase 11): rights per token; existing tokens keep what they could do: fire buttons
+  2: (doc) => ({ ...doc, tokens: (doc.tokens || []).map((t) => ({ rights: ['fire'], ...t })) }),
 });
 
 function emptyConfig() {
@@ -74,5 +84,5 @@ function emptyConfig() {
 
 module.exports = {
   Migrations, configMigrations, usersMigrations, snapshotMigrations, tokensMigrations, emptyConfig,
-  CONFIG_VERSION, DEVICE_LINK_DEFAULTS, USERS_VERSION, SIM_CONTROL_PORT, SNAPSHOT_VERSION, TOKENS_VERSION,
+  CONFIG_VERSION, DEVICE_LINK_DEFAULTS, USERS_VERSION, SIM_CONTROL_PORT, SNAPSHOT_VERSION, TOKENS_VERSION, TOKEN_RIGHTS,
 };
