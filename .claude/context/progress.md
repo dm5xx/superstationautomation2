@@ -333,6 +333,23 @@ Plan: `plan-ssa2.md`. Phase 0 done (../station-sim, tag v0.1.0).
 - Repos: DeviceClass3 = C:/Users/gamer/Documents/PlatformIO/DeviceClass3 (not ../../ from Projects/),
   station-sim = ../station-sim (SSA2 uses its GitHub tag tarball v0.2.0).
 
+## Phase 14 - Living manual + Help tab: DONE 2026-12-16 (committed + pushed)
+- User decisions 2026-12-16 (phase 14):
+  - Help tab in the app, offline: server delivers docs/manual (also Electron/Docker), browser renders Markdown with
+    the 'marked' library (MIT); chapter list left, text + images right.
+  - New chapters: Buttons and chains (Dashboard, editor, TX safety), Devices and bank view, Flex radios and band
+    rules, Settings + users + log.
+  - "More in the manual" in the "?" popovers opens the Help tab at the chapter/section (offline), not GitHub.
+- DONE 2026-12-16: marked ^18.4.2 dependency; HttpServer sharedDirs (/manual/), /vendor/marked.esm.js,
+  src/core/shared/ManualLinks.js, public/js/manual.js (Help tab), help.js links -> Help tab (all texts now link),
+  Electron/Docker ship docs/manual; chapters chains/devices/flex/settings + Help-tab section in wizards.md, README
+  renumbered (12 chapters); 13 new screenshots; test/manual.test.js (tabs->chapters, images generated, links/anchors,
+  ManualLinks), api static test, demo/ui specs. npm test 159 green (coverage ok), UI 47/47, manual 7/7.
+  PHASE 14 COMPLETE. NEXT: phase 15 (full review + fixes) per plan-ssa2.md.
+- Own choices (tell the user, revert on request): popover link from inside a dialog opens a new window; unknown
+  chapter -> contents page; links with other schemes than http(s)/mailto are shown as plain text; users card text
+  in Settings now lists all operator rights; Help tab is visible for every role (also on operator accounts).
+
 ## Decisions since the plan
 - 2026-12-15 (phase 3): NO legacy import of old SSA files (user: not backwards compatible) - drops plan item
   "Import der alten JSON-Dateien" / LegacyImporter.

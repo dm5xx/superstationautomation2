@@ -148,6 +148,7 @@ class Shell {
     this.groupsCard = new GroupsCard(this.live);
     this.buttonsCard = new ButtonsCard(this.live, this.editor);
     this.logView = new LogView();
+    this.manual = new ManualView();
     this.bankView = new BankView(this, this.live);
     this.snapshotView = new SnapshotView(this, this.live);
     this.flexView = new FlexView(this, this.live);
@@ -228,7 +229,7 @@ class Shell {
     this.user = user;
     $('who').replaceChildren(document.createTextNode(user.name), el('span', { className: 'role', textContent: ROLE_LABEL[user.role] || user.role }));
     document.querySelectorAll('[data-perm]').forEach((n) => { n.hidden = !this.can(n.dataset.perm); });
-    if (!this.#tabAllowed(location.hash.slice(1))) this.#showTab();
+    if (!this.#tabAllowed(Shell.tabOf(location.hash))) this.#showTab();
   }
 
   #link(state) {
@@ -275,8 +276,13 @@ class Shell {
     return Boolean(b && !b.hidden);
   }
 
+  /** Tab name of a location hash: "#help/wizards.md#devices" -> "help". */
+  static tabOf(hash) {
+    return hash.slice(1).split(/[/#]/)[0];
+  }
+
   #showTab() {
-    let tab = location.hash.slice(1);
+    let tab = Shell.tabOf(location.hash);
     if (!this.#tabAllowed(tab)) tab = 'overview';
     document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
     document.querySelectorAll('main > section').forEach((s) => s.classList.toggle('on', s.id === `tab-${tab}`));
@@ -295,6 +301,10 @@ class Shell {
       this.buttonsCard.render();
     }
     if (tab === 'log') this.logView.show();
+    if (tab === 'help') {
+      const at = ManualLinks.parseHash(location.hash);
+      this.manual.show(at.chapter, at.anchor);
+    }
     if (tab === 'devices') this.bankView.show(); else this.bankView.hide();
     if (tab === 'snapshots') this.snapshotView.show(); else this.snapshotView.hide();
     if (tab === 'flex') this.flexView.show(); else this.flexView.hide();

@@ -404,7 +404,7 @@ test('help icon: popover with text and manual link, also inside a dialog; Esc cl
   const pop = page.locator('#helpPop');
   await expect(pop).toBeVisible();
   await expect(pop.locator('b')).toHaveText('Devices');
-  await expect(pop.locator('a.hman')).toHaveAttribute('href', /docs\/manual\/wizards\.md#devices$/);
+  await expect(pop.locator('a.hman')).toHaveAttribute('href', '#help/wizards.md#devices');
   await page.keyboard.press('Escape');
   await expect(pop).toBeHidden();
   await page.click('#devRows tr[data-device="antenna-switch"] button:has-text("Edit")');
@@ -414,7 +414,40 @@ test('help icon: popover with text and manual link, also inside a dialog; Esc cl
   await page.keyboard.press('Escape');
   await expect(pop).toBeHidden();
   await expect(page.locator('dialog[open]')).toHaveCount(1); // Esc closed only the help
+  await expect(pop.locator('a.hman')).toHaveAttribute('target', '_blank'); // from a dialog: new window keeps the input
   await page.click('dialog[open] button:has-text("Cancel")');
+});
+
+test('Help tab (phase 14): chapter list, pictures, links between chapters; "More in the manual" jumps to the heading', async ({ page }) => {
+  const errors = [];
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  await login(page);
+  await page.click('#tabs button[data-tab="help"]');
+  await expect(page.locator('#manText h1')).toHaveText('SSA² user manual');
+  const toc = page.locator('#manToc a');
+  expect(await toc.count()).toBeGreaterThan(8);
+  await expect(toc.first()).toHaveClass(/on/);
+  await page.click('#manToc a[data-chapter="overview.md"]');
+  await expect(page).toHaveURL(/#help\/overview\.md$/);
+  await expect(page.locator('#manText h1')).toContainText('overview');
+  const img = page.locator('#manText img').first();
+  await expect(img).toHaveAttribute('src', /^\/manual\/img\/.+\.png$/);
+  expect(await img.evaluate((i) => i.complete && i.naturalWidth > 0)).toBe(true);
+  // a link to another chapter stays in the app
+  await page.goto('/#help');
+  await page.locator('#manText a[href="#help/wizards.md"]').click();
+  await expect(page.locator('#manToc a.on')).toHaveAttribute('data-chapter', 'wizards.md');
+  // "?" outside a dialog -> Help tab at the heading
+  await page.click('#tabs button[data-tab="settings"]');
+  await page.click('h2[data-help-at="devices"] .hlp');
+  await page.click('#helpPop a.hman');
+  await expect(page.locator('#helpPop')).toBeHidden();
+  await expect(page.locator('#tab-help')).toHaveClass(/on/);
+  await expect(page.locator('#man-devices')).toBeInViewport();
+  // unknown chapter -> contents; raw HTML in a chapter would be shown as text (renderer.html)
+  await page.goto('/#help/nope.md');
+  await expect(page.locator('#manText h1')).toHaveText('SSA² user manual');
+  expect(errors, 'no console errors').toEqual([]);
 });
 
 test('device wizard: Test connection reads the bank count; "Use the plain form" keeps the answers', async ({ page }) => {

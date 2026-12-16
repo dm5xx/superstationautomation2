@@ -9,13 +9,18 @@ they always match what you see.
 ## Chapters
 
 1. [Getting started](getting-started.md): the first start, your admin account, the demo setup.
-2. [Wizards and help](wizards.md): add devices, radios, buttons, checks and tokens step by step; the "?" icons.
-3. [The overview and the emergency stop](overview.md): your station on one picture, the red STOP button.
-4. [Snapshots](snapshots.md): store the state of the station, see what changes, load it again.
-5. [The simulator](simulator.md): try everything without real hardware, then make it real.
-6. [When a device goes offline](connection-watch.md): connection states, offline/online chains, messages (webhooks).
-7. [Remote control](remote-control.md): StreamDeck and scripts with API tokens, the status address for displays.
-8. [Backups, moving and resetting your station](backup-and-data.md): backups, export/import, clone, reset, audit
-   log, the recovery page.
+2. [Buttons and chains](chains.md): press a button, watch a run, the TX safety, what happens on errors, the editor.
+3. [Devices and the bank view](devices.md): relay boards, banks and relays, switching single relays by hand.
+4. [FlexRadio and band rules](flex.md): your radio switches the station to the right band; the interlock.
+5. [Wizards and help](wizards.md): add devices, radios, buttons, checks and tokens step by step; the "?" icons;
+   the Help tab.
+6. [The overview and the emergency stop](overview.md): your station on one picture, the red STOP button.
+7. [Snapshots](snapshots.md): store the state of the station, see what changes, load it again.
+8. [The simulator](simulator.md): try everything without real hardware, then make it real.
+9. [When a device goes offline](connection-watch.md): connection states, offline/online chains, messages (webhooks).
+10. [Remote control](remote-control.md): StreamDeck and scripts with API tokens, the status address for displays.
+11. [Settings, users and the log](settings.md): the Settings tab, users and roles, network, updates, the log.
+12. [Backups, moving and resetting your station](backup-and-data.md): backups, export/import, clone, reset, audit
+    log, the recovery page.
 
 How to install SSA² (Windows app or Docker): see [INSTALL.md](../INSTALL.md).

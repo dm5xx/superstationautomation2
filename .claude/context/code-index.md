@@ -28,7 +28,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
 
 ### src/app/
 
-- **App.js (200)**
+- **App.js (205)**
 - **RecoveryApp.js (77)**
 
 ### src/core/
@@ -131,6 +131,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
 ### src/core/shared/
 
 - **ChainTemplates.js (165)**
+- **ManualLinks.js (64)**
 - **StepText.js (116)**
 
 ### src/core/sim/
@@ -146,7 +147,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
 - **DataRoutes.js (129)**
 - **ExecRoutes.js (52)**
 - **FlexRoutes.js (22)**
-- **HttpServer.js (185)**
+- **HttpServer.js (195)**
   classes: `HttpServer`
 - **LiveHub.js (120)**
   classes: `LiveHub`
@@ -165,7 +166,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
 
 ### test/
 
-- **api.test.js (171)**
+- **api.test.js (184)**
 - **audit.test.js (128)**
 - **backup.test.js (258)**
 - **contract.test.js (200)**
@@ -178,8 +179,8 @@ Types and public methods per header, line counts, constants and UI functions. Op
 - **flex.test.js (286)**
 - **harness.js (51)**
 - **health.test.js (11)**
-- **help.test.js (53)**
-- **manual.test.js (26)**
+- **help.test.js (51)**
+- **manual.test.js (99)**
 - **model.test.js (236)**
 - **overview.test.js (253)**
 - **sim.test.js (252)**
@@ -192,8 +193,8 @@ Types and public methods per header, line counts, constants and UI functions. Op
 
 ### web-tests/
 
-- **demo.spec.js (553)**
-- **manual.spec.js (280)**
+- **demo.spec.js (586)**
+- **manual.spec.js (347)**
 - **serve-demo.js (17)**
 - **serve.js (48)**
 - **ui.spec.js (614)**
@@ -207,13 +208,13 @@ Types and public methods per header, line counts, constants and UI functions. Op
 
 ### public/
 
-- **index.html (317)**
+- **index.html (326)**
 - **recovery.html (44)**
-- style.css (362)
+- style.css (376)
 
 ### public/js/
 
-- **app.js (305)**
+- **app.js (315)**
   classes: `LoginView, PasswordDialog, UsersCard, Shell`
 - **core.js (160)**
   classes: `ApiError`
@@ -227,11 +228,13 @@ Types and public methods per header, line counts, constants and UI functions. Op
   classes: `ButtonEditor`
 - **flex.js (253)**
   classes: `FlexView`
-- **help.js (367)**
+- **help.js (369)**
 - **live.js (218)**
   classes: `Live`
 - **log.js (53)**
   classes: `LogView`
+- **manual.js (83)**
+  classes: `ManualView`
 - **notify.js (118)**
   classes: `NotifyCard`
 - **overview.js (248)**

@@ -56,7 +56,12 @@ const PUBLIC_DIR = path.join(__dirname, '..', '..', 'public');
 const SHARED_FILES = {
   '/shared/StepText.js': path.join(__dirname, '..', 'core', 'shared', 'StepText.js'),
   '/shared/ChainTemplates.js': path.join(__dirname, '..', 'core', 'shared', 'ChainTemplates.js'),
+  '/shared/ManualLinks.js': path.join(__dirname, '..', 'core', 'shared', 'ManualLinks.js'),
+  // Markdown renderer of the Help tab (phase 14; marked exports only its ESM build)
+  '/vendor/marked.esm.js': require.resolve('marked'),
 };
+/** Folders served as they are: the user manual (Help tab, phase 14; shipped in Electron and Docker too). */
+const SHARED_DIRS = { '/manual/': path.join(__dirname, '..', '..', 'docs', 'manual') };
 
 /**
  * Composition root: the only place that creates concrete classes and wires them. Used by src/index.js (CLI,
@@ -85,7 +90,7 @@ async function createApp(opts = {}) {
     if (!(e instanceof StartupError)) throw e;
     log(`SSA² cannot start on its data (${e.message}): recovery mode`);
     return createRecoveryApp({
-      opts, store, backups, error: e, app, audit: new AuditTrail({ log: auditLog(opts.dataDir, clock), clock, onLogError: () => {} }), publicDir: opts.publicDir || PUBLIC_DIR, sharedFiles: SHARED_FILES,
+      opts, store, backups, error: e, app, audit: new AuditTrail({ log: auditLog(opts.dataDir, clock), clock, onLogError: () => {} }), publicDir: opts.publicDir || PUBLIC_DIR, sharedFiles: SHARED_FILES, sharedDirs: SHARED_DIRS,
       restart: () => createApp(opts),
     });
   }
@@ -167,7 +172,7 @@ async function createStation({
   addSimulatorRoutes(router, { simulator, config });
   addNotifyRoutes(router, { notifier, watch, devices });
   addDataRoutes(router, { backups, backup, transfer, reset, clone, tokens, throttle: new LoginThrottle(clock), audit });
-  const server = new HttpServer({ router, publicDir, sessions, users, sharedFiles: SHARED_FILES, log });
+  const server = new HttpServer({ router, publicDir, sessions, users, sharedFiles: SHARED_FILES, sharedDirs: SHARED_DIRS, log });
   const live = new LiveHub({ httpServer: server, devices, radios, rules, guard, engine, config, updates, simulator, watch, log });
   updates.start();
   return {

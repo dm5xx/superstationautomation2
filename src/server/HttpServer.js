@@ -8,6 +8,7 @@ const { can } = require('../core/auth/Roles');
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
   '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon',
+  '.md': 'text/markdown; charset=utf-8',
 };
 const MAX_BODY = 1024 * 1024;
 const COOKIE = 'ssa_sid';
@@ -19,19 +20,21 @@ const SECURITY_HEADERS = {
 
 /**
  * HTTP front: the REST API under /api (routes from ApiRoutes) and the static UI from public/ plus the few core
- * files shared with the browser (`sharedFiles`, URL -> file); nothing else is served. GET /execute (API token) goes
+ * files shared with the browser (`sharedFiles`, URL -> file) and whole folders (`sharedDirs`, URL prefix ending in
+ * "/" -> folder, e.g. the manual under /manual/); nothing else is served. GET /execute (API token) goes
  * through the router as well. Routes may set `maxBody` (default 1 MiB) and `cors` (Access-Control-Allow-Origin: *). Resolves the session
  * cookie to a user before a route runs and enforces its permission.
  */
 class HttpServer {
   /**
    * @param {{router: import('./Router').Router, publicDir: string, sessions: object, users: object,
-   *          sharedFiles?: Object<string,string>, log?: (msg:string) => void}} deps
+   *          sharedFiles?: Object<string,string>, sharedDirs?: Object<string,string>, log?: (msg:string) => void}} deps
    */
-  constructor({ router, publicDir, sessions, users, sharedFiles = {}, log = (m) => console.error(m) }) {
+  constructor({ router, publicDir, sessions, users, sharedFiles = {}, sharedDirs = {}, log = (m) => console.error(m) }) {
     this.router = router;
     this.publicDir = path.resolve(publicDir);
     this.sharedFiles = sharedFiles;
+    this.sharedDirs = Object.entries(sharedDirs).map(([prefix, dir]) => [prefix, path.resolve(dir)]);
     this.sessions = sessions;
     this.users = users;
     this.log = log;
@@ -150,10 +153,17 @@ class HttpServer {
     } catch {
       return this.#json(res, 400, { error: 'bad path' });
     }
-    if (rel.endsWith('/')) rel += 'index.html';
-    const shared = Object.prototype.hasOwnProperty.call(this.sharedFiles, rel) ? this.sharedFiles[rel] : null;
-    const file = shared || path.resolve(this.publicDir, `.${rel}`);
-    if (!shared && !file.startsWith(this.publicDir + path.sep)) return this.#json(res, 404, { error: 'not found' });
+    const dir = this.sharedDirs.find(([prefix]) => rel.startsWith(prefix));
+    let file;
+    if (dir) {
+      file = path.resolve(dir[1], `.${rel.slice(dir[0].length - 1)}`);
+      if (!file.startsWith(dir[1] + path.sep)) return this.#json(res, 404, { error: 'not found' });
+    } else {
+      if (rel.endsWith('/')) rel += 'index.html';
+      const shared = Object.prototype.hasOwnProperty.call(this.sharedFiles, rel) ? this.sharedFiles[rel] : null;
+      file = shared || path.resolve(this.publicDir, `.${rel}`);
+      if (!shared && !file.startsWith(this.publicDir + path.sep)) return this.#json(res, 404, { error: 'not found' });
+    }
     fs.readFile(file, (err, data) => {
       if (err) {
         res.writeHead(404, { 'Content-Type': 'text/plain', ...SECURITY_HEADERS }).end('not found');

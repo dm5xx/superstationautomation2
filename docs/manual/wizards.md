@@ -1,11 +1,13 @@
 # Wizards and help
 
-SSA² helps you with two things: **wizards** and **help icons**.
+SSA² helps you with three things: **wizards**, **help icons** and the **Help** tab.
 
 - A **wizard** asks you a few simple questions, one page at a time, and then builds the device, radio, button or
   token for you. Every **New ...** button starts one.
 - Every grey **?** icon explains the part next to it. Click it to read the help; click it again, click somewhere
-  else or press Esc to close it.
+  else or press Esc to close it. **More in the manual** opens the matching part of this manual in the Help tab
+  (from inside a form it opens in a new window, so your form stays as it is).
+- The **Help** tab is this manual, inside SSA². It works without internet, see [The Help tab](#the-help-tab).
 
 ![A help text](img/help-popover.png)
 
@@ -86,3 +88,12 @@ what it had switched.
 automation, an emergency stop key, another SSA²); the wizard ticks the rights that tool needs. Then you can limit
 the token to dates or times of the week. After **Create token** the token is in the list: copy it from there. More
 in [Remote control](remote-control.md).
+
+## The Help tab
+
+The **Help** tab at the right of the tab bar shows this manual. The chapters are on the left; click one to read it.
+Links between chapters stay inside SSA².
+
+![The manual in the Help tab](img/help-tab.png)
+
+The manual comes with SSA², so it always matches your version and works without internet.

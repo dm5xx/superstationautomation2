@@ -102,6 +102,19 @@ test('request hygiene: JSON only, size limit, unknown routes, static files only 
   });
   assert.strictEqual(status, 404);
   assert.strictEqual((await c.call('GET', '/api/health')).data.name, 'superstationautomation2');
+  // phase 14: the manual folder and the Markdown renderer for the Help tab, nothing outside the folder
+  const md = await fetch(`${base}/manual/README.md`);
+  assert.strictEqual(md.status, 200);
+  assert.match(md.headers.get('content-type'), /text\/markdown/);
+  assert.match(await md.text(), /# SSA² user manual/);
+  assert.strictEqual((await fetch(`${base}/manual/img/overview.png`)).headers.get('content-type'), 'image/png');
+  assert.match(await (await fetch(`${base}/vendor/marked.esm.js`)).text(), /export/);
+  assert.strictEqual((await fetch(`${base}/manual/..%2f..%2fpackage.json`)).status, 404);
+  assert.strictEqual((await fetch(`${base}/manual/`)).status, 404);
+  const raw = await new Promise((resolve) => {
+    http.get(`${base}/manual/../../package.json`, (res) => { res.resume(); resolve(res.statusCode); });
+  });
+  assert.strictEqual(raw, 404);
 });
 
 test('phase 3 API: bank switch with 409 codes, snapshots save/list/load/delete, operator rights', async (t) => {

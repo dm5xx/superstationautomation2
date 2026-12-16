@@ -1,0 +1,100 @@
+# Buttons and chains
+
+## What is a button?
+
+A button does a job for you that would take many clicks by hand, for example "switch the station to 20 m". Behind
+every button there is a **chain**: a list of steps that SSA² works off one after the other, from top to bottom.
+
+A step can be:
+
+- **Relay**: switch one relay on or off, or set a whole bank of 16 relays at once.
+- **FlexRadio**: send a command to your radio, for example "tune to 14.200 MHz".
+- **Web address**: call an address (HTTP), for example to wake up another device.
+- **Sub-chain**: one or more **checks**. The chain only goes on when every check is met, for example "the amplifier
+  says it is ready". See [Checks](wizards.md#checks).
+
+Every step can wait a little **after** it is done, for example 100 ms between two relay commands.
+
+## Press a button
+
+The buttons are on the **Dashboard**. Groups such as **Bands** or **Amplifier** keep them in order; click the name
+of a group to fold it.
+
+- Click the big part of a button and SSA² starts the chain. This is called a **run**.
+- Hover over a button to read its second line, a short explanation.
+- Click the small **test** corner for a **dry run**: SSA² shows every step but switches nothing. Use it to try a new
+  button safely.
+
+## Watch a run
+
+The **Runs** card at the top of the dashboard shows every run. Click a run to see its steps:
+
+![A finished run: every step is green](img/run-done.png)
+
+- A step turns **green** when the device has confirmed it. SSA² does not just send a command and hope; it waits
+  until the board reports the new relay state (at most 3 seconds).
+- A step turns **red** when it failed. The run then stops (see below).
+- **Stop** cancels a run that is still going; SSA² then switches back what it had switched.
+- **Clear finished** hides finished runs in this browser. The [log](settings.md#the-log) still has them.
+
+## Never switch while transmitting
+
+Switching a relay while your transmitter sends power can burn the relay contacts or the amplifier. So SSA² follows
+one rule above all others: **a device is never switched while it transmits.**
+
+SSA² knows that a device transmits from its **TX source**:
+
+- **PTT of the device**: the PTT line of your transceiver is wired to the board.
+- **FlexRadio**: a device that a frequency rule of a FlexRadio switches gets that radio as TX source by itself
+  ([FlexRadio and band rules](flex.md)).
+
+If you press a button while a device of that chain transmits, the run waits in the **TX queue**:
+
+![A run waiting until TX is over](img/run-queued.png)
+
+The header shows "1 waiting for TX". As soon as TX is over (and the device's **TX hold** time has passed), the run
+starts by itself. While SSA² switches for a FlexRadio, the radio is held at "not ready", so you cannot start to
+transmit in the middle of it.
+
+Sometimes SSA² does not know if a device transmits, for example right after it lost the connection. Then the TX state
+is **unknown** and the run waits. The run then shows an **Override…** button: click it only when you are sure that
+nothing transmits, and SSA² switches anyway (for the rest of this run). Every override is written to the log.
+
+## When something goes wrong
+
+If a step fails (a device is offline, a relay did not switch, a check is not met), SSA² does three things:
+
+1. It stops the run.
+2. It **rolls back**: every relay the run switched goes back to the state it had before, last one first.
+3. It runs the **error chain** of the button, if it has one, for example "switch the amplifier off".
+
+When you stop a run yourself, or with the red STOP button ([emergency stop](overview.md#the-emergency-stop)), SSA²
+rolls back but runs no error chain.
+
+Two buttons that switch the same device never run at the same time. If you press button B while button A still
+switches a device that B needs, A is stopped and rolled back first, then B starts. A yellow message tells you so.
+
+## Make and change buttons
+
+Admins make buttons under **Settings > Buttons**:
+
+![The list of buttons in the settings](img/buttons-card.png)
+
+- **New button** starts a wizard with ready-made templates, see [Wizards: buttons](wizards.md#buttons).
+- **Edit** opens the editor. **Copy** starts a new button from an existing one. **Export** saves it as a file
+  ([export and import](backup-and-data.md)). **Delete** removes it.
+
+The editor shows the whole chain:
+
+![The button editor with its steps and a sub-chain](img/button-editor.png)
+
+- **Title** is the text on the button, **Second line** a short explanation, **Group** where it appears on the
+  dashboard. The colors (accent, background, text) make it easy to find; the preview shows how it will look.
+- **Steps**: each step is a line. **Edit** changes it, the arrows move it up and down, **x** deletes it. To add a
+  step, pick its kind (DC3 relay, FlexRadio, web address, sub-chain) and click **Add step**. **Add a check
+  (guided) ...** adds a check with the [check wizard](wizards.md#checks).
+- **Error chain**: the steps that run after a failure, for example "amplifier off".
+- **Test (dry run)** tries the chain right in the editor without switching anything. **Save** stores it. SSA² checks
+  every step before it saves and marks the step that has a mistake.
+
+**Groups** (also under Settings) decide which buttons appear together on the dashboard and in which order.

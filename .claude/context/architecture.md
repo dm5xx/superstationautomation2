@@ -347,3 +347,14 @@ style.css = caesar CSS + SSA² additions; logo.svg.
   the API text, an unknown major adds " · API x.y?" (orange); overview node title; log label "unknown device API".
 - test/contract.test.js plays the contract against parseStatus/CommandBuilder and the bundled station-sim (>= 0.3.0,
   which simulates /ESPStatus and per-device apiVersion, null default for kind porcellus).
+
+## Phase 14: living manual + Help tab (user decisions 2026-12-16 in progress.md)
+- docs/manual/*.md is the manual (English, simple). HttpServer `sharedDirs` serves it under /manual/ (path traversal
+  -> 404, .md = text/markdown); `/vendor/marked.esm.js` = marked (MIT), `/shared/ManualLinks.js` = slug/anchors
+  (GitHub style), Help-tab hashes `#help/<chapter>#<anchor>`, link resolution (chapters + headings in-app, img ->
+  /manual/img, ../ and http(s) -> new window, other schemes -> plain text).
+- public/js/manual.js ManualView: chapter list from README.md's numbered list (unknown chapter -> contents), renders
+  with a local `new Marked({renderer})`: heading ids `man-<anchor>`, links/images via ManualLinks, raw HTML escaped.
+  Shell.tabOf(hash) = part before "/" or "#"; tab help -> manual.show(parseHash).
+- Help popover "More in the manual" -> `#help/...` in place (closes the popover); inside an open dialog target=_blank
+  so the dialog keeps its input. Every help text has a manual link (test/manual.test.js).

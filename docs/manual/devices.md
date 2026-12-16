@@ -1,0 +1,54 @@
+# Devices and the bank view
+
+## What is a device?
+
+A **device** is a relay board in your station: a WT32-ETH01 board with DeviceClass3 firmware or a qro.cz
+controller. SSA² talks to it over your network.
+
+The relays of a board are grouped in **banks**. One bank has 16 relays, numbered **0 to 15**. A board can have up
+to 64 banks; the first bank is bank 0.
+
+A bank also has a **value**: a single number that tells which relays are on. Every relay that is on adds its own
+number: relay 0 adds 1, relay 1 adds 2, relay 2 adds 4, relay 3 adds 8, and so on (each one doubles). So the value 5
+means "relay 0 and relay 2 are on" (1 + 4). You rarely need this; SSA² shows the relays for you.
+
+## Add or change a device
+
+Admins add devices under **Settings > Devices**:
+
+- **New device** starts a wizard that tests the connection and reads the number of banks, see
+  [Wizards: devices](wizards.md#devices).
+- **Find devices** searches your network for boards and radios for about 5 seconds.
+- **Edit** opens the form of a device:
+
+![The form of a device](img/device-form.png)
+
+- **Host** and **Port**: the address of the board. DeviceClass3 and qro.cz boards use port **59**.
+- **Transport**: **WebSocket** is best; the board tells SSA² at once when something changes. **HTTP** only when
+  WebSocket does not work in your network.
+- **Banks**: how many banks the board has.
+- **TX source**: **PTT of the device** when the PTT line of your transceiver is wired to this board. Then SSA² never
+  switches it while you transmit ([TX safety](chains.md#never-switch-while-transmitting)).
+- **TX hold**: how long SSA² still waits after TX ends, for example 500 ms for a slow amplifier relay.
+- **Heartbeat**, **offline chain** and **online chain**: see [When a device goes offline](connection-watch.md).
+- **Simulated**: the board runs in the built-in [simulator](simulator.md).
+
+## The bank view
+
+The **Devices** tab shows every device with its banks. Here you can switch single relays by hand:
+
+![A device with its banks and relay keys](img/bank-view.png)
+
+- The top line shows the name, the connection state (with the answer time), the TX state and the address.
+- Each bank shows its name and its value. Click the bank line to fold or unfold it.
+- Each key is one relay with its number and name. A **green** key is **on**. One click switches that one relay at
+  once.
+
+The bank view follows the same safety rules as the buttons, but it never waits:
+
+- While the device transmits or is in its TX hold time, the click is **refused**. Try again after TX.
+- If the TX state is **unknown**, SSA² asks you first.
+- If a running button is switching this device right now, the click is refused ("chain ... running").
+- A device that is offline cannot be switched.
+
+Every click is written to the [log](settings.md#the-log).

@@ -278,3 +278,70 @@ test('wizards and help: help popover, device, radio, button and check wizards', 
   await shot(page.locator('#flexWizard'), 'wizard-flex-rules');
   await page.click('#flexWizard button:has-text("Cancel")');
 });
+
+test('phase 14: chains, bank view, FlexRadio, settings, log and the Help tab', async ({ page }) => {
+  await login(page);
+  const clean = () => page.evaluate(() => document.querySelectorAll('.toast').forEach((t) => t.remove()));
+  // buttons and chains: a finished run with green steps, a run waiting for TX, the editor
+  await page.click('#runsClear');
+  await page.locator('#groups .bw[data-button="demo-40m"] .mbtn').click();
+  await expect(page.locator('#runList details.run').first().locator('.rs')).toHaveText('done');
+  await page.locator('#runList details.run').first().evaluate((d) => { d.open = true; });
+  await clean();
+  await shot(page.locator('#runs'), 'run-done');
+  const ptt = (pressed) => page.request.post('http://127.0.0.1:16900/api/dc3/demo-amp', { data: { ptt: { index: 0, pressed } } });
+  await ptt(true);
+  await page.click('#runsClear');
+  await page.locator('#groups .bw[data-button="demo-amp-on"] .mbtn').click();
+  await expect(page.locator('#queue')).toHaveText('1 waiting for TX');
+  await clean();
+  await shot(page.locator('#runs'), 'run-queued');
+  await ptt(false);
+  await expect(page.locator('#queue')).toBeHidden({ timeout: 15000 });
+  await page.click('#tabs button[data-tab="settings"]');
+  await shot(page.locator('.card', { has: page.locator('#btnRows') }), 'buttons-card');
+  await page.click('#btnRows tr[data-button="demo-amp-on"] button:has-text("Edit")');
+  await expect(page.locator('#btnEditor')).toBeVisible();
+  await shot(page.locator('#btnEditor'), 'button-editor');
+  await page.click('#btnEditor button:has-text("Close")');
+
+  // devices: bank view and the plain device form
+  await page.click('#tabs button[data-tab="devices"]');
+  await expect(page.locator('#bankList .devblock').first()).toBeVisible();
+  await page.waitForTimeout(500);
+  await clean();
+  await shot(page.locator('#bankList .devblock').first(), 'bank-view');
+  await page.click('#tabs button[data-tab="settings"]');
+  await page.click('#devRows tr[data-device="demo-ant"] button:has-text("Edit")');
+  await shot(page.locator('dialog[open]'), 'device-form');
+  await page.click('dialog[open] button:has-text("Cancel")');
+
+  // FlexRadio: radio card with rules, rule form
+  await page.click('#tabs button[data-tab="flex"]');
+  const radio = page.locator('#flexList .devblock').first();
+  await expect(radio).toContainText('online', { timeout: 15000 });
+  await clean();
+  await shot(radio, 'flex-radio');
+  await radio.locator('button:has-text("Edit")').first().click();
+  await shot(page.locator('dialog[open]'), 'flex-rule-form');
+  await page.click('dialog[open] button:has-text("Cancel")');
+
+  // settings: users, network; log tab
+  await page.click('#tabs button[data-tab="settings"]');
+  await page.fill('#uName', 'operator1');
+  await shot(page.locator('.card', { has: page.locator('#userForm') }), 'users-card');
+  await page.fill('#uName', '');
+  await shot(page.locator('#netCard'), 'network-card');
+  await page.click('#tabs button[data-tab="log"]');
+  await expect(page.locator('#logRows tr').first()).toBeVisible();
+  await clean();
+  await shot(page, 'log-tab');
+
+  // Help tab
+  await page.goto('/#help/chains.md');
+  await expect(page.locator('#manText h1')).toBeVisible();
+  await page.evaluate(() => document.activeElement && document.activeElement.blur());
+  await page.mouse.move(5, 795);
+  await page.waitForTimeout(500);
+  await shot(page, 'help-tab');
+});

@@ -1,5 +1,6 @@
 /* Help texts and the "?" help icon (phase 12, user decisions 2026-12-16): every text lives here; a click on the grey
- * icon opens a popover with the text and a "More in the manual" link to the matching manual chapter. Also loaded by
+ * icon opens a popover with the text and a "More in the manual" link to the matching chapter in the Help tab (phase 14;
+ * from inside a dialog in a new window, so the dialog keeps its input). Also loaded by
  * test/help.test.js (node), which checks that every key used in the UI exists, every text is used and every manual
  * link points at an existing chapter and heading. */
 (function factory(root, make) {
@@ -7,8 +8,6 @@
   else root.Help = make();
 }(typeof self !== 'undefined' ? self : this, () => {
   'use strict';
-
-  const MANUAL_URL = 'https://github.com/dm5xx/superstationautomation2/blob/master/docs/manual/';
 
   // key -> {title, text: paragraphs, manual: 'chapter.md#heading-slug' | null}
   const TEXTS = {
@@ -29,13 +28,13 @@
       title: 'Runs',
       text: ['Every button you press starts a run: its steps are worked off one after the other. Here you see each step, what it waits for (TX, a check) and the result.',
         'If a run must wait because a device is transmitting, it shows "queued" and starts by itself when TX is over. "Clear finished" hides finished runs on this browser only.'],
-      manual: 'getting-started.md#3-the-dashboard',
+      manual: 'chains.md#watch-a-run',
     },
     bankview: {
       title: 'Devices (bank view)',
       text: ['Every device with its banks. A bank is a group of 16 relays; a click on a relay key switches that single relay at once.',
         'While the device transmits (TX) or in its hold time, clicks are refused. If the TX state is unknown, SSA² asks before it switches anything.'],
-      manual: 'wizards.md#devices',
+      manual: 'devices.md#the-bank-view',
     },
     snapSave: {
       title: 'Save the current state',
@@ -53,13 +52,13 @@
       title: 'FlexRadio',
       text: ['SSA² connects to the radio over the SmartSDR API (TCP port 4992) and sees its TX frequency, mode and whether it transmits.',
         'Frequency rules fire a button when the TX frequency enters a range, e.g. "20 m" switches antenna and filters for 20 m. While SSA² switches, the radio\'s interlock is held at "not ready", so it cannot transmit into a half-switched station.'],
-      manual: 'wizards.md#flexradio',
+      manual: 'flex.md',
     },
     buttons: {
       title: 'Buttons (chains)',
       text: ['A button is a chain of steps: switch relays, send a FlexRadio command, call a web address, or check something before going on (sub-chain).',
         '"New button" starts the wizard with ready-made templates. "Edit" opens the full editor; "Copy" starts a new button from an existing one.'],
-      manual: 'wizards.md#buttons',
+      manual: 'chains.md#make-and-change-buttons',
     },
     groups: {
       title: 'Groups',
@@ -76,7 +75,7 @@
     users: {
       title: 'Users',
       text: ['Admin: may change everything. Operator: may press buttons, switch relays, save and load snapshots, switch Flex rules on and off, use the override and the emergency stop and move the overview boxes, but not change the setup, users, tokens or backups.'],
-      manual: null,
+      manual: 'settings.md#users-and-roles',
     },
     tokens: {
       title: 'API tokens',
@@ -127,7 +126,7 @@
       title: 'Network',
       text: ['"Allow access from the LAN" lets other computers, tablets and phones in your network open SSA². Without it only this computer can.',
         'The port is part of the address (http://computer:3000). Changes apply after SSA² is restarted.'],
-      manual: null,
+      manual: 'settings.md#network',
     },
     simulator: {
       title: 'Simulator',
@@ -138,12 +137,12 @@
     update: {
       title: 'Update',
       text: ['SSA² looks once a day whether a newer version is published and shows it in the header. Before an update changes the data, a backup is made automatically.'],
-      manual: 'backup-and-data.md#automatic-backups',
+      manual: 'settings.md#updates',
     },
     log: {
       title: 'Log',
       text: ['Everything SSA² did, per day: runs with every step, waits for TX, warnings, overrides, rollbacks, snapshots and outages. The last 10 days are kept.'],
-      manual: null,
+      manual: 'settings.md#the-log',
     },
 
     // ---------- device form ----------
@@ -167,18 +166,18 @@
     'device.banks': {
       title: 'Banks',
       text: ['How many banks of 16 relays the board has (1 to 64). A bank is switched as one 16-bit number; bank 0 is the first. The wizard reads the number from the board when you test the connection.'],
-      manual: 'wizards.md#devices',
+      manual: 'devices.md#what-is-a-device',
     },
     'device.txSource': {
       title: 'TX source',
       text: ['"PTT of the device": the board has the PTT line of the transceiver wired. While it shows TX, nothing on this board is switched; commands wait in the TX queue. This protects relays from hot switching.',
         '"none": no PTT wired. A FlexRadio becomes TX source by itself when one of its rules switches this device.'],
-      manual: 'wizards.md#devices',
+      manual: 'chains.md#never-switch-while-transmitting',
     },
     'device.hold': {
       title: 'TX hold',
       text: ['After TX ends, switching still waits this many milliseconds, e.g. 500 ms for a slow amplifier relay. 0 = switch as soon as TX ends.'],
-      manual: 'wizards.md#devices',
+      manual: 'chains.md#never-switch-while-transmitting',
     },
     'device.heartbeat': {
       title: 'Heartbeat',
@@ -201,18 +200,18 @@
     'flex.settle': {
       title: 'Settle time',
       text: ['While SSA² switches relays for this radio, its interlock is set to "not ready" so the radio cannot transmit. After the last switching command it stays "not ready" for the settle time (default 200 ms) so the relays can settle.'],
-      manual: 'wizards.md#flexradio',
+      manual: 'flex.md#the-interlock-no-tx-while-switching',
     },
     'flex.quiet': {
       title: 'Rule quiet time',
       text: ['A frequency rule fires only when the TX frequency has stayed inside its range for this long (default 500 ms). This avoids switching while you turn the VFO knob across a band.'],
-      manual: 'wizards.md#flexradio',
+      manual: 'flex.md#band-rules',
     },
     'flex.rule': {
       title: 'Frequency rule',
       text: ['When the TX frequency of the radio enters the range From-To (MHz, "To" included), the chosen button fires. Pick a band to fill in the range of the IARU Region 1 band plan; check your own licence.',
         'If ranges overlap, the first rule in the list wins.'],
-      manual: 'wizards.md#flexradio',
+      manual: 'flex.md#band-rules',
     },
 
     // ---------- button editor ----------
@@ -220,12 +219,12 @@
       title: 'Steps',
       text: ['The steps run strictly one after the other. Each step can wait a delay AFTER it, e.g. 100 ms between two relay commands.',
         'If a step fails (device offline, relay did not switch, check not met), the run stops, the relays it switched go back, and the error chain runs.'],
-      manual: 'wizards.md#buttons',
+      manual: 'chains.md#make-and-change-buttons',
     },
     'editor.errorChain': {
       title: 'Error chain',
       text: ['Optional steps that run after a failed step, e.g. switch the amplifier off. They are not rolled back. A run you cancel yourself does not run the error chain.'],
-      manual: 'wizards.md#buttons',
+      manual: 'chains.md#when-something-goes-wrong',
     },
     'editor.sub': {
       title: 'Sub-chain (checks)',
@@ -322,9 +321,12 @@
     const kids = [Object.assign(document.createElement('b'), { textContent: h.title })];
     for (const p of h.text) kids.push(Object.assign(document.createElement('p'), { textContent: p }));
     if (h.manual) {
-      kids.push(Object.assign(document.createElement('a'), {
-        href: MANUAL_URL + h.manual, target: '_blank', rel: 'noopener', className: 'hman', textContent: 'More in the manual',
-      }));
+      const a = Object.assign(document.createElement('a'), {
+        href: ManualLinks.resolve(h.manual, 'README.md').href, className: 'hman', textContent: 'More in the manual',
+      });
+      if (btn.closest('dialog[open]')) Object.assign(a, { target: '_blank', rel: 'noopener' });
+      else a.addEventListener('click', () => close());
+      kids.push(a);
     }
     pop.replaceChildren(...kids);
     pop.dataset.help = key;
@@ -363,5 +365,5 @@
     }
   }
 
-  return { TEXTS, MANUAL_URL, icon, decorate, close };
+  return { TEXTS, icon, decorate, close };
 }));

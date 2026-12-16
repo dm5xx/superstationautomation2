@@ -23,8 +23,7 @@ function usedKeys() {
   return used;
 }
 
-// GitHub heading anchors for plain ASCII headings: lower case, punctuation dropped, spaces -> "-"
-const slug = (h) => h.trim().toLowerCase().replace(/[^a-z0-9 -]/g, '').replace(/ /g, '-');
+const { slug } = require('../src/core/shared/ManualLinks');
 
 test('every help key used in the UI has a text, and every text is used', () => {
   const used = usedKeys();
@@ -49,5 +48,4 @@ test('help texts: English sentences, a title, manual links to existing chapters 
       assert.match(hit, /^[\x20-\x7e]+$/, `${k}: heading "${hit}" has non-ASCII characters (GitHub anchor unsure)`);
     }
   }
-  assert.ok(Help.MANUAL_URL.startsWith('https://github.com/dm5xx/superstationautomation2/'));
 });

@@ -1,0 +1,67 @@
+# Settings, users and the log
+
+## The Settings tab
+
+Only admins see the **Settings** tab. It holds everything that sets up your station, one card each:
+
+| Card | What it does | Read more |
+| --- | --- | --- |
+| Buttons, Groups | make and arrange the buttons | [Buttons and chains](chains.md) |
+| Devices | relay boards | [Devices and the bank view](devices.md) |
+| Users | who may log in and what they may do | below |
+| API tokens | StreamDeck, scripts | [Remote control](remote-control.md) |
+| Notifications | messages to Slack, Discord, Home Assistant | [When a device goes offline](connection-watch.md) |
+| Backup, Export and import, Clone, Reset, Audit log | keep and move your data | [Backups](backup-and-data.md) |
+| Network | access from other computers | below |
+| Simulator | test without hardware | [The simulator](simulator.md) |
+| Update | new versions | below |
+
+Every change is saved at once; there is no extra "save all" button.
+
+## Users and roles
+
+![The list of users](img/users-card.png)
+
+There are two **roles**:
+
+- **Admin** may do everything.
+- **Operator** may run the station: press buttons, switch relays, save and load snapshots, switch the Flex rules on
+  and off, answer the TX question, use the emergency stop and move the boxes of the overview. An operator cannot
+  change the setup, users, tokens or backups.
+
+To add a user, type a name and a password (at least 8 characters), pick the role and click **Create**. In the list
+you can change the role, set a new **Password** or **Delete** the user. There is always at least one admin.
+
+Everybody can change their own password: click your name at the top right.
+
+## Network
+
+![The network card](img/network-card.png)
+
+- **Allow access from other computers in the LAN**: without it, SSA² only works on the computer it runs on. Switch it
+  on to use SSA² from a tablet, a phone or a StreamDeck in your network.
+- **Port**: part of the address, for example `http://shack-pc:3000`.
+
+Click **Save**. Both changes apply after SSA² is restarted. The line below shows what is in use right now. If SSA²
+was started with a fixed address or port (Docker, or the settings `SSA_HOST` / `PORT`), it says "Set by the
+environment": change it there.
+
+## Updates
+
+SSA² looks once a day whether a newer version exists and shows it in the header. Before a new version changes your
+data, SSA² makes a backup by itself ([automatic backups](backup-and-data.md#automatic-backups)). You can switch the
+daily check off in the **Update** card; **Check now** looks at once. In Docker the card shows the command that
+updates SSA².
+
+## The log
+
+The **Log** tab shows what SSA² did, one day at a time. The last 10 days are kept.
+
+![The log of one day](img/log-tab.png)
+
+- **Time**, the **Button** (or "Bank view", a snapshot, a rule), the **User** and the **Event**.
+- **Details** tells more: the step, the device and bank, how long it took, why it stopped.
+- **Red** lines are errors (a run stopped, a device went offline). **Orange** lines are warnings: a run waited for
+  TX, somebody answered the TX question, a rollback, the HTTP fallback.
+
+Pick another day at the top. The log is not part of a backup.

@@ -31,7 +31,7 @@ test('first run: setup form creates the admin, shell with logo and tabs', async 
   await page.click('#firstStartNext');
   await expect(page.locator('dialog[open]')).toHaveCount(0);
   await expect(page.locator('header h1 img')).toHaveAttribute('src', 'logo.svg');
-  await expect(page.locator('#tabs button')).toHaveText(['Overview', 'Dashboard', 'Devices', 'Snapshots', 'Flex', 'Settings', 'Log']);
+  await expect(page.locator('#tabs button')).toHaveText(['Overview', 'Dashboard', 'Devices', 'Snapshots', 'Flex', 'Settings', 'Log', 'Help']);
   await expect(page.locator('#who')).toContainText('admin');
   await expect(page.locator('#live')).toHaveText('online');
   expect(errors, 'no console errors (CSP etc.)').toEqual([]);

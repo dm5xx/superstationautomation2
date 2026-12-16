@@ -8,6 +8,8 @@ RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force
 COPY LICENSE ./
 COPY src ./src
 COPY public ./public
+# user manual for the Help tab
+COPY docs/manual ./docs/manual
 RUN mkdir -p /data && chown node:node /data
 # reachable in the LAN; the port is fixed here (Settings > Network shows "set by the environment")
 ENV NODE_ENV=production SSA_DATA_DIR=/data SSA_HOST=0.0.0.0 PORT=3000 SSA_DOCKER=1

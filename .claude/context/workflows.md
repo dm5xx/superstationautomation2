@@ -6,7 +6,7 @@
 | Unit tests | `npm test` | node --test with coverage (lcov -> coverage/lcov.info) + tools/coverage-gate.js (core 90/85, adapters/server/app 80 lines) + code-index check |
 | Unit tests, fast | `npm run test:fast` | node --test without coverage |
 | UI tests | `npm run test:ui` | Playwright projects main + demo. main: web-tests/serve.js starts station-sim (free ports, control API) and SSA² on 3100 with a fresh test-results/ui-data; sim addresses in test-results/ui-sim.json. demo: web-tests/serve-demo.js, fresh SSA² on 3101 (built-in simulator, page 15900) |
-| Manual screenshots | `npm run manual` | Playwright project manual (serve-demo.js on 3102, sim page 16900) writes docs/manual/img/*.png; test/manual.test.js checks chapters/images. Run after every UI change |
+| Manual screenshots | `npm run manual` | Playwright project manual (serve-demo.js on 3102, sim page 16900) writes docs/manual/img/*.png; test/manual.test.js checks chapters/images (every tab has a chapter via TAB_CHAPTER, every image made by manual.spec.js, chapter links + anchors, every help text has a manual link). Run after every UI change |
 | App (Electron, sources) | `npm run app` | data in %APPDATA%\SuperStationAutomation2\data; no updater when unpackaged |
 | Installer | `npm run dist` | dist/SSA2-Setup-<v>.exe + latest.yml (no publish) |
 | Release | `npm run release -- patch\|minor\|major` | tests, bump, build, tag, push, published GitHub release (gh) |
@@ -79,3 +79,10 @@
   choice cards `[data-choice=..]`. Input limits (max/required) are enforced by the browser before leave() runs.
 - New help text: add it to public/js/help.js AND use it (Help.icon / data-help-at / field 3rd arg / wizard `help:`),
   else test/help.test.js fails; manual anchors only to ASCII headings (GitHub slug of "SSA²" is unsure).
+- Phase 14 Help tab: docs/manual is served under /manual/ (HttpServer sharedDirs) and shipped in Electron
+  (build.files docs/manual/**) and Docker (COPY docs/manual). marked exports ONLY its ESM build -> served as
+  /vendor/marked.esm.js (require.resolve) and loaded with import() from the classic script manual.js.
+- New tab -> add it to TAB_CHAPTER in test/manual.test.js with its chapter. New chapter -> numbered line in
+  docs/manual/README.md (the Help tab reads its chapter list from there). Manual headings: ASCII only (anchors).
+- Global CSS `h1{line-height:0}` (logo) collapses other h1: give them their own line-height (.mantext h1).
+- Reading node_modules is blocked for Claude here (auto-mode rule): check package facts with `npm view <pkg>`.

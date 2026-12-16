@@ -360,3 +360,17 @@ dialog.wiz{width:min(720px,96vw);max-height:92vh;overflow:auto}
 .wiz .form .row{margin-top:0}
 .wsw>.row{margin-top:0}
 .wsw>.row>.row{margin-top:0;flex-wrap:nowrap}
+/* Help tab: the user manual (phase 14) */
+.man{display:grid;grid-template-columns:240px 1fr;gap:16px;align-items:start}
+.mantoc{position:sticky;top:80px;display:flex;flex-direction:column;gap:2px;padding:10px}
+.mantoc a{color:var(--text);text-decoration:none;padding:6px 8px;border-radius:5px;font-size:14px}
+.mantoc a:hover{background:var(--field)}.mantoc a.on{background:var(--field);color:var(--lime)}
+.mantext{line-height:1.55;max-width:900px}
+.mantext h1{font-size:24px;line-height:1.3;margin:4px 0 12px}.mantext h2{font-size:19px;margin:22px 0 8px}.mantext h3{font-size:16px;margin:18px 0 6px}
+.mantext h1,.mantext h2,.mantext h3{scroll-margin-top:80px}
+.mantext a{color:var(--blue)}
+.mantext img{display:block;max-width:100%;height:auto;border:1px solid var(--line);border-radius:6px;margin:10px 0}
+.mantext code{background:var(--field);padding:1px 5px;border-radius:4px;font-size:13px}
+.mantext pre{background:var(--field);padding:10px;border-radius:6px;overflow:auto}.mantext pre code{padding:0}
+.mantext table{margin:10px 0}.mantext blockquote{border-left:3px solid var(--line);margin:10px 0;padding:2px 12px;color:var(--gray)}
+@media (max-width:800px){.man{grid-template-columns:1fr}.mantoc{position:static}}

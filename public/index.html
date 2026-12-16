@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="style.css">
 <script src="/shared/StepText.js" defer></script>
 <script src="/shared/ChainTemplates.js" defer></script>
+<script src="/shared/ManualLinks.js" defer></script>
 <script src="js/core.js" defer></script>
 <script src="js/help.js" defer></script>
 <script src="js/live.js" defer></script>
@@ -23,6 +24,7 @@
 <script src="js/data.js" defer></script>
 <script src="js/overview.js" defer></script>
 <script src="js/wizard.js" defer></script>
+<script src="js/manual.js" defer></script>
 <script src="js/app.js" defer></script>
 </head>
 <body>
@@ -52,6 +54,7 @@
     <button data-tab="flex">Flex</button>
     <button data-tab="settings" data-perm="config.write">Settings</button>
     <button data-tab="log">Log</button>
+    <button data-tab="help">Help</button>
   </nav>
   <div class="badges">
     <span id="flexBadges" class="devs"></span>
@@ -161,7 +164,7 @@
     </div>
     <div class="card" data-perm="users.manage">
       <h2 data-help-at="users">Users</h2>
-      <p class="l">Admin: everything. Operator: fire buttons, switch banks, load and save snapshots, switch the Flex rules on/off.</p>
+      <p class="l">Admin: everything. Operator: runs the station (buttons, relays, snapshots, Flex rules on/off, TX question, emergency stop, overview places), but cannot change the setup, users, tokens or backups.</p>
       <table>
         <thead><tr><th>Name</th><th>Role</th><th>Created</th><th class="w1"></th><th class="w1"></th></tr></thead>
         <tbody id="users"></tbody>
@@ -295,6 +298,12 @@
         <thead><tr><th>Time</th><th>Button</th><th>User</th><th>Event</th><th>Details</th></tr></thead>
         <tbody id="logRows"></tbody>
       </table>
+    </div>
+  </section>
+  <section id="tab-help">
+    <div class="man">
+      <nav id="manToc" class="card mantoc" aria-label="Manual chapters"></nav>
+      <article id="manText" class="card mantext"></article>
     </div>
   </section>
 </main>
