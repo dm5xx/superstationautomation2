@@ -216,7 +216,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
 
 - **index.html (326)**
 - **recovery.html (44)**
-- style.css (376)
+- style.css (379)
 
 ### public/js/
 
