@@ -386,3 +386,4 @@ style.css = caesar CSS + SSA² additions; logo.svg.
   formDialog/recovery double-submit guard; DeviceLabels shared cache; group tools act by id, adding a button from
   another group moves it (validator: one group per button).
 
+- Window look (user decision 2026-12-19): lime title bar (`titleBarOverlay`, injected draggable bar with icon, title, menu button), DC3 dark scrollbar, own taskbar icon (DC3 emblem + white letters; "SA"), `electron/titlebar.js` (same file in paxx and dc3-penetration-test), icon source `build/icon.svg` -> `npx electron tools/make-icon.js`.

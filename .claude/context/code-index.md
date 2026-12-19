@@ -162,7 +162,8 @@ Types and public methods per header, line counts, constants and UI functions. Op
 
 ### electron/
 
-- **main.js (171)**
+- **main.js (175)**
+- **titlebar.js (73)**
 
 ### test/
 
@@ -207,6 +208,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
 
 - **coverage-gate.js (79)**
 - gen_context.py (155)
+- **make-icon.js (49)**
 - **release.js (74)**
 - **sync-dc3-contract.js (55)**
 
