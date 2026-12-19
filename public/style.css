@@ -79,7 +79,7 @@ h2{margin:0 0 12px;font-size:15px;display:flex;gap:10px;align-items:center;flex-
 .tele{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px}
 .big{font-size:40px;font-weight:600;font-variant-numeric:tabular-nums}
 /* forms (Bumblebxx) */
-table{width:100%;border-collapse:collapse}td,th{overflow-wrap:anywhere}@media(max-width:600px){table{display:block;overflow-x:auto}}
+table{width:100%;border-collapse:collapse}td,th{overflow-wrap:break-word}@media(max-width:600px){table{display:block;overflow-x:auto}}
 /* narrow windows: long words wrap, a table that still does not fit scrolls by itself; the page gets no horizontal bar */
 th,td{padding:5px 6px;text-align:left;border-bottom:1px solid var(--line)}
 th{font-weight:500;font-size:13px;opacity:.75}
