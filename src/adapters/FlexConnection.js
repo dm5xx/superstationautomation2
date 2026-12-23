@@ -5,6 +5,10 @@ const { EventEmitter } = require('node:events');
 const BACKOFF_MS = [1000, 2000, 4000, 8000, 15000, 30000];
 const PING_MS = 1000; // TCPIP-keepalive: the radio expects a ping about once per second, drops after 15 s
 const COMMAND_TIMEOUT_MS = 5000;
+// Above the 15 s after which the radio drops a client that does not ping: until then the radio still holds this
+// client and its interlock, and a reconnect would replace a blocking (not_ready) interlock by a new one that starts
+// READY. So only a link the radio has given up as well is dropped here.
+const PING_TIMEOUT_MS = 20000;
 const CONNECT_TIMEOUT_MS = 5000;
 const INTERLOCK_NAME = 'SSA2';
 
@@ -17,17 +21,20 @@ const INTERLOCK_NAME = 'SSA2';
  *   a forgotten not_ready one would block TX for good).
  * - Commands `C<seq>|<text>`, answer `R<seq>|<hex>|<message>`; hex 0 = success.
  * - Slice status is partial: kept per slice; the TX slice is the one with tx=1.
- * - A ping that stays unanswered for the command timeout (5 s) drops the connection (dead link without FIN/RST).
+ * - A ping that stays unanswered for 20 s drops the connection (dead link without FIN/RST). Not earlier: a
+ *   reconnect swaps the interlock for a fresh READY one (see PING_TIMEOUT_MS), a stall alone must not cause that.
  * - Reconnect with backoff 1 s .. 30 s. close() removes the interlock before it disconnects.
  */
 class FlexConnection extends EventEmitter {
-  constructor(radio, { log = () => {}, backoffMs = BACKOFF_MS, pingMs = PING_MS, commandTimeoutMs = COMMAND_TIMEOUT_MS } = {}) {
+  constructor(radio, { log = () => {}, backoffMs = BACKOFF_MS, pingMs = PING_MS, commandTimeoutMs = COMMAND_TIMEOUT_MS,
+    pingTimeoutMs = PING_TIMEOUT_MS } = {}) {
     super();
     this.radio = radio;
     this.log = log;
     this.backoffMs = backoffMs;
     this.pingMs = pingMs;
     this.commandTimeoutMs = commandTimeoutMs;
+    this.pingTimeoutMs = pingTimeoutMs;
     this.socket = null;
     this.online = false;
     this.interlock = null; // last interlock state of the radio (READY, PTT_REQUESTED, TRANSMITTING, ...)
@@ -159,14 +166,14 @@ class FlexConnection extends EventEmitter {
   }
 
   /**
-   * Keep-alive for the radio and link check for SSA²: a ping without an answer within the command timeout means the
+   * Keep-alive for the radio and link check for SSA²: a ping without an answer within the ping timeout means the
    * radio is gone although the TCP connection still stands (cable pulled, radio hung); the socket is dropped and
    * reconnected instead of staying "online" with an old TX state until the TCP stack gives up (minutes on Linux).
    */
   #ping(socket) {
-    this.command('ping').catch(() => {
+    this.command('ping', { timeoutMs: this.pingTimeoutMs }).catch(() => {
       if (this.socket !== socket || socket.destroyed) return; // lost already: 'close' handles it
-      this.log(`flex ${this.radio.name}: no answer to ping within ${this.commandTimeoutMs} ms, reconnecting`);
+      this.log(`flex ${this.radio.name}: no answer to ping within ${this.pingTimeoutMs} ms, reconnecting`);
       socket.destroy();
     });
   }

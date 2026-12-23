@@ -76,7 +76,7 @@ test('a radio that no longer answers the ping is dropped and reconnected (dead l
   const radio = await fakeRadio(t);
   const logs = [];
   const c = new FlexConnection({ id: 'f', name: 'F', host: '127.0.0.1', port: radio.port },
-    { pingMs: 20, commandTimeoutMs: 150, backoffMs: [20], log: (m) => logs.push(m) });
+    { pingMs: 20, commandTimeoutMs: 150, pingTimeoutMs: 150, backoffMs: [20], log: (m) => logs.push(m) });
   const online = [];
   c.on('online', (on) => online.push(on));
   c.start();
@@ -92,4 +92,29 @@ test('a radio that no longer answers the ping is dropped and reconnected (dead l
   radio.silent.delete('ping');
   await until(() => radio.connects === 2 && c.interlockId === 7);
   assert.deepStrictEqual(online, [true, false, true]);
+});
+
+// A reconnect is not free: the new connection removes the old interlock and creates a new one, which starts READY
+// until the coordinator blocks it again. So a link that only stalls (WLAN, VPN) must not be dropped while the radio
+// itself still holds the client (it drops it after 15 s without ping): the ping limit lies above that, not at the
+// command timeout.
+test('a link that stalls for less than the ping limit keeps its connection and its interlock', async (t) => {
+  const radio = await fakeRadio(t);
+  const c = new FlexConnection({ id: 'f', name: 'F', host: '127.0.0.1', port: radio.port },
+    { pingMs: 20, commandTimeoutMs: 100, pingTimeoutMs: 2000, backoffMs: [20] });
+  const online = [];
+  c.on('online', (on) => online.push(on));
+  c.start();
+  t.after(() => c.close());
+  await until(() => c.interlockId === 7);
+  await c.setInterlockReady(false);
+  radio.silent.add('ping');
+  await new Promise((r) => setTimeout(r, 400)); // four command timeouts without a ping answer
+  radio.silent.delete('ping');
+  await new Promise((r) => setTimeout(r, 100));
+  assert.strictEqual(radio.connects, 1, 'no reconnect');
+  assert.deepStrictEqual(online, [true]);
+  assert.ok(!radio.received.some((x) => x.startsWith('interlock remove')), 'the blocking interlock was not removed');
+  const { FlexConnection: F } = require('../src/adapters/FlexConnection');
+  assert.ok(new F({ id: 'x', name: 'X', host: '127.0.0.1', port: 1 }).pingTimeoutMs > 15000, 'default above the radio\'s 15 s');
 });
