@@ -71,3 +71,25 @@ test('a command without an answer rejects after its timeout; the connection stay
   await c.setInterlockReady(false);
   assert.ok(radio.received.includes('interlock not_ready 7'));
 });
+
+test('a radio that no longer answers the ping is dropped and reconnected (dead link without FIN/RST)', async (t) => {
+  const radio = await fakeRadio(t);
+  const logs = [];
+  const c = new FlexConnection({ id: 'f', name: 'F', host: '127.0.0.1', port: radio.port },
+    { pingMs: 20, commandTimeoutMs: 150, backoffMs: [20], log: (m) => logs.push(m) });
+  const online = [];
+  c.on('online', (on) => online.push(on));
+  c.start();
+  t.after(() => c.close());
+  await until(() => c.interlockId === 7);
+  await new Promise((r) => setTimeout(r, 300)); // answered pings keep the link (longer than the command timeout)
+  assert.strictEqual(radio.connects, 1);
+  assert.deepStrictEqual(online, [true]);
+
+  radio.silent.add('ping'); // the socket stays open, nothing comes back
+  await until(() => online.includes(false));
+  assert.ok(logs.some((m) => /no answer to ping/.test(m)), 'the log names the reason');
+  radio.silent.delete('ping');
+  await until(() => radio.connects === 2 && c.interlockId === 7);
+  assert.deepStrictEqual(online, [true, false, true]);
+});

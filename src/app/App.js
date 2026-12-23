@@ -178,7 +178,7 @@ async function createStation({
   updates.start();
   return {
     config, users, sessions, server, router, devices, radios, interlocks, rules, guard, engine, runLog, switcher, snapshots,
-    tokens, backup, backups, audit, transfer, reset, clone, discovery, updates, simulator, watch, notifier, status, layout, upgrade, recovery: false,
+    tokens, backup, backups, audit, transfer, reset, clone, discovery, updates, simulator, watch, notifier, status, layout, upgrade, live, recovery: false,
     async listen(port, host = '127.0.0.1', env = {}) {
       const actual = await server.listen(port, host);
       Object.assign(listening, { host, port: actual, requestedPort: port, env: { SSA_HOST: env.SSA_HOST, PORT: env.PORT } });

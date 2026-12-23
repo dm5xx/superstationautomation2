@@ -3,11 +3,15 @@ const { WebSocketServer } = require('ws');
 
 const PATH = '/live';
 const RECHECK_MS = 30000;
+const MAX_QUEUED_BYTES = 1024 * 1024; // unsent data per browser; above it the socket is dropped
+const MAX_MESSAGE_BYTES = 1024; // the browser only sends 'ping'
 
 /**
  * WebSocket /live: pushes device state, TX state, runs, warnings and config revisions to logged-in browsers.
  * Login: the session cookie of the upgrade request (same as the REST API); the Origin must match the Host
  * (no cross-site WebSocket). Sessions are re-checked every 30 s; a logged-out session is disconnected.
+ * A browser that does not take its data (sleeping laptop, dead WLAN: the TCP connection stays) is dropped once more
+ * than 1 MiB waits for it, so it cannot fill the memory; its page reconnects and gets a fresh hello.
  * Messages (JSON): hello {devices, tx, txSources, radios, runs, queued, revision}, device {device}, tx {id, state},
  * txSources {sources}, flex {radio}, run {run, queued}, warning {text}, notice {text}, config {revision}, update {update}
  * (UpdateChecker state; hello carries it as `update`).
@@ -30,7 +34,7 @@ class LiveHub {
     this.config = config;
     this.log = log;
     this.clients = new Map(); // ws -> sid
-    this.wss = new WebSocketServer({ noServer: true });
+    this.wss = new WebSocketServer({ noServer: true, maxPayload: MAX_MESSAGE_BYTES });
     httpServer.server.on('upgrade', (req, socket, head) => this.#upgrade(req, socket, head));
     devices.on('device', (device) => this.broadcast({ type: 'device', device }));
     guard.on('change', (id, state) => this.broadcast({ type: 'tx', id, state }));
@@ -106,11 +110,22 @@ class LiveHub {
 
   broadcast(msg) {
     const text = JSON.stringify(msg);
-    for (const ws of this.clients.keys()) if (ws.readyState === ws.OPEN) ws.send(text);
+    for (const ws of [...this.clients.keys()]) this.#sendText(ws, text);
   }
 
   #send(ws, msg) {
-    if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(msg));
+    this.#sendText(ws, JSON.stringify(msg));
+  }
+
+  #sendText(ws, text) {
+    if (ws.readyState !== ws.OPEN) return;
+    if (ws.bufferedAmount > MAX_QUEUED_BYTES) {
+      this.log(`live: a browser took no data (${ws.bufferedAmount} bytes waiting), connection dropped`);
+      this.clients.delete(ws);
+      ws.terminate();
+      return;
+    }
+    ws.send(text);
   }
 
   close() {

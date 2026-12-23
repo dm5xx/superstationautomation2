@@ -17,6 +17,7 @@ const INTERLOCK_NAME = 'SSA2';
  *   a forgotten not_ready one would block TX for good).
  * - Commands `C<seq>|<text>`, answer `R<seq>|<hex>|<message>`; hex 0 = success.
  * - Slice status is partial: kept per slice; the TX slice is the one with tx=1.
+ * - A ping that stays unanswered for the command timeout (5 s) drops the connection (dead link without FIN/RST).
  * - Reconnect with backoff 1 s .. 30 s. close() removes the interlock before it disconnects.
  */
 class FlexConnection extends EventEmitter {
@@ -138,7 +139,7 @@ class FlexConnection extends EventEmitter {
       await this.command('sub slice all');
       await this.command('sub radio all');
       await this.command('keepalive enable');
-      this.pingTimer = setInterval(() => this.command('ping').catch(() => {}), this.pingMs);
+      this.pingTimer = setInterval(() => this.#ping(socket), this.pingMs);
       if (this.lastInterlockId !== null) {
         await this.command(`interlock remove ${this.lastInterlockId}`).catch(() => {}); // 5000008D = already gone
         this.lastInterlockId = null;
@@ -155,6 +156,19 @@ class FlexConnection extends EventEmitter {
         socket.destroy();
       }
     }
+  }
+
+  /**
+   * Keep-alive for the radio and link check for SSA²: a ping without an answer within the command timeout means the
+   * radio is gone although the TCP connection still stands (cable pulled, radio hung); the socket is dropped and
+   * reconnected instead of staying "online" with an old TX state until the TCP stack gives up (minutes on Linux).
+   */
+  #ping(socket) {
+    this.command('ping').catch(() => {
+      if (this.socket !== socket || socket.destroyed) return; // lost already: 'close' handles it
+      this.log(`flex ${this.radio.name}: no answer to ping within ${this.commandTimeoutMs} ms, reconnecting`);
+      socket.destroy();
+    });
   }
 
   #line(line) {

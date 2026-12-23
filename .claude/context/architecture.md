@@ -102,6 +102,9 @@ ExecutionEngine (runs, conflict, rollback, error chain, queue, run log) <- ExecR
 FlexConnection (TCP 4992) -> FlexRegistry (info: online, usable, interlock, ssaReady, tx slice, transmitting)
   -> TxGuard (Flex = TX source of rule-chain devices) -> InterlockCoordinator (sessions) ; FrequencyRuleEngine -> engine.fire
 ```
+- FlexConnection (review 2026-12-23): a `ping` unanswered for the command timeout (5 s) drops the socket and reconnects (a dead
+  link without FIN/RST stayed "online" until the TCP stack gave up). LiveHub: a browser with more than 1 MiB unsent is
+  dropped, incoming messages are capped at 1 KiB. LoginThrottle: name keys capped at 41 characters, ended entries swept.
 - FlexConnection: V/H, `sub slice all`, `sub radio all`, `keepalive enable` + `ping` 1 s, own interlock
   `interlock create type=ANT name=SSA2 serial=<radio id>` (removes the interlock of a lost connection first; close()
   removes it). Commands `C<seq>|..`, answer code 0 = ok. Reconnect 1-30 s. Slice status partial; TX slice = tx=1.

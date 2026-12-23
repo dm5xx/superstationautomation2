@@ -224,3 +224,26 @@ test('JsonFileStore: a rename briefly refused (Windows EPERM) is retried; refuse
   fsp.rename = orig;
   assert.deepStrictEqual(await store.read('a.json'), { x: 1 }, 'the old document stays');
 });
+
+test('login throttle: guessed names cannot fill the memory (key length capped, ended entries swept)', () => {
+  const clock = fakeClock();
+  const th = new LoginThrottle(clock);
+  // no user name is longer than 40 characters: longer ones share a short key
+  const long = loginKeys('1.2.3.4', 'A'.repeat(100000))[1];
+  assert.ok(long.length <= 50, `key length ${long.length}`);
+  assert.notStrictEqual(long, loginKeys('1.2.3.4', 'a'.repeat(40))[1], 'never the key of a possible user');
+  assert.strictEqual(long, loginKeys('1.2.3.4', 'a'.repeat(41) + 'b')[1]);
+
+  for (let i = 0; i < 3000; i++) th.fail(`name:n${i}`);
+  assert.strictEqual(th.entries.size, 3000, 'entries inside their window stay');
+  th.fail('name:locked');
+  for (let i = 0; i < 4; i++) th.fail('name:locked'); // locked for 60 s from now
+  clock.advance(15 * 60000 + 1);
+  th.fail('name:new');
+  assert.deepStrictEqual([...th.entries.keys()], ['name:new'], 'windows that ended are dropped at the next failure');
+
+  // a flood inside one window never passes the hard cap; the oldest entries go first
+  for (let i = 0; i < 25000; i++) th.fail(`name:f${i}`);
+  assert.ok(th.entries.size <= 20000, `size ${th.entries.size}`);
+  assert.ok(th.entries.has('name:f24999'));
+});

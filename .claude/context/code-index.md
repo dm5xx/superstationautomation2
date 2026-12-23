@@ -13,9 +13,9 @@ Types and public methods per header, line counts, constants and UI functions. Op
   classes: `Dc3Connection`
 - **FetchHttpClient.js (50)**
   classes: `FetchHttpClient`
-- **FlexConnection.js (209)**
+- **FlexConnection.js (223)**
   classes: `FlexConnection`
-- **JsonFileStore.js (92)**
+- **JsonFileStore.js (95)**
   classes: `JsonFileStore`
 - **JsonlRunLog.js (92)**
   classes: `JsonlRunLog`
@@ -59,7 +59,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
 ### src/core/auth/
 
 - **Roles.js (25)**
-- **SessionManager.js (147)**
+- **SessionManager.js (169)**
   classes: `SessionManager, LoginThrottle`
 - **TokenService.js (234)**
   classes: `TokenError, TokenService`
@@ -149,7 +149,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
 - **FlexRoutes.js (22)**
 - **HttpServer.js (204)**
   classes: `HttpServer`
-- **LiveHub.js (125)**
+- **LiveHub.js (140)**
   classes: `LiveHub`
 - **NotifyRoutes.js (28)**
 - **OverviewRoutes.js (21)**
@@ -176,20 +176,20 @@ Types and public methods per header, line counts, constants and UI functions. Op
 - **delivery.test.js (106)**
 - **exec.test.js (387)**
 - **fixtures.js (175)**
-- **flex-link.test.js (73)**
+- **flex-link.test.js (95)**
 - **flex-sim.test.js (132)**
 - **flex.test.js (330)**
 - **harness.js (69)**
 - **health.test.js (11)**
 - **help.test.js (51)**
-- **live.test.js (63)**
+- **live.test.js (90)**
 - **manual.test.js (99)**
 - **model.test.js (244)**
 - **overview.test.js (276)**
 - **routes.test.js (38)**
 - **sim.test.js (252)**
 - **station.test.js (212)**
-- **store-auth.test.js (226)**
+- **store-auth.test.js (249)**
 - **system.test.js (399)**
 - **templates.test.js (104)**
 - **transfer.test.js (341)**

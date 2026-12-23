@@ -61,3 +61,30 @@ test('live: login and same origin required; hello; config broadcast; ended sessi
   assert.strictEqual(code, 4001);
   assert.strictEqual(a.ws.readyState, WebSocket.OPEN, 'other sessions stay');
 });
+
+test('live: a browser that stops reading is dropped instead of filling the memory; the others stay', async (t) => {
+  const { app, port, base, admin } = await startApp(t);
+  const a = await open(port, { cookie: admin.cookie, origin: base });
+  const b = await open(port, { cookie: admin.cookie, origin: base });
+  t.after(() => { a.ws.terminate(); b.ws.terminate(); });
+  assert.strictEqual(app.live.clients.size, 2);
+  b.ws._socket.pause(); // a sleeping laptop: the TCP connection stays, nothing is read any more
+  const text = 'x'.repeat(256 * 1024);
+  for (let i = 0; i < 400 && app.live.clients.size === 2; i += 1) {
+    app.live.broadcast({ type: 'notice', text });
+    await new Promise((r) => setTimeout(r, 5));
+  }
+  assert.strictEqual(app.live.clients.size, 1, 'the stalled socket is gone');
+  await until(() => a.messages.some((m) => m.type === 'notice'));
+  assert.strictEqual(a.ws.readyState, WebSocket.OPEN, 'the reading browser stays');
+});
+
+test('live: a message larger than the keep-alive closes that socket (1009)', async (t) => {
+  const { port, base, admin } = await startApp(t);
+  const a = await open(port, { cookie: admin.cookie, origin: base });
+  t.after(() => a.ws.terminate());
+  a.ws.send('ping');
+  a.ws.send('x'.repeat(8 * 1024));
+  const code = await Promise.race([a.closed, new Promise((r) => setTimeout(() => r('still open after 2 s'), 2000))]);
+  assert.strictEqual(code, 1009);
+});

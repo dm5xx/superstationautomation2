@@ -66,12 +66,33 @@ class SessionManager {
  * `windowMs` further attempts are refused for `lockMs`. `attempt` counts a check as pending while it runs, so
  * parallel requests cannot pass the limit (phase 15, user decision 2026-12-16: per IP AND per user name).
  */
+const SWEEP_SIZE = 1000; // entries before the first sweep (then at twice what a sweep left)
+const MAX_ENTRIES = 20000;
+const MAX_KEY_NAME = 41; // user names have at most 40 characters: longer ones share one key that no user has
+
 class LoginThrottle {
   constructor(clock, { maxFailures = 5, windowMs = 15 * 60000, lockMs = 60000, busyMs = 1000 } = {}) {
     this.clock = clock;
     this.opts = { maxFailures, windowMs, lockMs, busyMs };
     this.entries = new Map();
     this.pending = new Map(); // key -> checks running now
+    this.sweepAt = SWEEP_SIZE;
+    this.sweptAt = clock.now();
+  }
+
+  /** Drops entries whose window and lock are over; beyond MAX_ENTRIES the oldest go (a flood of guessed names). */
+  #sweep(now) {
+    for (const [key, e] of this.entries) {
+      if (e.lockedUntil <= now && now - e.first > this.opts.windowMs) this.entries.delete(key);
+    }
+    if (this.entries.size >= MAX_ENTRIES) {
+      for (const key of this.entries.keys()) {
+        if (this.entries.size <= MAX_ENTRIES * 0.75) break; // room again, so not every failure sweeps
+        this.entries.delete(key);
+      }
+    }
+    this.sweepAt = Math.min(MAX_ENTRIES, Math.max(SWEEP_SIZE, this.entries.size * 2));
+    this.sweptAt = now;
   }
 
   /** @returns {number} ms until the next attempt is allowed, 0 if allowed now */
@@ -95,6 +116,7 @@ class LoginThrottle {
       e.first = now;
     }
     this.entries.set(key, e);
+    if (this.entries.size >= this.sweepAt || now - this.sweptAt > this.opts.windowMs) this.#sweep(now);
   }
 
   success(key) {
@@ -142,6 +164,6 @@ class LoginThrottle {
 }
 
 /** Throttle keys of a password check: the client address and the (lower case) user name. */
-const loginKeys = (ip, name) => [`ip:${ip}`, `name:${String(name || '').toLowerCase()}`];
+const loginKeys = (ip, name) => [`ip:${ip}`, `name:${String(name || '').slice(0, MAX_KEY_NAME).toLowerCase()}`];
 
 module.exports = { SessionManager, LoginThrottle, loginKeys };

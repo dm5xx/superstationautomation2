@@ -56,9 +56,12 @@ class JsonFileStore {
     try {
       await fh.writeFile(text, 'utf8');
       await fh.sync();
-    } finally {
-      await fh.close();
+    } catch (e) {
+      await fh.close().catch(() => {});
+      await fs.rm(tmp, { force: true }).catch(() => {}); // disk full: no half-written temp file stays behind
+      throw e;
     }
+    await fh.close();
     for (let attempt = 0; ; attempt++) {
       try {
         await fs.rename(tmp, file);
