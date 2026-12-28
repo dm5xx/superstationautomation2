@@ -92,7 +92,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
   classes: `BankSwitcher`
 - **ChainPlanner.js (54)**
   classes: `ChainPlanner`
-- **ChainRunner.js (145)**
+- **ChainRunner.js (149)**
   classes: `ChainAbort, ChainRunner`
 - **CommandBuilder.js (45)**
 - **ConditionEvaluator.js (98)**
@@ -106,7 +106,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
   classes: `ExecutionEngine`
 - **RefusedError.js (17)**
   classes: `RefusedError`
-- **StepExecutor.js (125)**
+- **StepExecutor.js (144)**
   classes: `StepExecutor`
 - **TxGuard.js (259)**
   classes: `TxGuard`
@@ -134,7 +134,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
 
 ### src/core/model/
 
-- **ConfigValidator.js (410)**
+- **ConfigValidator.js (425)**
   classes: `ConfigValidator`
 - **Issues.js (106)**
   classes: `NotFoundError, ValidationError, Issues`
@@ -149,7 +149,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
 - **ChainTemplates.js (165)**
 - **FlexRules.js (125)**
 - **ManualLinks.js (64)**
-- **StepText.js (132)**
+- **StepText.js (138)**
 
 ### src/core/sim/
 
@@ -221,9 +221,14 @@ Types and public methods per header, line counts, constants and UI functions. Op
 - **system.test.js (404)**
 - **templates.test.js (104)**
 - **transfer.test.js (350)**
+- **two-stations.test.js (123)**
 - **ui-constants.test.js (22)**
 - **update.test.js (226)**
 - **watch.test.js (238)**
+
+### test/fixtures-data/
+
+- **two-stations.js (49)**
 
 ### web-tests/
 
@@ -233,7 +238,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
 - **serve-demo.js (17)**
 - **serve.js (48)**
 - **tabs.js (13)**
-- **ui.spec.js (942)**
+- **ui.spec.js (959)**
 
 ### tools/
 
@@ -248,7 +253,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
 
 - **index.html (381)**
 - **recovery.html (44)**
-- style.css (427)
+- style.css (428)
 
 ### public/js/
 
@@ -262,7 +267,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
   classes: `BackupList, TransferCard, CloneCard, ResetCard, AuditCard`
 - **devices.js (120)**
   classes: `BankView`
-- **editor.js (551)**
+- **editor.js (574)**
   classes: `ButtonEditor`
 - **flex.js (174)**
   classes: `FlexView`
@@ -271,7 +276,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
 - **header.js (75)**
   classes: `HeaderMenu`
 - **heard.js (67)**
-- **help.js (439)**
+- **help.js (445)**
 - **listener.js (540)**
   classes: `ListenerView`
 - **live.js (244)**

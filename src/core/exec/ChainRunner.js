@@ -56,6 +56,10 @@ class ChainRunner {
       const t0 = this.clock.now();
       try {
         const detail = step.type === 'sub' ? await this.#sub(step, path, c) : await this.executor.step(step, c);
+        if (detail && detail.skipped) {
+          c.onStep({ path, state: 'skipped', reason: detail.skipped });
+          continue; // nothing happened, so there is nothing to wait for
+        }
         if (detail && detail.failed) failed += detail.failed;
         c.onStep({ path, state: detail && detail.failed ? 'failed' : 'done', ms: this.clock.now() - t0, detail: detail && detail.text });
       } catch (e) {

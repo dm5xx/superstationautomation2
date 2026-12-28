@@ -490,3 +490,8 @@ Plan: `plan-ssa2.md`. Phase 0 done (../station-sim, tag v0.1.0).
 - UDP 4992 is searched as soon as the form opens, although a field note (Windows 10, unreproduced) says that can disturb a
   running SmartSDR on the same PC: explicit user wish. Open: a radio configured by host name is not recognised as known.
 - Badge row: every item the same quiet chip, color only for offline / TX / STOP (muted).
+
+## Two stations on one board (user decisions 2026-12-28)
+- Band buttons never take a band or an amplifier from the other radio: refused instead. Needs onlyIf + action 'off'.
+- Generator of the steps: test/fixtures-data/two-stations.js (also used for the station server's buttons); exhaustive test
+  test/two-stations.test.js. 40 m goes to a separate 2x10 switch: relays 4 and 11 of bank 1 may be on together.

@@ -224,6 +224,7 @@ dialog .form{max-width:none}
 .ehead .no{font-weight:700;min-width:28px;color:var(--gold)}
 .ehead .sum{flex:1}
 button.x.t{padding:2px 8px;font-size:12px}
+.onlyif{display:flex;flex-direction:column;align-items:flex-start;gap:6px}
 .ebody{padding:4px 12px 12px;border-top:1px solid var(--line)}
 .ebody .form{grid-template-columns:150px 1fr;margin-top:8px}
 .tiles{padding:6px 0;grid-column:1/-1}

@@ -323,29 +323,28 @@ class ButtonEditor {
   // ---------- DC3 step: guided (relay tiles = ShiftHelper) and free text ----------
 
   #dc3Form(s, redo) {
-    const action = el('select', { className: 'eAction' }, opt('pin', 'One relay (pin on/off)', s.action === 'pin'), opt('bank', 'Whole bank (value)', s.action === 'bank'));
+    const action = el('select', { className: 'eAction' }, opt('pin', 'One relay (pin on/off)', s.action === 'pin'), opt('off', 'Several relays off', s.action === 'off'), opt('bank', 'Whole bank (value)', s.action === 'bank'));
     action.addEventListener('change', () => {
-      if (action.value === 'bank') {
-        s.value = s.on ? (1 << s.pin) : 0;
-        delete s.pin; delete s.on;
-      } else {
-        const pins = StepText.pinsOf(s.value || 0);
-        s.pin = pins.length ? pins[0] : 0;
-        s.on = true;
-        delete s.value;
-      }
+      const pins = s.action === 'pin' ? [s.pin] : s.action === 'off' ? s.pins : StepText.pinsOf(s.value || 0);
+      const lit = s.action !== 'off' && (s.action === 'bank' || s.on);
+      delete s.pin; delete s.on; delete s.value; delete s.pins;
+      if (action.value === 'bank') s.value = lit ? pins.reduce((v, p) => v | (1 << p), 0) : 0;
+      else if (action.value === 'off') s.pins = pins;
+      else Object.assign(s, { pin: pins.length ? pins[0] : 0, on: true });
       s.action = action.value;
       redo();
     });
     const labels = this.#labelsOf(s.deviceId, redo);
     const tiles = el('div', { className: 'keys tiles' }, ...Array.from({ length: StepText.PINS }, (_, p) => {
-      const on = s.action === 'pin' ? (p === s.pin && s.on) : Boolean((s.value || 0) & (1 << p));
+      const on = s.action === 'pin' ? (p === s.pin && s.on) : s.action === 'off' ? s.pins.includes(p) : Boolean((s.value || 0) & (1 << p));
       const t = el('button', { type: 'button', className: `key${on ? ' on' : ''}${s.action === 'pin' && p === s.pin ? ' sel' : ''}` },
         el('span', { textContent: `${p}` }), el('span', { className: 'l2', textContent: pinLabelText(labels, s.bank, p) }));
       t.dataset.pin = String(p);
       t.addEventListener('click', () => {
         if (s.action === 'pin') {
           if (s.pin === p) s.on = !s.on; else s.pin = p;
+        } else if (s.action === 'off') {
+          s.pins = s.pins.includes(p) ? s.pins.filter((x) => x !== p) : [...s.pins, p].sort((a, b) => a - b);
         } else {
           s.value = (s.value || 0) ^ (1 << p);
         }
@@ -354,12 +353,12 @@ class ButtonEditor {
       return t;
     }));
     const rows = [...field('Device', this.#deviceSelect(s, redo)), ...field('Bank', this.#bankSelect(s, redo)), ...field('Switch', action),
-      el('span', { className: 'l', textContent: s.action === 'pin' ? 'Click a relay to pick it, again to toggle on/off.' : 'Click relays to set the bank value.' }), tiles];
+      el('span', { className: 'l', textContent: s.action === 'pin' ? 'Click a relay to pick it, again to toggle on/off.' : s.action === 'off' ? 'Click the relays that go off; the others stay as they are.' : 'Click relays to set the bank value.' }), tiles];
     if (s.action === 'pin') {
       const onOff = el('select', { className: 'eOn' }, opt('1', 'on', s.on), opt('0', 'off', !s.on));
       onOff.addEventListener('change', () => { s.on = onOff.value === '1'; redo(); });
       rows.push(...field('Relay', el('span', { className: 'row tight' }, el('b', { textContent: `pin ${s.pin}` }), onOff)));
-    } else {
+    } else if (s.action === 'bank') {
       const value = el('input', { type: 'number', min: 0, max: 65535, value: s.value ?? '', className: 'eValue' });
       value.addEventListener('change', () => { s.value = Number.isNaN(value.valueAsNumber) ? null : value.valueAsNumber; redo(); });
       const off = el('button', { className: 'x', type: 'button', textContent: 'All off' });
@@ -374,12 +373,36 @@ class ButtonEditor {
         freeMsg.textContent = r.error;
         return;
       }
-      delete s.pin; delete s.on; delete s.value;
+      delete s.pin; delete s.on; delete s.value; delete s.pins;
       Object.assign(s, { action: r.action, bank: r.bank }, r.action === 'pin' ? { pin: r.pin, on: r.on } : { value: r.value });
       redo();
     });
-    rows.push(...field('Free text', el('span', { className: 'row tight' }, free, freeMsg)));
+    if (s.action !== 'off') rows.push(...field('Free text', el('span', { className: 'row tight' }, free, freeMsg)));
+    rows.push(...field('Only if', this.#onlyIf(s, labels, redo), 'editor.onlyIf'));
     return rows;
+  }
+
+  /** Relay conditions of a step (all must hold, else the step is skipped). */
+  #onlyIf(s, labels, redo) {
+    const list = s.onlyIf || [];
+    const rows = list.map((c, i) => {
+      const pin = el('select', { className: 'oiPin' }, ...Array.from({ length: StepText.PINS }, (_, p) => {
+        const l = pinLabelText(labels, c.bank, p);
+        return opt(p, `pin ${p}${l ? ` (${l})` : ''}`, p === c.pin);
+      }));
+      pin.addEventListener('change', () => { c.pin = Number(pin.value); this.#refresh(); });
+      const on = el('select', { className: 'oiOn' }, opt('1', 'is on', c.on), opt('0', 'is off', !c.on));
+      on.addEventListener('change', () => { c.on = on.value === '1'; this.#refresh(); });
+      const bank = { deviceId: s.deviceId, get bank() { return c.bank; }, set bank(v) { c.bank = v; } };
+      return el('span', { className: 'row tight' }, this.#bankSelect(bank, redo), pin, on, this.#tool('✕', 'Delete condition', () => {
+        list.splice(i, 1);
+        if (!list.length) delete s.onlyIf;
+        redo();
+      }));
+    });
+    const add = el('button', { className: 'x oiAdd', type: 'button', textContent: list.length ? '+ and' : '+ Condition' });
+    add.addEventListener('click', () => { (s.onlyIf ||= []).push({ bank: s.bank, pin: 0, on: true }); redo(); });
+    return el('span', { className: 'onlyif' }, ...rows, add);
   }
 
   #flexForm(s) {

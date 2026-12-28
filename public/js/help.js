@@ -291,6 +291,12 @@
         'If a step fails (device offline, relay did not switch, check not met), the run stops, the relays it switched go back, and the error chain runs.'],
       manual: 'chains.md#make-and-change-buttons',
     },
+    'editor.onlyIf': {
+      title: 'Only if',
+      text: ['The step runs only if these relays of the same device are on or off at that moment. Otherwise it is skipped and the run goes on.',
+        'Example: switch the antennas of amplifier 2 off only if this radio is connected to amplifier 2.'],
+      manual: 'chains.md#two-stations-without-taking-each-others-band',
+    },
     'editor.errorChain': {
       title: 'Error chain',
       text: ['Optional steps that run after a failed step, e.g. switch the amplifier off. They are not rolled back. A run you cancel yourself does not run the error chain.'],

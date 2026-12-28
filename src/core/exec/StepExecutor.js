@@ -1,5 +1,6 @@
 'use strict';
-const { stepCommand } = require('./CommandBuilder');
+const { stepCommand, pinCommand } = require('./CommandBuilder');
+const { onlyIfText } = require('../shared/StepText');
 
 const HTTP_STEP_TIMEOUT_MS = 10000; // HTTP GET step and test reachability (the step type has no own timeout)
 const FLEX_COMMAND_TIMEOUT_MS = 5000; // a Flex step fails when the radio does not answer R<seq>|... in time
@@ -24,11 +25,11 @@ class StepExecutor {
     this.log = log;
   }
 
-  /** @returns {Promise<{text:string}|undefined>} */
+  /** @returns {Promise<{text?:string, skipped?:string}|undefined>} skipped = reason, the step did nothing */
   async step(step, ctx) {
     switch (step.type) {
       case 'dc3':
-        return ctx.dryRun ? this.#probeDc3(step) : this.#switchDc3(step, ctx);
+        return ctx.dryRun ? this.#probeDc3(step) : this.#relays(step, ctx);
       case 'http': {
         const r = await this.http.request({ method: ctx.dryRun ? 'HEAD' : 'GET', url: step.url, timeoutMs: HTTP_STEP_TIMEOUT_MS, signal: ctx.signal });
         return { text: `HTTP ${r.status}${ctx.dryRun ? ' (HEAD, reachable)' : ''}` };
@@ -40,13 +41,31 @@ class StepExecutor {
     }
   }
 
-  async #switchDc3(step, ctx) {
+  /** `onlyIf` against the live status, then the command(s). 'off' sends one pin command per relay that is on. */
+  async #relays(step, ctx) {
+    for (const c of step.onlyIf || []) {
+      if (this.#isOn(step.deviceId, c.bank, c.pin) !== c.on) return { skipped: `not needed: only if ${onlyIfText(c)}` };
+    }
+    if (step.action !== 'off') return this.#switchDc3(step, stepCommand(step), ctx);
+    const pins = step.pins.filter((p) => this.#isOn(step.deviceId, step.bank, p));
+    for (const p of pins) await this.#switchDc3(step, pinCommand(step.bank, p, false), ctx);
+    return { text: pins.length ? `switched off: ${pins.join(', ')}` : 'already off' };
+  }
+
+  #isOn(deviceId, bank, pin) {
+    const d = this.devices.info(deviceId);
+    const value = d && d.online && d.status ? d.status.values[bank] : undefined;
+    if (!Number.isInteger(value)) throw new Error(`${d ? d.name : deviceId} is not connected or has no bank ${bank}`);
+    return Boolean(value & (1 << pin));
+  }
+
+  async #switchDc3(step, command, ctx) {
     const key = `${step.deviceId}:${step.bank}`;
     const first = Boolean(ctx.touched && !ctx.touched.has(key));
     if (first) ctx.touched.set(key, { deviceId: step.deviceId, bank: step.bank, value: this.devices.bankValue(step.deviceId, step.bank) });
     let r;
     try {
-      r = await this.guard.switch(step.deviceId, stepCommand(step), {
+      r = await this.guard.switch(step.deviceId, command, {
         signal: ctx.signal,
         session: ctx.session || undefined,
         onQueued: (txState) => ctx.onQueued && ctx.onQueued(step.deviceId, txState),

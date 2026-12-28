@@ -7,7 +7,7 @@ every button there is a **chain**: a list of steps that SSA² works off one afte
 
 A step can be:
 
-- **Relay**: switch one relay on or off, or set a whole bank of 16 relays at once.
+- **Relay**: switch one relay on or off, switch several relays off, or set a whole bank of 16 relays at once.
 - **FlexRadio**: send a command to your radio, for example "tune to 14.200 MHz".
 - **Web address**: call an address (HTTP), for example to wake up another device.
 - **Sub-chain**: one or more **checks**. The chain only goes on when every check is met, for example "the amplifier
@@ -104,6 +104,24 @@ The editor shows the whole chain:
 - **Error chain**: the steps that run after a failure, for example "amplifier off".
 - **Test (dry run)** tries the chain right in the editor without switching anything. **Save** stores it. SSA² checks
   every step before it saves and marks the step that has a mistake.
+
+**Only if** in a relay step makes the step depend on other relays of the same device, for example "only if pin 6 of bank 2 is
+off". If that is not true at that moment, SSA² skips the step and goes on. This is different from a check in a sub-chain: a
+check that is not met stops the run and switches everything back.
+
+### Two stations without taking each other's band
+
+Two radios that share two amplifiers on one relay board should never take a band or an amplifier away from each other. Build
+every band button in this order:
+
+1. **Check** (sub-chain): no other radio is connected to the amplifier you want.
+2. Disconnect **your own** radio from the other amplifier.
+3. **Several relays off**: all antennas of the other amplifier, **only if** no radio is connected to it any more.
+4. **Check**: the other amplifier does not use the band you want.
+5. Connect your radio to the amplifier, then the amplifier to the antenna.
+
+If the band or the amplifier is in use, the run fails at the check, SSA² switches back, and both radios stay where they were.
+Never switch the other amplifier's antenna off without a condition: that is how one station loses its band.
 
 **Groups** (also under Settings) decide which buttons appear together on the dashboard and in which order. A button
 belongs to one group at most: if you add a button that is already in another group, it moves.

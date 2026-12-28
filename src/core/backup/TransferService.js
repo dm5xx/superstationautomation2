@@ -20,7 +20,7 @@ function refsOfButtons(buttons) {
   const dev = (id, bank) => devices.set(id, Math.max(devices.get(id) ?? -1, Number.isInteger(bank) ? bank : -1));
   for (const b of buttons) {
     for (const s of [...b.steps, ...b.errorSteps]) {
-      if (s.type === 'dc3') dev(s.deviceId, s.bank);
+      if (s.type === 'dc3') for (const x of [s, ...(Array.isArray(s.onlyIf) ? s.onlyIf : [])]) dev(s.deviceId, x && x.bank);
       if (s.type === 'flex') radios.add(s.radioId);
       if (s.type === 'sub') {
         for (const c of s.checks) {

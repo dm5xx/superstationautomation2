@@ -286,11 +286,26 @@ class ConfigValidator {
 
   #dc3Step(is, s, p, ctx) {
     const dev = this.#deviceRef(is, s.deviceId, `${p}.deviceId`, ctx);
-    if (!is.oneOf(s.action, `${p}.action`, ['pin', 'bank'])) return;
+    if (!is.oneOf(s.action, `${p}.action`, ['pin', 'bank', 'off'])) return;
     this.#bank(is, s.bank, `${p}.bank`, dev);
+    if (s.onlyIf !== undefined && is.array(s.onlyIf, `${p}.onlyIf`)) {
+      if (s.onlyIf.length > L.PINS_PER_BANK) is.add(`${p}.onlyIf`, `at most ${L.PINS_PER_BANK} conditions`);
+      s.onlyIf.forEach((c, i) => {
+        const q = `${p}.onlyIf[${i}]`;
+        if (!is.object(c, q)) return;
+        this.#bank(is, c.bank, `${q}.bank`, dev);
+        is.int(c.pin, `${q}.pin`, 0, L.PINS_PER_BANK - 1);
+        is.bool(c.on, `${q}.on`);
+      });
+    }
     if (s.action === 'pin') {
       is.int(s.pin, `${p}.pin`, 0, L.PINS_PER_BANK - 1);
       is.bool(s.on, `${p}.on`);
+    } else if (s.action === 'off') {
+      if (!is.array(s.pins, `${p}.pins`)) return;
+      if (s.pins.length === 0) is.add(`${p}.pins`, 'needs at least one relay');
+      if (new Set(s.pins).size !== s.pins.length) is.add(`${p}.pins`, 'names a relay twice');
+      s.pins.forEach((pin, i) => is.int(pin, `${p}.pins[${i}]`, 0, L.PINS_PER_BANK - 1));
     } else {
       is.int(s.value, `${p}.value`, 0, L.MAX_BANK_VALUE);
     }

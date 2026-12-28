@@ -59,7 +59,10 @@ Core never requires adapters or server. node:crypto is only used in adapters.
   (Flex as TX source of a device is derived from the rule chains by flexMembership, not stored on the device)
 - button {id, title, alt, style:{accent,bg,fg #rrggbb}, steps[1..200], errorSteps[]}
 - step: every step has delayMs (wait AFTER the step).
-  dc3 {deviceId, action:'pin', bank, pin 0-15, on} | {deviceId, action:'bank', bank, value 0-65535};
+  dc3 {deviceId, action:'pin', bank, pin 0-15, on} | {deviceId, action:'bank', bank, value 0-65535}
+  | {deviceId, action:'off', bank, pins[]} (one pin command per relay that is on);
+  any dc3 step may have onlyIf [{bank, pin, on}] (AND, same device, live status right before the step): not met = step
+  'skipped', no delay, run goes on; offline = step fails;
   flex {radioId, command}; http {url}; sub {checks[1..]}
 - check {source, mode:'once'|'repeat', intervalMs>=100, timeoutMs (> intervalMs), fireAndForget, skipInTest,
   delayMs, conditions (AND)}. source get{url} | post{url, body, headers} | dc3{deviceId, bank} | flex{radioId}.

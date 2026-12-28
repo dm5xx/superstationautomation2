@@ -227,6 +227,23 @@ test('button editor: a relay step shows bank name and relay label of the device 
   const sums = page.locator('#eSteps > li .ehead .sum');
   await expect(sums.nth(0)).toHaveAttribute('title', /^TX to PA: Flex -1 auf.*OM Power → on$/);
   await expect(sums.nth(1)).toHaveAttribute('title', /^Extras: only on: WARC.*ON, pin 3$/);
+  // several relays off, only if another relay is on; the server accepts it (dry run)
+  const card = page.locator('#eSteps > li').nth(0);
+  await card.locator('button', { hasText: 'Edit' }).click();
+  await card.locator('.eAction').selectOption('off');
+  await expect(card.locator('.tiles .key.on')).toHaveCount(1);
+  await card.locator('.tiles .key[data-pin="1"]').click();
+  await expect(card.locator('.eFree')).toHaveCount(0);
+  await card.locator('.oiAdd').click();
+  await card.locator('.oiPin').selectOption('3');
+  await card.locator('.oiOn').selectOption('0');
+  await expect(sums.nth(0)).toContainText(/^Only if bank 1 pin 3 \(Flex -1 auf.*OM Power\) is off: Bank 1 of REMOTIUS: pins 1, 3 off/);
+  await page.click('#eTestBtn');
+  await expect(page.locator('#eTest .rs')).toHaveText('done');
+  await card.locator('.onlyif button[title="Delete condition"]').click();
+  await expect(sums.nth(0)).toHaveText(/^Bank 1 of REMOTIUS: pins 1, 3 off/);
+  await card.locator('.eAction').selectOption('pin');
+  await expect(card.locator('.eFree')).toHaveValue('s/1/1/1');
 });
 
 test('editor shows server validation issues on the step card', async ({ page }) => {

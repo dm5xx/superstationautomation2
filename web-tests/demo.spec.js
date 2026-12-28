@@ -434,7 +434,7 @@ test('Help tab (phase 14): chapter list, pictures, links between chapters; "More
   await expect(page.locator('#manText h1')).toContainText('overview');
   const img = page.locator('#manText img').first();
   await expect(img).toHaveAttribute('src', /^\/manual\/img\/.+\.png$/);
-  expect(await img.evaluate((i) => i.complete && i.naturalWidth > 0)).toBe(true);
+  await expect.poll(() => img.evaluate((i) => i.complete && i.naturalWidth > 0)).toBe(true);
   // a link to another chapter stays in the app
   await page.goto('/#help');
   await page.locator('#manText a[href="#help/wizards.md"]').click();

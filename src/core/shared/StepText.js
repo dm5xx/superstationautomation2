@@ -45,10 +45,14 @@
     return { ok: false, error: 'use s/<bank>/<pin>/<0|1> (one pin) or S/<bank>/<value> (whole bank)' };
   }
 
-  /** The free-text form of a dc3 step (WebSocket syntax). */
+  /** The free-text form of a dc3 step (WebSocket syntax); '' for 'off' (relays off), which has no single command. */
   function commandOf(step) {
+    if (step.action === 'off') return '';
     return step.action === 'pin' ? `s/${step.bank}/${step.pin}/${step.on ? 1 : 0}` : `S/${step.bank}/${step.value}`;
   }
+
+  /** One `onlyIf` condition of a relay step; `label` = name of the relay. */
+  const onlyIfText = (c, label = '') => `bank ${c.bank} pin ${c.pin}${label ? ` (${label})` : ''} is ${c.on ? 'on' : 'off'}`;
 
   const wait = (ms) => (ms > 0 ? `, then wait ${ms} ms` : '');
 
@@ -63,12 +67,14 @@
       const l = names.pinLabel ? names.pinLabel(s.deviceId, s.bank, pin) : '';
       return l ? ` (${l})` : '';
     };
+    const cond = !(step.onlyIf && step.onlyIf.length) ? '' : `Only if ${step.onlyIf.map((c) => onlyIfText(c, names.pinLabel ? names.pinLabel(step.deviceId, c.bank, c.pin) : '')).join(' and ')}: `;
     switch (step.type) {
       case 'dc3':
+        if (step.action === 'off') return `${cond}Bank ${step.bank} of ${dev(step.deviceId)}: pins ${step.pins.join(', ')} off${wait(step.delayMs)}`;
         if (step.action === 'pin') {
-          return `Bank ${step.bank} of ${dev(step.deviceId)}: pin ${step.pin}${label(step, step.pin)} ${step.on ? 'on' : 'off'}${wait(step.delayMs)}`;
+          return `${cond}Bank ${step.bank} of ${dev(step.deviceId)}: pin ${step.pin}${label(step, step.pin)} ${step.on ? 'on' : 'off'}${wait(step.delayMs)}`;
         }
-        return `Bank ${step.bank} of ${dev(step.deviceId)}: value ${step.value} (${pinsOf(step.value).length ? `pins ${pinsOf(step.value).join(', ')} on` : 'all off'})${wait(step.delayMs)}`;
+        return `${cond}Bank ${step.bank} of ${dev(step.deviceId)}: value ${step.value} (${pinsOf(step.value).length ? `pins ${pinsOf(step.value).join(', ')} on` : 'all off'})${wait(step.delayMs)}`;
       case 'flex':
         return `${names.radio ? names.radio(step.radioId) : step.radioId}: "${step.command}"${wait(step.delayMs)}`;
       case 'http':
@@ -89,10 +95,10 @@
     if (step.type !== 'dc3') return '';
     const title = (names.bankTitle && names.bankTitle(step.deviceId, step.bank)) || '';
     const label = (pin) => (names.pinLabel && names.pinLabel(step.deviceId, step.bank, pin)) || '';
-    const pins = step.action === 'pin' ? [step.pin] : pinsOf(step.value);
+    const pins = step.action === 'pin' ? [step.pin] : step.action === 'off' ? step.pins : pinsOf(step.value);
     if (!title && !pins.some(label)) return '';
     const what = pins.map((p) => label(p) || `pin ${p}`).join(', ');
-    const text = step.action === 'pin' ? `${what} → ${step.on ? 'on' : 'off'}` : pins.length ? `only on: ${what}` : 'all off';
+    const text = step.action === 'off' ? `${what} → off` : step.action === 'pin' ? `${what} → ${step.on ? 'on' : 'off'}` : pins.length ? `only on: ${what}` : 'all off';
     return `${title || `Bank ${step.bank}`}: ${text}`;
   }
 
@@ -128,5 +134,5 @@
     return `Check ${head}: ${conds || '(no condition)'}, ${how}${wait(check.delayMs)}`;
   }
 
-  return { PINS, pinsOf, parseCommand, commandOf, summarize, describe, summarizeCheck, conditionText };
+  return { PINS, pinsOf, parseCommand, commandOf, summarize, describe, summarizeCheck, conditionText, onlyIfText };
 }));
