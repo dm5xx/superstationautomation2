@@ -97,7 +97,8 @@ The editor shows the whole chain:
 
 - **Title** is the text on the button, **Second line** a short explanation, **Group** where it appears on the
   dashboard. The colors (accent, background, text) make it easy to find; the preview shows how it will look.
-- **Steps**: each step is a line. **Edit** changes it, the arrows move it up and down, **x** deletes it. To add a
+- **Steps**: each step is a line. Rest the mouse on a relay step to see the bank name and the relay label stored in the
+  device, for example "TX to PA: Flex to OM → off". **Edit** changes it, the arrows move it up and down, **x** deletes it. To add a
   step, pick its kind (DC3 relay, FlexRadio, web address, sub-chain) and click **Add step**. **Add a check
   (guided) ...** adds a check with the [check wizard](wizards.md#checks).
 - **Error chain**: the steps that run after a failure, for example "amplifier off".

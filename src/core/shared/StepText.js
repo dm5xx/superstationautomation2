@@ -80,6 +80,22 @@
     }
   }
 
+  /**
+   * Tooltip of a relay step with the names stored in the device: "<bank name>: <pin label> → on"; a whole bank lists
+   * every pin that is on. '' when the device has no names for it (or the step is no relay step).
+   * @param {{bankTitle?:(deviceId:string, bank:number)=>string, pinLabel?:Function}} names
+   */
+  function describe(step, names = {}) {
+    if (step.type !== 'dc3') return '';
+    const title = (names.bankTitle && names.bankTitle(step.deviceId, step.bank)) || '';
+    const label = (pin) => (names.pinLabel && names.pinLabel(step.deviceId, step.bank, pin)) || '';
+    const pins = step.action === 'pin' ? [step.pin] : pinsOf(step.value);
+    if (!title && !pins.some(label)) return '';
+    const what = pins.map((p) => label(p) || `pin ${p}`).join(', ');
+    const text = step.action === 'pin' ? `${what} → ${step.on ? 'on' : 'off'}` : pins.length ? `only on: ${what}` : 'all off';
+    return `${title || `Bank ${step.bank}`}: ${text}`;
+  }
+
   const OPS = { eq: '=', ne: '≠', lt: '<', gt: '>', le: '≤', ge: '≥' };
 
   function conditionText(c) {
@@ -112,5 +128,5 @@
     return `Check ${head}: ${conds || '(no condition)'}, ${how}${wait(check.delayMs)}`;
   }
 
-  return { PINS, pinsOf, parseCommand, commandOf, summarize, summarizeCheck, conditionText };
+  return { PINS, pinsOf, parseCommand, commandOf, summarize, describe, summarizeCheck, conditionText };
 }));

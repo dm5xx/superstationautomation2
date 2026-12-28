@@ -36,7 +36,7 @@ For a Debian-like server without Docker. As root:
 useradd --system --home /var/lib/ssa2 --shell /usr/sbin/nologin ssa2
 mkdir -p /opt/ssa2/app && install -d -o ssa2 -g ssa2 -m 700 /var/lib/ssa2
 # put a Node.js (22 or newer) into /opt/ssa2/node, so that /opt/ssa2/node/bin/node exists
-tar -xzf ssa2-<version>-linux.tar.gz -C /opt/ssa2/app --no-same-owner   # from the download page
+tar -xzf ssa2-<version>-linux.tar.gz -C /opt/ssa2/app --no-same-owner --no-same-permissions   # from the download page
 cp /opt/ssa2/app/deploy/linux/ssa2* /etc/systemd/system/
 systemctl daemon-reload && systemctl enable --now ssa2 ssa2-update.path
 ```

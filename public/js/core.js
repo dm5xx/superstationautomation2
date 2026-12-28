@@ -22,14 +22,22 @@ const clone = (o) => JSON.parse(JSON.stringify(o));
 /** Relay labels per device (GET /api/devices/:id/labels), loaded once and shared by the bank view and the editor. */
 const DeviceLabels = {
   map: new Map(), // device id -> labels | null (none / failed) | 'loading'
+  waiting: new Map(), // device id -> callbacks of everybody who asked while loading
   /** @returns labels, or null while loading or without labels; `onLoaded` runs once they have arrived */
   get(id, onLoaded) {
     if (!this.map.has(id)) {
       this.map.set(id, 'loading');
+      this.waiting.set(id, []);
       Api.get(`/api/devices/${encodeURIComponent(id)}/labels`)
-        .then((r) => { this.map.set(id, r.labels); if (onLoaded) onLoaded(); })
-        .catch(() => this.map.set(id, null));
+        .then((r) => r.labels, () => null)
+        .then((labels) => {
+          this.map.set(id, labels);
+          const fns = this.waiting.get(id);
+          this.waiting.delete(id);
+          for (const fn of fns) fn();
+        });
     }
+    if (onLoaded && this.waiting.has(id)) this.waiting.get(id).push(onLoaded);
     return this.peek(id);
   },
   peek(id) {

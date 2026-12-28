@@ -149,7 +149,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
 - **ChainTemplates.js (165)**
 - **FlexRules.js (125)**
 - **ManualLinks.js (64)**
-- **StepText.js (116)**
+- **StepText.js (132)**
 
 ### src/core/sim/
 
@@ -198,7 +198,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
 - **dc3-link.test.js (200)**
 - **dc3-sim.test.js (123)**
 - **delivery.test.js (106)**
-- **exec.test.js (387)**
+- **exec.test.js (397)**
 - **fake-multiflex.js (41)**
 - **fixtures.js (184)**
 - **flex-harness.js (96)**
@@ -233,7 +233,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
 - **serve-demo.js (17)**
 - **serve.js (48)**
 - **tabs.js (13)**
-- **ui.spec.js (894)**
+- **ui.spec.js (909)**
 
 ### tools/
 
@@ -254,7 +254,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
 
 - **app.js (328)**
   classes: `LoginView, PasswordDialog, UsersCard, Shell`
-- **core.js (196)**
+- **core.js (204)**
   classes: `ApiError`
 - **dashboard.js (188)**
   classes: `Dashboard`
@@ -262,7 +262,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
   classes: `BackupList, TransferCard, CloneCard, ResetCard, AuditCard`
 - **devices.js (120)**
   classes: `BankView`
-- **editor.js (546)**
+- **editor.js (551)**
   classes: `ButtonEditor`
 - **flex.js (164)**
   classes: `FlexView`

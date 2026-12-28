@@ -34,6 +34,16 @@ test('StepText: free-text parser and plain summaries', () => {
   assert.strictEqual(StepText.summarize(pin('r', 2, 3, true, 200), names), 'Bank 2 of Remotius: pin 3 (Yagi 20m) on, then wait 200 ms');
   assert.strictEqual(StepText.summarize(bankStep('r', 1, 5), names), 'Bank 1 of Remotius: value 5 (pins 0, 2 on)');
   const sub = validConfig().buttons[0].steps[4];
+  // tooltip: bank name and pin labels as stored in the device, nothing without them
+  const dev = { bankTitle: (_, b) => (b === 2 ? 'TX to PA' : ''), pinLabel: (_, b, p) => (p === 3 ? 'Flex to OM' : '') };
+  assert.strictEqual(StepText.describe(pin('r', 2, 3, false), dev), 'TX to PA: Flex to OM → off');
+  assert.strictEqual(StepText.describe(pin('r', 2, 4, true), dev), 'TX to PA: pin 4 → on');
+  assert.strictEqual(StepText.describe(pin('r', 1, 3, true), dev), 'Bank 1: Flex to OM → on');
+  assert.strictEqual(StepText.describe(bankStep('r', 2, 9), dev), 'TX to PA: only on: pin 0, Flex to OM');
+  assert.strictEqual(StepText.describe(bankStep('r', 2, 0), dev), 'TX to PA: all off');
+  assert.strictEqual(StepText.describe(pin('r', 1, 4, true), dev), '');
+  assert.strictEqual(StepText.describe(pin('r', 1, 4, true)), '');
+  assert.strictEqual(StepText.describe(sub, dev), '');
   assert.match(StepText.summarizeCheck(sub.checks[0]), /^Check GET .*: status 2xx and state = "ready" and \$\.temp < 60, every 500 ms up to 5000 ms$/);
   assert.match(StepText.summarizeCheck(sub.checks[2]), /fire and forget/);
 });

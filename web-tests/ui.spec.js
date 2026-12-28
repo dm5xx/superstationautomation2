@@ -214,6 +214,21 @@ test('button editor: guided step, free text, colors with contrast, test run, sav
   expect(errors, 'no console errors (CSP etc.)').toEqual([]);
 });
 
+test('button editor: a relay step shows bank name and relay label of the device as tooltip', async ({ page }) => {
+  await page.route('**/api/devices/*/labels', (r) => {
+    const labels = Array.from({ length: 5 }, () => Array.from({ length: 16 }, () => ['', '']));
+    labels[1][3] = ['Flex -1 auf', 'OM Power'];
+    labels[4][2] = ['WARC', 'ON'];
+    return r.fulfill({ json: { labels: { titles: ['', 'TX to PA', '', '', 'Extras'], labels } } });
+  });
+  await login(page, 'admin', 'geheim123');
+  await openTab(page, 'settings');
+  await page.locator('#btnRows tr[data-button="20-m"] button', { hasText: 'Edit' }).click();
+  const sums = page.locator('#eSteps > li .ehead .sum');
+  await expect(sums.nth(0)).toHaveAttribute('title', /^TX to PA: Flex -1 auf.*OM Power → on$/);
+  await expect(sums.nth(1)).toHaveAttribute('title', /^Extras: only on: WARC.*ON, pin 3$/);
+});
+
 test('editor shows server validation issues on the step card', async ({ page }) => {
   await login(page, 'admin', 'geheim123');
   await openTab(page, 'settings');

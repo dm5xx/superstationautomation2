@@ -223,6 +223,7 @@ class ButtonEditor {
     return {
       device: (id) => this.live.deviceName(id),
       radio: (id) => { const r = cfg.flexRadios.find((x) => x.id === id); return r ? r.name : id; },
+      bankTitle: (dev, bank) => { const l = DeviceLabels.peek(dev); return ((l && l.titles[bank]) || '').trim(); },
       pinLabel: (dev, bank, pin) => pinLabelText(DeviceLabels.peek(dev), bank, pin),
     };
   }
@@ -236,7 +237,11 @@ class ButtonEditor {
   #card(arr, i, prefix) {
     const s = arr[i];
     const sum = el('span', { className: 'sum' });
-    this.sums.push(() => { sum.textContent = StepText.summarize(s, this.#names()); });
+    this.sums.push(() => {
+      sum.textContent = StepText.summarize(s, this.#names());
+      sum.title = StepText.describe(s, this.#names());
+    });
+    if (s.type === 'dc3' && s.deviceId) this.#labelsOf(s.deviceId, () => this.#refresh()); // names for text and tooltip
     const move = (d) => { [arr[i], arr[i + d]] = [arr[i + d], arr[i]]; this.#renderSteps(); };
     const open = this.expanded.has(s);
     const body = el('div', { className: 'ebody' });
