@@ -57,6 +57,9 @@ const { addLoggerRoutes } = require('../server/LoggerRoutes');
 const { addSystemRoutes } = require('../server/SystemRoutes');
 const { addSimulatorRoutes } = require('../server/SimulatorRoutes');
 const { addNotifyRoutes } = require('../server/NotifyRoutes');
+const { ChainForecast } = require('../core/exec/ChainForecast');
+const { BlockedButtons } = require('../core/exec/BlockedButtons');
+const { RestartService } = require('../core/system/RestartService');
 const { LiveHub } = require('../server/LiveHub');
 const pkg = require('../../package.json');
 
@@ -81,6 +84,7 @@ const SHARED_DIRS = { '/manual/': path.join(__dirname, '..', '..', 'docs', 'manu
  * `loggerReceiver`: ILoggerReceiver for the contest loggers (default: a UDP port).
  * `createSimProcess`: ISimProcess of the built-in simulator (default: station-sim as a child process, data dir sim/).
  * `selfUpdate`: a Linux server with the systemd units of deploy/linux; "Install update" hands over to them.
+ * `restart`: ends this process so that its supervisor starts it again (null = none: Settings offers no restart).
  * `install`: 'docker' | 'app' | 'server' (update notice). `version`: software version (default package.json; tests use it to play updates and downgrades).
  * Data that cannot be used (newer schema, failed migration, broken file) -> recovery app instead (RecoveryApp.js).
  */
@@ -114,7 +118,7 @@ async function createStation({
   log = (m) => console.error(m),
   createConnection = (device) => new Dc3Connection(device, { log }),
   createRadio = (radio) => new FlexConnection(radio, { log }),
-  loggerReceiver = new LoggerUdpReceiver({ log }), releaseUrl = null, scanner = new UdpDiscovery(), createSimProcess = null, install = 'server', selfUpdate = false, updateKey,
+  loggerReceiver = new LoggerUdpReceiver({ log }), releaseUrl = null, scanner = new UdpDiscovery(), createSimProcess = null, install = 'server', selfUpdate = false, updateKey, restart = null,
 }) {
   const newSimProcess = createSimProcess || (() => new SimProcess({ dir: path.join(dataDir, 'sim') }));
   const config = new ConfigService(store);
@@ -180,8 +184,10 @@ async function createStation({
   updates.canInstall = selfUpdate;
   updates.lastInstall = inbox && inbox.result();
   const installer = new UpdateInstaller({ inbox, updates, engine, guard, config, radios, publicKey: updateKey });
+  const restarter = new RestartService({ restart, installer, engine, guard, config, radios });
   applyDevices(config.get());
   config.onChange((cfg) => applyDevices(cfg));
+  const blocked = new BlockedButtons({ forecast: new ChainForecast({ devices, guard, radios }), config, devices, guard, radios, timer, onError: log });
 
   const router = buildApiRoutes({ health, users, sessions, throttle, config, audit });
   addExecRoutes(router, { devices, guard, engine, config, runLog });
@@ -191,13 +197,13 @@ async function createStation({
   // address in use (set by start/listen); the Settings "Network" card compares it with the stored settings
   const listening = { host: null, port: null, requestedPort: null, env: {} };
   const network = () => networkState(config.get().settings, listening);
-  addSystemRoutes(router, { tokens, engine, throttle: tokenThrottle, backup, discovery, updates, installer, clock, network, audit, snapshots, switcher, rules, config });
+  addSystemRoutes(router, { tokens, engine, throttle: tokenThrottle, backup, discovery, updates, installer, restarter, clock, network, audit, snapshots, switcher, rules, config });
   addOverviewRoutes(router, { status, engine, layout });
   addSimulatorRoutes(router, { simulator, config });
   addNotifyRoutes(router, { notifier, watch, devices });
   addDataRoutes(router, { backups, backup, transfer, reset, clone, tokens, throttle: new LoginThrottle(clock), audit });
   const server = new HttpServer({ router, publicDir, sessions, users, sharedFiles: SHARED_FILES, sharedDirs: SHARED_DIRS, log });
-  const live = new LiveHub({ httpServer: server, devices, radios, programs, rules, loggers, loggerRules, guard, engine, config, updates, simulator, watch, log });
+  const live = new LiveHub({ httpServer: server, devices, radios, programs, rules, loggers, loggerRules, guard, engine, config, updates, simulator, watch, blocked, log });
   users.onChange(() => live.recheckNow()); // after the sessions were ended (listener above): close their sockets now
   updates.start();
   return {
@@ -218,6 +224,7 @@ async function createStation({
       const httpClosed = server.close();
       updates.stop();
       live.close();
+      blocked.close();
       rules.close();
       loggerRules.close();
       await loggers.close();

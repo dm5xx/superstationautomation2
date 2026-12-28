@@ -1,4 +1,5 @@
 'use strict';
+const { quietBlocker } = require('../system/quietBlocker');
 const { MAX_BYTES, verify } = require('./UpdatePackage');
 
 /** Refused for a known reason (HTTP 409). */
@@ -28,11 +29,8 @@ class UpdateInstaller {
 
   /** The restart cuts connections, chains and interlocks: only while nothing runs and nobody transmits. */
   #assertQuiet() {
-    if (this.engine.busy || this.engine.queued > 0) throw new UpdateError('A chain is running or waiting. Install the update when it has ended.');
-    const cfg = this.config.get();
-    const dev = cfg.devices.find((d) => ['tx', 'hold'].includes(this.guard.state(d.id)));
-    const radio = cfg.flexRadios.find((r) => { const i = this.radios.info(r.id); return Boolean(i && i.transmitting); });
-    if (dev || radio) throw new UpdateError(`${(dev || radio).name} transmits. Install the update after TX.`);
+    const blocker = quietBlocker(this);
+    if (blocker) throw new UpdateError(`${blocker.text} Install the update ${blocker.kind === 'tx' ? 'after TX' : 'when it has ended'}.`);
   }
 
   /** @returns {Promise<{version:string}>} resolves when the request is handed over; the restart follows */

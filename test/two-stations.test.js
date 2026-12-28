@@ -6,6 +6,7 @@ const StepText = require('../src/core/shared/StepText');
 const { ConfigValidator } = require('../src/core/model/ConfigValidator');
 const { validConfig } = require('./fixtures');
 const { dev, pin, btn, engineHarness } = require('./harness');
+const { ChainForecast } = require('../src/core/exec/ChainForecast');
 const { builder, BANDS } = require('./fixtures-data/two-stations');
 
 const off = (deviceId, bank, pins, extra = {}) => ({ type: 'dc3', deviceId, action: 'off', bank, pins, delayMs: 0, ...extra });
@@ -128,7 +129,8 @@ function twoBoards() {
 }
 
 test('two radios: from every state no button changes what the other radio uses; refused = nothing changed', async () => {
-  const { buttons, set, get, press } = twoBoards();
+  const { buttons, set, get, press, registry, guard } = twoBoards();
+  const forecast = new ChainForecast({ devices: registry, guard });
   // everything off, and a forgotten relay of the second board for either amplifier
   const seen = new Map([[0, 0], [1, 0], [0, 1], [2, 0], [0, 4]].map((s) => [0, 0, 0, 0, ...s]).map((v) => [String(v), v]));
   let refused = 0;
@@ -136,6 +138,7 @@ test('two radios: from every state no button changes what the other radio uses; 
     for (const x of buttons) {
       set(start);
       const other = RADIOS[x.id === 'r1' ? 'r2' : 'r1'];
+      const gray = forecast.blocker(x.btn.steps);
       const run = await press(x.btn.id);
       const end = get();
       const what = `${x.btn.id} from ${start} to ${end}: ${run.reason}`;
@@ -146,6 +149,7 @@ test('two radios: from every state no button changes what the other radio uses; 
       const port = band && band.port !== undefined ? `port${1 << band.port}` : '';
       const busy = x.amp && (otherAmp === x.amp || (otherAnt === String(band[x.amp === 'a' ? 'b' : 'a']) && (!port || otherPort === port)));
       assert.strictEqual(run.state, busy ? 'failed' : 'done', what);
+      assert.strictEqual(Boolean(gray), Boolean(busy), `gray exactly when the chain is refused: ${what}, forecast ${JSON.stringify(gray)}`);
       if (busy) {
         refused += 1;
         assert.deepStrictEqual(end, start, what);

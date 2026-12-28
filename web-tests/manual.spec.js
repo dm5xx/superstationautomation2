@@ -299,6 +299,24 @@ test('phase 14: chains, bank view, FlexRadio, settings, log and the Help tab', a
   await expect(page.locator('#queue')).toHaveText('1 waiting for TX');
   await clean();
   await shot(page.locator('#runs'), 'run-queued');
+  // a gray button: its check asks for the opposite of what relay 1 of the antenna switch is now (removed again below)
+  const values = (await (await page.request.get('/api/devices')).json()).find((d) => d.id === 'demo-ant').status.values;
+  const before = await (await page.request.get('/api/config')).json();
+  const withGray = structuredClone(before.config);
+  withGray.buttons.push({
+    id: 'gray', title: 'Station 2: 40 m', alt: '', style: { accent: '#ff6b6b', bg: '#43202a', fg: '#ffffff' }, errorSteps: [],
+    steps: [{ type: 'sub', delayMs: 0, checks: [{ source: { kind: 'dc3', deviceId: 'demo-ant', bank: 0 }, conditions: [{ kind: 'pin', pin: 1, on: !(values[0] & 2) }], mode: 'once', intervalMs: 500, timeoutMs: 1000, fireAndForget: false, skipInTest: false, delayMs: 0 }] }],
+  });
+  withGray.groups[0].buttonIds.push('gray');
+  const put = async (config) => {
+    const { revision } = await (await page.request.get('/api/config')).json();
+    expect((await page.request.put('/api/config', { data: { revision, config } })).ok()).toBe(true);
+  };
+  await put(withGray);
+  await expect(page.locator('#groups .bw.blocked[data-button="gray"]')).toBeVisible();
+  await shot(page.locator('#groups .grp').first(), 'gray-button');
+  await put(before.config);
+  await expect(page.locator('#groups .bw[data-button="gray"]')).toHaveCount(0);
   await ptt(false);
   await expect(page.locator('#queue')).toBeHidden({ timeout: 15000 });
   await openTab(page, 'settings');
@@ -377,6 +395,8 @@ test('phase 14: chains, bank view, FlexRadio, settings, log and the Help tab', a
   await shot(page.locator('.card', { has: page.locator('#userForm') }), 'users-card');
   await page.fill('#uName', '');
   await shot(page.locator('#netCard'), 'network-card');
+  await expect(page.locator('#rstGo')).toBeVisible();
+  await shot(page.locator('#restartCard'), 'restart-card');
   await openTab(page, 'log');
   await expect(page.locator('#logRows tr').first()).toBeVisible();
   await clean();

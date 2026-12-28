@@ -17,6 +17,7 @@ const MAX_MESSAGE_BYTES = 1024; // the browser only sends 'ping'
  * Messages (JSON): hello {devices, tx, txSources, radios, runs, queued, revision}, device {device}, tx {id, state},
  * txSources {sources}, flex {radio}, run {run, queued}, warning {text}, notice {text}, config {revision}, update {update}
  * (UpdateChecker state; hello carries it as `update`), loggers {loggers} (loggerState; in hello too).
+ * blocked {blocked} (button id -> reason, see BlockedButtons; in hello too).
  * A radio carries `rule` {fired, pending, slices} (rule ids, see FrequencyRuleEngine.current).
  */
 class LiveHub {
@@ -24,9 +25,10 @@ class LiveHub {
    * @param {{httpServer:import('./HttpServer').HttpServer, devices:object, radios:object, rules:object,
    *          guard:object, engine:object, config:object, updates?:object, log?:(m:string)=>void}} deps
    */
-  constructor({ httpServer, devices, radios, programs, rules, loggers, loggerRules, guard, engine, config, updates = null, simulator = null, watch = null, log = () => {} }) {
+  constructor({ httpServer, devices, radios, programs, rules, loggers, loggerRules, guard, engine, config, updates = null, simulator = null, watch = null, blocked = null, log = () => {} }) {
     this.updates = updates;
     this.simulator = simulator;
+    this.blocked = blocked;
     this.http = httpServer;
     this.devices = devices;
     this.radios = radios;
@@ -58,6 +60,7 @@ class LiveHub {
       watch.on('warning', (text) => this.broadcast({ type: 'warning', text }));
       watch.on('notice', (text) => this.broadcast({ type: 'notice', text }));
     }
+    if (blocked) blocked.on('change', (list) => this.broadcast({ type: 'blocked', blocked: list }));
     if (simulator) simulator.on('state', (state) => this.broadcast({ type: 'simulator', simulator: state }));
     this.unsubscribeConfig = config.onChange((_cfg, revision) => this.broadcast({ type: 'config', revision }));
     this.recheck = setInterval(() => this.#recheck(), RECHECK_MS);
@@ -100,6 +103,7 @@ class LiveHub {
       type: 'hello', devices: this.devices.list(), tx: this.guard.states(), txSources: this.guard.sources(),
       radios: this.radios.list().map((r) => this.#radio(r)), runs: this.engine.runs(),
       loggers: loggerState(this.loggers, this.loggerRules), queued: this.engine.queued, revision: this.config.revision, update: this.updates ? this.updates.state() : null,
+      blocked: this.blocked ? this.blocked.state() : {},
       simulator: this.simulator ? this.simulator.state() : null,
     });
   }

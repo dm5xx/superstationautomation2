@@ -1,0 +1,120 @@
+'use strict';
+// Gray dashboard buttons: ChainForecast (would the chain fail now?) and BlockedButtons / LiveHub (kept up to date).
+// The band buttons of two stations are compared with real runs from every state in two-stations.test.js.
+const test = require('node:test');
+const assert = require('node:assert');
+const WebSocket = require('ws');
+const { ChainForecast } = require('../src/core/exec/ChainForecast');
+const { emptyConfig } = require('../src/core/model/Migrations');
+const { dev, pin, bankStep, btn, guardHarness, appHarness } = require('./harness');
+
+const check = (source, conditions, extra = {}) => ({ source, conditions, mode: 'once', intervalMs: 500, timeoutMs: 1000, fireAndForget: false, skipInTest: false, delayMs: 0, ...extra });
+const sub = (...checks) => ({ type: 'sub', delayMs: 0, checks });
+const relay = (deviceId, bank, p, on, extra) => sub(check({ kind: 'dc3', deviceId, bank }, [{ kind: 'pin', pin: p, on }], extra));
+const off = (deviceId, bank, pins, extra = {}) => ({ type: 'dc3', deviceId, action: 'off', bank, pins, delayMs: 0, ...extra });
+
+function setup(radio = null) {
+  const h = guardHarness([dev('a'), dev('n', { txSource: 'none', host: '10.0.0.9' })]);
+  const f = new ChainForecast({ devices: h.registry, guard: h.guard, radios: { info: (id) => (id === 'r' ? radio : null) } });
+  const values = (id, ...v) => { h.conns[id].status = { ...h.conns[id].status, values: v }; };
+  return { ...h, values, why: (...steps) => { const r = f.blocker(steps); return r && r.text; }, f };
+}
+
+test('forecast: a relay check that does not hold blocks and names the relay; earlier steps of the chain count', () => {
+  const h = setup();
+  h.values('a', 0, 8);
+  assert.deepStrictEqual(h.f.blocker([relay('a', 1, 3, false)]), { text: 'A: bank 1: pin 3 is on', pin: { deviceId: 'a', bank: 1, pin: 3, on: true } });
+  assert.deepStrictEqual(h.f.blocker([relay('a', 0, 2, true)]).pin, { deviceId: 'a', bank: 0, pin: 2, on: false });
+  assert.strictEqual(h.why(relay('a', 1, 3, true)), null);
+  assert.strictEqual(h.why(off('a', 1, [3]), relay('a', 1, 3, false)), null, 'the chain switches it off itself');
+  assert.match(h.why(pin('a', 0, 2, true), relay('a', 0, 2, false)), /pin 2 is on/);
+  assert.match(h.why(bankStep('a', 1, 4), relay('a', 1, 3, true)), /pin 3 is off/);
+  assert.match(h.why(sub(check({ kind: 'dc3', deviceId: 'a', bank: 1 }, [{ kind: 'bankValue', op: 'eq', value: 9 }]))), /bank value 8/);
+});
+
+test('forecast: says nothing where it is not certain', () => {
+  const h = setup();
+  h.values('a', 0, 8);
+  assert.strictEqual(h.why(pin('a', 1, 5, true), relay('a', 1, 3, true)), null, 'the board may clear relay 3 (group)');
+  assert.strictEqual(h.why(pin('a', 1, 5, true), relay('a', 1, 3, false)), null);
+  assert.match(h.why(pin('a', 1, 5, true), relay('a', 1, 4, true)), /pin 4 is off/, 'but it never switches one on');
+  assert.strictEqual(h.why(pin('a', 1, 5, true), sub(check({ kind: 'dc3', deviceId: 'a', bank: 1 }, [{ kind: 'bankValue', op: 'eq', value: 1 }]))), null);
+  const maybe = { onlyIf: [{ bank: 1, pin: 3, on: true }] };
+  assert.strictEqual(h.why(pin('a', 1, 5, true), { ...pin('a', 0, 1, true), ...maybe }, relay('a', 0, 1, true)), null, 'a step that may be skipped');
+  assert.match(h.why(pin('a', 1, 5, true), { ...pin('a', 0, 1, true), ...maybe }, relay('a', 0, 2, true)), /pin 2 is off/);
+  assert.strictEqual(h.why(relay('a', 1, 3, false, { mode: 'repeat' }), relay('a', 1, 3, false)), null, 'waits for a change');
+  assert.strictEqual(h.why(sub(check({ kind: 'get', url: 'http://x/' }, [{ kind: 'status', op: '2xx' }]))), null);
+  h.values('n', 1);
+  assert.match(h.why({ type: 'http', url: 'http://10.0.0.7/x', delayMs: 0 }, relay('n', 0, 0, false)), /pin 0 is on/);
+  assert.strictEqual(h.why({ type: 'http', url: 'http://10.0.0.9/set0/0/0', delayMs: 0 }, relay('n', 0, 0, false)), null, 'the address switches this board');
+});
+
+test('forecast: onlyIf skips a step like the real chain', () => {
+  const h = setup();
+  h.conns.n.setLink(false);
+  const skipped = { ...pin('n', 0, 1, true), onlyIf: [{ deviceId: 'a', bank: 0, pin: 0, on: true }] };
+  assert.strictEqual(h.why(skipped), null, 'offline board, but its step is not needed');
+  h.values('a', 1, 0);
+  assert.match(h.why(skipped), /N is not connected/);
+});
+
+test('forecast: offline, locked, missing bank, unknown device', () => {
+  const h = setup();
+  h.conns.n.setLink(false);
+  assert.match(h.why(pin('n', 0, 1, true)), /N is not connected/);
+  h.conns.n.checked = false;
+  assert.strictEqual(h.why(pin('n', 0, 1, true)), null, 'no verdict yet right after the start');
+  h.conns.a.status = { values: [2, 0], locked: true };
+  assert.match(h.why(pin('a', 0, 1, true)), /A is locked/);
+  assert.strictEqual(h.why(off('a', 0, [3])), null, 'nothing to switch');
+  assert.match(h.why(off('a', 0, [1])), /locked/);
+  assert.match(h.why(relay('a', 7, 0, false)), /no bank 7/);
+  assert.match(h.why(pin('zzz', 0, 0, true)), /not configured/);
+  h.conns.a.status = null;
+  assert.strictEqual(h.why(pin('a', 0, 1, true)), null, 'no status yet');
+});
+
+test('forecast: TX and an unknown TX state do not block, the chain waits', () => {
+  const h = setup();
+  h.conns.a.ptt(0, true);
+  assert.strictEqual(h.guard.state('a'), 'tx');
+  assert.strictEqual(h.why(pin('a', 0, 1, true)), null);
+  h.conns.a.setLink(false);
+  assert.strictEqual(h.guard.state('a'), 'unknown');
+  assert.strictEqual(h.why(pin('a', 0, 1, true), relay('a', 0, 5, true)), null);
+});
+
+test('forecast: Flex radio offline or its check not met', () => {
+  const radio = { name: 'Flex', online: true, usable: true, transmitting: false, tx: { hz: 14e6, mode: 'CW' } };
+  const mode = sub(check({ kind: 'flex', radioId: 'r' }, [{ kind: 'mode', value: 'USB' }]));
+  const cmd = { type: 'flex', radioId: 'r', command: 'slice set 0 mode=USB', delayMs: 0 };
+  const h = setup(radio);
+  assert.match(h.why(mode), /Flex: mode is CW, expected USB/);
+  assert.strictEqual(h.why(cmd, mode), null, 'the chain sets it first');
+  assert.strictEqual(setup({ ...radio, usable: false }).why(mode), null);
+  assert.match(setup({ ...radio, online: false }).why(cmd), /Flex is not connected/);
+  assert.match(setup(null).why(cmd), /not configured/);
+});
+
+test('blocked buttons: pushed to the browsers when a relay changes, only when something changed', async (t) => {
+  const { app, port, admin, conns } = await appHarness(t);
+  const cfg = { ...emptyConfig(), devices: [dev('a', { txSource: 'none' })], buttons: [btn('x', [relay('a', 1, 3, false), pin('a', 0, 1, true)])] };
+  await app.config.replace(cfg);
+  const cookie = (await fetch(`http://127.0.0.1:${port}/api/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'admin', password: 'geheim123' }) })).headers.get('set-cookie').split(';')[0];
+  const got = [];
+  const ws = new WebSocket(`ws://127.0.0.1:${port}/live`, { headers: { Cookie: cookie } });
+  t.after(() => ws.terminate());
+  ws.on('message', (m) => { const d = JSON.parse(m); if (d.blocked) got.push(d); });
+  const until = async (fn, what) => { for (let i = 0; i < 200; i++) { if (fn()) return; await new Promise((r) => { setTimeout(r, 20); }); } assert.fail(what); };
+  await until(() => got.length, 'hello');
+  assert.deepStrictEqual([got[0].type, got[0].blocked], ['hello', {}]);
+  const set = (v) => { conns.a.status = { ...conns.a.status, values: v }; conns.a.emit('status', conns.a.status); };
+  set([0, 8]);
+  await until(() => got.length === 2, 'blocked');
+  assert.deepStrictEqual(got[1], { type: 'blocked', blocked: { x: { text: 'A: bank 1: pin 3 is on', pin: { deviceId: 'a', bank: 1, pin: 3, on: true } } } });
+  set([1, 8]); // another relay: same result, no message
+  set([1, 0]);
+  await until(() => got.length === 3, 'free again');
+  assert.deepStrictEqual(got[2].blocked, {});
+  assert.ok(admin);
+});

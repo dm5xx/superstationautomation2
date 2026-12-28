@@ -14,6 +14,8 @@ services:
     environment:
       TZ: ${TZ:-UTC}
       PORT: ${SSA_PORT:-3000}
+      # "restart:" above brings SSA² back, so Settings may offer the restart button
+      SSA_RESTART: 1
     volumes:
       - ssa-data:/data
 

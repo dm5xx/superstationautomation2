@@ -166,6 +166,7 @@ class Shell {
     this.backupCard = new BackupCard(this);
     this.updateCard = new UpdateCard(this, this.live);
     this.networkCard = new NetworkCard(this.live);
+    this.restartCard = new RestartCard();
     this.simulatorCard = new SimulatorCard(this, this.live);
     this.notifyCard = new NotifyCard(this.live);
     this.backupList = new BackupList(this);
@@ -302,6 +303,7 @@ class Shell {
     if (tab === 'settings' && this.can('users.manage')) this.usersCard.load();
     if (tab === 'settings' && this.can('tokens.manage')) this.tokensCard.load();
     if (tab === 'settings' && this.can('config.write')) this.networkCard.load();
+    if (tab === 'settings' && this.can('config.write')) this.restartCard.load();
     if (tab === 'settings' && this.can('config.write')) this.notifyCard.load();
     if (tab === 'settings' && this.can('backup.manage')) this.backupList.load();
     if (tab === 'settings' && this.can('audit.read')) this.auditCard.load();

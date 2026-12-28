@@ -1,0 +1,163 @@
+'use strict';
+const { ConditionEvaluator } = require('./ConditionEvaluator');
+
+const ALL = 0xffff;
+
+/** Stops the walk through a chain: `reason` = it would fail, null = no statement about the rest is possible. */
+class Stop extends Error {
+  constructor(reason) {
+    super('stop');
+    this.reason = reason;
+  }
+}
+
+/**
+ * Tells whether a chain would fail if it were started now (user decision 2026-12-28: such dashboard buttons are gray
+ * and say why). Goes through the steps like ChainRunner, but on a copy of the relay states: a relay an earlier step
+ * switches counts as switched. Says "blocked" only when that is certain:
+ * - a board clears the other relays of a group on its own, so after a pin command the other relays that were on are unknown;
+ * - HTTP checks, checks that wait ("repeat") and everything after a step that waits for an offline device are left open;
+ * - TX and TX hold do not block: such a chain waits in the TX queue.
+ * The chain itself checks everything again when it runs; this is only the display.
+ */
+class ChainForecast {
+  /** @param {{devices:import('./DeviceRegistry').DeviceRegistry, guard:import('./TxGuard').TxGuard, radios?:object|null}} deps */
+  constructor({ devices, guard, radios = null, evaluator = new ConditionEvaluator() }) {
+    Object.assign(this, { devices, guard, radios, evaluator });
+  }
+
+  /**
+   * @param {object[]} steps
+   * @returns {{text:string, pin?:{deviceId:string, bank:number, pin:number, on:boolean}}|null} null = nothing known against it;
+   *   `pin`: the relay whose state (`on`) is in the way, so the UI can show its label
+   */
+  blocker(steps) {
+    const w = { banks: new Map(), tuned: new Set() };
+    try {
+      for (const step of steps) this.#step(step, w);
+      return null;
+    } catch (e) {
+      if (e instanceof Stop) return e.reason;
+      throw e;
+    }
+  }
+
+  #step(step, w) {
+    if (step.type === 'dc3') this.#relays(step, w);
+    else if (step.type === 'flex') {
+      this.#radio(step.radioId);
+      w.tuned.add(step.radioId);
+    } else if (step.type === 'http') this.#called(step.url, w);
+    else if (step.type === 'sub') for (const c of step.checks) this.#check(c, w);
+  }
+
+  /** The device can be asked now; else the chain fails here (or nothing can be said). */
+  #device(id) {
+    const d = this.devices.info(id);
+    if (!d) throw new Stop({ text: `device "${id}" is not configured` });
+    if (d.reach === 'connecting') throw new Stop(null);
+    if (!d.online) throw new Stop({ text: `${d.name} is not connected` });
+    if (!d.status) throw new Stop(null);
+    return d;
+  }
+
+  /** Bank as {value, known}: only the bits in `known` are certain. */
+  #bank(id, bank, w) {
+    const key = `${id}:${bank}`;
+    if (!w.banks.has(key)) {
+      const d = this.#device(id);
+      const value = d.status.values[bank];
+      if (!Number.isInteger(value)) throw new Stop({ text: `${d.name} has no bank ${bank}` });
+      w.banks.set(key, { value, known: ALL });
+    }
+    return w.banks.get(key);
+  }
+
+  #relays(step, w) {
+    let certain = true; // the onlyIf conditions are all known to hold
+    for (const c of step.onlyIf || []) {
+      const b = this.#bank(c.deviceId || step.deviceId, c.bank, w);
+      const bit = 1 << c.pin;
+      if (!(b.known & bit)) certain = false;
+      else if (Boolean(b.value & bit) !== c.on) return; // step is skipped
+    }
+    // an offline device with a TX source is "unknown": the chain waits for it instead of failing
+    const info = this.devices.info(step.deviceId);
+    if (info && !info.online && this.guard.state(step.deviceId) === 'unknown') throw new Stop(null);
+    if (!certain) {
+      const b = this.#bank(step.deviceId, step.bank, w);
+      w.banks.set(`${step.deviceId}:${step.bank}`, ChainForecast.#merge(b, ChainForecast.#switched(b, step)));
+      return;
+    }
+    const before = this.#bank(step.deviceId, step.bank, w);
+    const nothingToDo = step.action === 'off' && step.pins.every((p) => (before.known & (1 << p)) && !(before.value & (1 << p)));
+    if (nothingToDo) return;
+    const d = this.#device(step.deviceId);
+    if (d.status.locked && (step.action !== 'off' || step.pins.some((p) => before.known & before.value & (1 << p)))) throw new Stop({ text: `${d.name} is locked` });
+    w.banks.set(`${step.deviceId}:${step.bank}`, ChainForecast.#switched(before, step));
+  }
+
+  /** Bank after a relay step. */
+  static #switched(b, step) {
+    if (step.action === 'bank') return { value: step.value, known: ALL };
+    const pins = step.action === 'off' ? step.pins : [step.pin];
+    const mask = pins.reduce((m, p) => m | (1 << p), 0);
+    const value = step.action === 'pin' && step.on ? mask : 0;
+    const stillOff = b.known & ~b.value; // the board only ever clears other relays, it never sets them
+    return { value, known: (mask | stillOff) & ALL };
+  }
+
+  /** Certain is only what both possibilities have in common. */
+  static #merge(a, b) {
+    return { value: a.value & b.value, known: a.known & b.known & ~(a.value ^ b.value) & ALL };
+  }
+
+  #radio(id) {
+    const info = this.radios && this.radios.info(id);
+    if (!info) throw new Stop({ text: `Flex radio "${id}" is not configured` });
+    if (!info.online) throw new Stop({ text: `${info.name} is not connected` });
+    return info;
+  }
+
+  /** A web address of one of the boards may switch it: its relays are not known any more. */
+  #called(url, w) {
+    let host = null;
+    try { host = new URL(url).hostname; } catch { return; }
+    for (const d of this.devices.list()) {
+      if (d.host !== host || !d.status) continue;
+      d.status.values.forEach((value, bank) => w.banks.set(`${d.id}:${bank}`, { value, known: 0 }));
+    }
+  }
+
+  #check(check, w) {
+    const s = check.source;
+    if (s.kind === 'get' || s.kind === 'post') {
+      this.#called(s.url, w);
+      return;
+    }
+    if (check.mode === 'repeat') throw new Stop(null); // it waits for a change from outside
+    if (s.kind === 'dc3') this.#relayCheck(check, w);
+    else if (s.kind === 'flex' && !w.tuned.has(s.radioId)) {
+      const info = this.#radio(s.radioId);
+      if (!info.usable) throw new Stop(null);
+      const r = this.evaluator.evaluate(check.conditions, { txHz: info.tx ? info.tx.hz : null, mode: info.tx ? info.tx.mode : null, tx: info.transmitting });
+      if (!r.ok) throw new Stop({ text: `${info.name}: ${r.reason}` });
+    }
+  }
+
+  #relayCheck(check, w) {
+    const { deviceId, bank } = check.source;
+    const b = this.#bank(deviceId, bank, w);
+    for (const c of check.conditions) {
+      const certain = c.kind === 'pin' ? Boolean(b.known & (1 << c.pin)) : b.known === ALL;
+      if (!certain) continue;
+      const r = this.evaluator.evaluate([c], { value: b.value });
+      if (r.ok) continue;
+      const reason = { text: `${this.devices.info(deviceId).name}: bank ${bank}: ${r.reason}` };
+      if (c.kind === 'pin') reason.pin = { deviceId, bank, pin: c.pin, on: !c.on };
+      throw new Stop(reason);
+    }
+  }
+}
+
+module.exports = { ChainForecast };

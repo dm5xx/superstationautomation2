@@ -25,6 +25,20 @@ of a group to fold it.
 - Click the small **test** corner for a **dry run**: SSA² shows every step but switches nothing. Use it to try a new
   button safely.
 
+### Gray buttons
+
+![A gray button next to buttons that can be pressed](img/gray-button.png)
+
+A button turns **gray** when its chain would fail right now, for example because the other station uses that band, a board
+is locked or a device is offline. Rest the mouse on the button to read the reason, for example "Blocked: TX to PA: Flex to
+OM is on". On a tablet, tap the button. As soon as the reason is gone, the button gets its color back by itself.
+
+- **test** still works on a gray button and shows every step.
+- A button whose chain only has to wait until TX is over stays in color: the run waits in the
+  [TX queue](#never-switch-while-transmitting).
+- SSA² cannot look ahead into checks that ask a web address or that wait for something. Such a button stays in color and
+  the chain finds out when it runs.
+
 ## Watch a run
 
 The **Runs** card at the top of the dashboard shows every run. Click a run to see its steps:

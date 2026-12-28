@@ -17,6 +17,7 @@ let ssa = null;
 let win = null;
 let baseUrl = null;
 let stopped = false;
+let installUpdate = null; // set once a downloaded update waits: a restart then installs it
 
 function logger(file) {
   return (msg) => {
@@ -26,9 +27,16 @@ function logger(file) {
   };
 }
 
+/** Settings > Restart. A waiting update would be installed on quit, at the same time as the relaunch: install it instead. */
+function restart() {
+  if (installUpdate) { installUpdate(); return; }
+  app.relaunch();
+  app.quit(); // before-quit closes the server first
+}
+
 async function startServer(log) {
   const dataDir = path.join(app.getPath('userData'), 'data');
-  ssa = await createApp({ dataDir, log, releaseUrl: WEB_LATEST, scanner: new UdpDiscovery(), install: 'app' });
+  ssa = await createApp({ dataDir, log, releaseUrl: WEB_LATEST, scanner: new UdpDiscovery(), install: 'app', restart });
   // the environment of a desktop session is not ours to read (a stray PORT would move the server): settings only
   try {
     return await ssa.start({});
@@ -121,6 +129,7 @@ function startUpdater(log) {
   let asked = false;
   autoUpdater.on('error', (e) => log(`updater: ${e.message || e}`));
   autoUpdater.on('update-downloaded', async (info) => {
+    installUpdate = () => autoUpdater.quitAndInstall();
     if (asked) return;
     asked = true;
     const { response } = await dialog.showMessageBox(win, {

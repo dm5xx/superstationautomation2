@@ -337,6 +337,37 @@ test('refused command: red card with the reason, run failed and rolled back', as
   expect(devs.find((d) => d.id === 'remotius').status.values[3] & 1).toBe(0); // rolled back
 });
 
+test('gray button: a relay in the way blocks it with the reason as tooltip; a click only tells why; free again by itself', async ({ page }) => {
+  await login(page, 'admin', 'geheim123');
+  await expect(page.locator('#shell')).toBeVisible();
+  const read = async () => (await page.request.get('/api/config')).json();
+  const save = async ({ revision, config }) => expect((await page.request.put('/api/config', { data: { revision, config } })).ok()).toBe(true);
+  const relay = async (on) => expect((await page.request.post('/api/devices/remotius/switch', { data: { bank: 4, pin: 6, on } })).ok()).toBe(true);
+  const first = await read();
+  first.config.buttons.push({
+    id: 'gray', title: 'Gray', alt: 'second line', style: { accent: '#ff3b3b', bg: '#24272d', fg: '#ffffff' }, errorSteps: [],
+    steps: [{ type: 'sub', delayMs: 0, checks: [{ source: { kind: 'dc3', deviceId: 'remotius', bank: 4 }, conditions: [{ kind: 'pin', pin: 6, on: false }], mode: 'once', intervalMs: 500, timeoutMs: 1000, fireAndForget: false, skipInTest: false, delayMs: 0 }] }],
+  });
+  await save(first);
+  const wrap = page.locator('#groups .bw[data-button="gray"]');
+  await expect(wrap.locator('.mbtn')).toHaveAttribute('title', 'second line');
+  await relay(true);
+  await expect(wrap).toHaveClass(/blocked/);
+  await expect(wrap.locator('.mbtn')).toHaveAttribute('title', /^Blocked: .+ is on \(REMOTIUS\)$/);
+  const runs = async () => (await (await page.request.get('/api/runs')).json()).runs.filter((r) => r.buttonId === 'gray').length;
+  await wrap.locator('.mbtn').click({ force: true });
+  await expect(page.locator('.toast.warn', { hasText: '"Gray" is blocked' })).toBeVisible();
+  expect(await runs()).toBe(0);
+  await relay(false);
+  await expect(wrap).not.toHaveClass(/blocked/);
+  await expect(wrap.locator('.mbtn')).toHaveAttribute('title', 'second line');
+  await wrap.locator('.mbtn').click();
+  await expect.poll(runs).toBe(1);
+  const last = await read();
+  last.config.buttons = last.config.buttons.filter((b) => b.id !== 'gray');
+  await save(last);
+});
+
 test('log tab lists the runs of today', async ({ page }) => {
   await login(page, 'op', 'bediener2');
   await openTab(page, 'log');
@@ -831,6 +862,9 @@ test('network: LAN checkbox is stored and asks for a restart; the port set by PO
   await page.locator('#netLan').uncheck();
   await page.click('#netSave');
   await expect(page.locator('#netState')).not.toContainText('restart');
+  // this server was started by hand: nothing would start it again
+  await expect(page.locator('#rstState')).toContainText('cannot restart itself');
+  await expect(page.locator('#rstGo')).toBeHidden();
 });
 
 test('find devices: the beacon of K9AY and the Flex packet are listed; Add opens the filled-in form', async ({ page }) => {

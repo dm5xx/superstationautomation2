@@ -442,3 +442,15 @@ style.css = caesar CSS + SSA² additions; logo.svg.
   <data>/update/{package.tar.gz, request.json} -> ssa2-update.path -> deploy/linux/apply-update.js (root): verifies its own copy,
   refuses older versions, swaps /opt/ssa2/app, waits for /api/status; else old program + JSON back. result.json -> state().lastInstall.
 - Enabled by SSA_SELF_UPDATE=1 (deploy/linux/ssa2.service).
+
+## Blocked dashboard buttons (user decision 2026-12-28)
+- core/exec/ChainForecast.blocker(steps) walks a chain on a copy of the relay states (three-valued: a pin command makes other set pins
+  of the bank uncertain); only a certain failure blocks, TX/hold/unknown do not. BlockedButtons recomputes (100 ms settle) on device /
+  TX / radio / config events -> LiveHub 'blocked' {id: {text, pin?}} -> Dashboard gray + title. Display only: /execute, rules and the
+  run itself are unchanged.
+
+## Restart button (2026-12-28)
+- Settings > Restart: GET/POST /api/restart (config.write) -> RestartService.accept() (quietBlocker, shared with UpdateInstaller) ->
+  createApp option `restart` once the answer is out. null = not offered. src/index.js: clean close, then exit 75; systemd
+  (Restart=on-failure) / Docker (SSA_RESTART=1 in compose.yml) start it again. Electron: app.relaunch(), or quitAndInstall() when an
+  update waits.

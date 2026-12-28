@@ -152,6 +152,12 @@
         'The port is part of the address (http://computer:3000). Changes apply after SSA² is restarted.'],
       manual: 'settings.md#network',
     },
+    restart: {
+      title: 'Restart',
+      text: ['Ends SSA² and starts it again, for example after a change of the network settings. It takes about 10 seconds; the relays stay as they are and everybody logs in again.',
+        'SSA² refuses while a chain runs or a device transmits.'],
+      manual: 'settings.md#restart',
+    },
     simulator: {
       title: 'Simulator',
       text: ['The built-in simulator plays relay boards and a FlexRadio on this computer, so you can try everything without real hardware. Simulated items carry the SIM tag.',

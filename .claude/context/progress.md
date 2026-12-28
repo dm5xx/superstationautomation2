@@ -498,3 +498,10 @@ Plan: `plan-ssa2.md`. Phase 0 done (../station-sim, tag v0.1.0).
   whole group on ANY pin command, "off" for a relay that is off too -> in a group use action 'off' (sends only what is on), never
   a plain pin off. Not live-tested: Power*, RemFlex, ALL OFF. 40 m, loop and 6 m go through the
   2x10 (relays 4 and 11 of bank 1 may be on together, never the same antenna there); needs onlyIf with a deviceId.
+
+## Restart button + gray dashboard buttons (user decisions 2026-12-28)
+- Settings > Restart (admin, asks first, refused while a chain runs / TX). Own choice: not offered where nothing starts SSA² again
+  (npm start, Docker with an older compose.yml).
+- Dashboard: a button is gray with the reason as tooltip when its chain would certainly fail now. Own choices: TX does not make it gray
+  (TX queue), "test" stays usable, a click on a gray button only shows the reason; /execute and rules are unchanged.
+- Playwright: every call starts all three web servers, so never run the projects as separate parallel calls: one call with --workers=3.

@@ -13,5 +13,6 @@ const cfg = emptyConfig();
 if (process.env.SSA_SIM_PORT) cfg.settings.simulator.controlPort = Number(process.env.SSA_SIM_PORT);
 fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify(cfg, null, 2));
 process.env.SSA_RELEASE_URL = 'off';
+if (process.env.SSA_UI_DATA) process.env.SSA_RESTART = '1'; // manual: the screenshot shows the restart button (never clicked)
 process.env.SSA_DATA_DIR = dir;
 require('../src/index.js');

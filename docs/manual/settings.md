@@ -47,9 +47,21 @@ for that computer. A correct login of another user does not lift this.
   on to use SSA² from a tablet, a phone or a StreamDeck in your network.
 - **Port**: part of the address, for example `http://shack-pc:3000`.
 
-Click **Save**. Both changes apply after SSA² is restarted. The line below shows what is in use right now. If SSA²
+Click **Save**. Both changes apply after SSA² is restarted ([Restart](#restart)). The line below shows what is in use right now. If SSA²
 was started with a fixed address or port (Docker, or the settings `SSA_HOST` / `PORT`), it says "Set by the
 environment": change it there.
+
+## Restart
+
+![The restart card](img/restart-card.png)
+
+An admin clicks **Restart SSA² ...** and confirms. SSA² is away for about 10 seconds. The relays stay as they are. When
+the login appears, log in again.
+
+- SSA² refuses while a chain runs or a device transmits. Wait until it has ended and click again.
+- If you changed the port, SSA² has a new address afterwards. The question before the restart shows it.
+- No button? Then SSA² was started by hand (`npm start`) or by an older Docker setup, and nothing would start it again.
+  Stop it and start it on its computer. Docker: use the new `compose.yml`.
 
 ## Updates
 

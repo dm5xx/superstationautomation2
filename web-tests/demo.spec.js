@@ -586,3 +586,41 @@ test('recovery page: data newer than the software -> list with the matching back
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('restart button: asks, SSA² goes away and comes back, the login appears', async ({ page }) => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const { createApp } = require('../src/app/App');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ssa2-restart-'));
+  let port = 0;
+  let app = null;
+  let again = null;
+  // plays the supervisor: a new SSA² on the same data and port
+  const start = async () => {
+    app = await createApp({ dataDir: dir, log: () => {}, scanner: { scan: async () => [] }, restart: () => { again = app.close().then(start); } });
+    port = await app.listen(port);
+  };
+  await start();
+  try {
+    const first = app;
+    await page.request.post(`http://127.0.0.1:${port}/api/auth/setup`, { data: { name: 'admin', password: 'geheim123' } });
+    await page.goto(`http://127.0.0.1:${port}/#settings`);
+    await expect(page.locator('#tabs button[data-tab="settings"]')).toBeAttached();
+    if (await page.locator('#firstStart').isVisible()) await page.keyboard.press('Escape');
+    await page.locator('#restartCard .cfold').click();
+    page.once('dialog', (d) => d.dismiss());
+    await page.click('#rstGo');
+    await expect(page.locator('#rstGo')).toBeEnabled();
+    expect(again).toBeNull();
+    page.once('dialog', (d) => { expect(d.message()).toContain('log in again'); d.accept(); });
+    await page.click('#rstGo');
+    await expect(page.locator('#login')).toBeVisible({ timeout: 20000 });
+    await again;
+    expect(app).not.toBe(first);
+  } finally {
+    await again;
+    await app.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

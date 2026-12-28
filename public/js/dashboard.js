@@ -66,6 +66,7 @@ class Dashboard {
     this.clearedAt = Number(localStorage.getItem('ssa.runsCleared')) || 0;
     live.on('config', () => this.render());
     live.on('runs', () => { this.render(); });
+    live.on('blocked', () => this.#marks());
     live.on('run', () => { this.renderRuns(); this.#marks(); });
     $('runsClear').addEventListener('click', () => {
       this.clearedAt = Date.now();
@@ -112,6 +113,7 @@ class Dashboard {
     const canFire = this.shell.can('chain.fire');
     const main = el('button', { className: 'mbtn ssa', title: b.alt || b.title, disabled: !canFire },
       el('span', { className: 'tt', textContent: b.title }), b.alt ? el('small', { textContent: b.alt }) : null);
+    main.dataset.title = b.alt || b.title;
     Color.apply(main, b.style);
     main.addEventListener('click', () => this.fire(b, false));
     const test = el('button', { className: 'tst', textContent: 'test', title: 'Test: dry run, switches nothing', disabled: !canFire });
@@ -121,7 +123,22 @@ class Dashboard {
     return wrap;
   }
 
+  /** "TX to PA: FTDX10 to PK is on (DK3BK)": why the chain would fail now, with the names stored in the device. */
+  #why(id) {
+    const r = this.live.blocked[id];
+    if (!r || !r.pin) return r ? r.text : '';
+    const { deviceId, bank, pin, on } = r.pin;
+    const labels = DeviceLabels.get(deviceId, () => this.#marks());
+    const title = ((labels && labels.titles[bank]) || '').trim() || `bank ${bank}`;
+    return `${title}: ${pinLabelText(labels, bank, pin) || `pin ${pin}`} is ${on ? 'on' : 'off'} (${this.live.deviceName(deviceId)})`;
+  }
+
   async fire(b, dry) {
+    const why = dry ? '' : this.#why(b.id);
+    if (why) { // no mouse, no tooltip: say it here too
+      Toast.show(`"${b.title}" is blocked: ${why}`, 'warn', 6000);
+      return;
+    }
     try {
       const run = await Api.post(`/api/buttons/${encodeURIComponent(b.id)}/${dry ? 'test' : 'fire'}`);
       this.live.runs.set(run.id, { ...run, ...(this.live.runs.get(run.id) || {}) });
@@ -133,12 +150,17 @@ class Dashboard {
     }
   }
 
-  /** Running / waiting state on the dashboard buttons. */
+  /** Running / waiting / blocked state on the dashboard buttons. */
   #marks() {
     document.querySelectorAll('#groups .bw').forEach((w) => {
       const run = this.live.activeRunOf(w.dataset.button);
       w.classList.toggle('busy', Boolean(run && !run.waiting));
       w.classList.toggle('wait', Boolean(run && run.waiting));
+      const why = run ? '' : this.#why(w.dataset.button); // while it runs, its own steps change the relays
+      const main = w.querySelector('.mbtn');
+      w.classList.toggle('blocked', Boolean(why));
+      main.title = why ? `Blocked: ${why}` : main.dataset.title;
+      if (why) main.setAttribute('aria-disabled', 'true'); else main.removeAttribute('aria-disabled');
     });
   }
 

@@ -407,7 +407,7 @@ class NetworkCard {
     const where = s.active.host === '0.0.0.0' ? 'all network interfaces (LAN)' : s.active.host === '127.0.0.1' ? 'this computer only' : s.active.host;
     const parts = [`In use: port ${s.active.port}, ${where}.`];
     if (s.fixed.host || s.fixed.port) parts.push('Set by the environment (SSA_HOST / PORT, e.g. Docker): change it there.');
-    if (s.restartNeeded) parts.push('Saved; restart SSA² to apply.');
+    if (s.restartNeeded) parts.push('Saved; restart SSA² to apply (card "Restart").');
     $('netState').textContent = parts.join(' ');
     $('netState').className = `l ${s.restartNeeded ? 'warn' : ''}`;
   }
@@ -425,6 +425,56 @@ class NetworkCard {
       Toast.show(this.state.restartNeeded ? 'Saved. Restart SSA² to apply.' : 'Saved.');
     } catch (e) {
       Toast.show(e.message, 'err', 7000);
+    }
+  }
+}
+
+/** Restart card (admin): only offered where something starts SSA² again (Linux service, Docker, Windows app). */
+class RestartCard {
+  constructor() {
+    this.busy = false;
+    $('rstGo').addEventListener('click', () => this.#restart());
+  }
+
+  async load() {
+    try {
+      const { available } = await Api.get('/api/restart');
+      this.busy = false; // an answer = SSA² is (again) there
+      this.#render(available);
+    } catch (e) {
+      $('rstState').textContent = e.message;
+    }
+  }
+
+  #render(available) {
+    $('rstGo').hidden = !available;
+    $('rstGo').disabled = this.busy;
+    if (this.busy) $('rstState').textContent = 'SSA² is restarting. The login appears when it is back.';
+    else if (available) $('rstState').textContent = 'Needed after a change of the network settings. The relays stay as they are.';
+    else $('rstState').textContent = 'SSA² was started by hand here and cannot restart itself. Stop it and start it again on its computer.';
+  }
+
+  /** What changes with the restart when new network settings are waiting. */
+  static addressNote(n) {
+    if (!n.restartNeeded) return '';
+    const notes = [];
+    if (!n.fixed.port && n.port !== n.active.port) notes.push(`The address changes to http://${location.hostname}:${n.port}: open it yourself afterwards.`);
+    if (!n.fixed.host && !n.lan) notes.push('Afterwards SSA² can only be opened on the computer it runs on.');
+    return notes.length ? ` ${notes.join(' ')}` : '';
+  }
+
+  async #restart() {
+    try {
+      const note = RestartCard.addressNote(await Api.get('/api/network'));
+      if (!confirm(`Restart SSA² now? It is away for about 10 seconds. The relays stay as they are. Everybody has to log in again.${note}`)) return;
+      this.busy = true;
+      this.#render(true);
+      await Api.post('/api/restart');
+      Toast.show(`SSA² is restarting.${note}`, 'info', 15000);
+    } catch (e) {
+      this.busy = false;
+      this.#render(true);
+      Toast.show(e.message, 'err', 8000);
     }
   }
 }

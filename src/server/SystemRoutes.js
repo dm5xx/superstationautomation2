@@ -7,7 +7,7 @@ const MAX_BACKUP = 32 * 1024 * 1024;
  * Phase 5: GET /execute (API token, StreamDeck & co), token management, backup / restore, device discovery and the
  * update notice. Token texts are stored and shown in plain text (user decision 2026-12-15).
  */
-function addSystemRoutes(r, { tokens, engine, throttle, backup, discovery, updates, installer, clock, network, audit, snapshots, switcher, rules, config }) {
+function addSystemRoutes(r, { tokens, engine, throttle, backup, discovery, updates, installer, restarter, clock, network, audit, snapshots, switcher, rules, config }) {
   const tokenOf = (ctx) => {
     const auth = ctx.req.headers.authorization || '';
     const m = /^Bearer\s+(\S+)$/i.exec(auth);
@@ -150,6 +150,15 @@ function addSystemRoutes(r, { tokens, engine, throttle, backup, discovery, updat
     await audit.record({ user: ctx.user.name, action: 'update', text: `Update to ${version} started` });
     ctx.status = 202;
     return { version };
+  });
+  // "Restart SSA²" (user decision 2026-12-28): the process ends once the answer is out, its supervisor starts it again
+  r.get('/api/restart', { perm: 'config.write' }, () => ({ available: restarter.available }));
+  r.post('/api/restart', { perm: 'config.write' }, async (ctx) => {
+    restarter.accept();
+    ctx.res.once('close', () => restarter.go()); // also when the browser went away before the answer
+    await audit.record({ user: ctx.user.name, action: 'restart', text: 'SSA² restarted' });
+    ctx.status = 202;
+    return { restarting: true };
   });
   // phase 6: LAN access / port as stored vs. in use (changes apply after a restart)
   r.get('/api/network', { perm: 'config.write' }, () => network());

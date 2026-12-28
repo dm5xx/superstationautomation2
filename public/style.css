@@ -157,6 +157,8 @@ textarea:focus{outline:0;border-color:var(--orange)}
 .mbtn.ssa::before{content:"";position:absolute;left:0;right:0;top:0;height:3px;background:var(--accent)}
 .mbtn.ssa:hover:not(:disabled){box-shadow:0 6px 16px rgba(0,0,0,.45),0 0 12px var(--accent)}
 .mbtn.ssa:disabled{cursor:not-allowed;filter:grayscale(.6) brightness(.7)}
+.bw.blocked .mbtn.ssa{cursor:not-allowed;filter:grayscale(1) brightness(.55)}
+.bw.blocked .mbtn.ssa:hover{transform:none;box-shadow:none}
 .mbtn.ssa .tt{display:block;font-size:14px}
 .mbtn.mini{display:inline-flex;align-items:center;justify-content:center;min-height:32px;min-width:110px;padding:4px 10px;cursor:default}
 .mbtn.mini:hover{transform:none}
