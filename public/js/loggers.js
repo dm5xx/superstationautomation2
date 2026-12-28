@@ -156,19 +156,26 @@ class LoggersCard {
     const x = l ? clone(l) : { id: '', name: heard ? heard.station : '', station: heard ? heard.station : '', quietMs: 500, rulesEnabled: true };
     const name = el('input', { id: 'lgName', value: x.name, required: true, maxLength: 60, placeholder: 'Contest PC' });
     const station = el('input', { id: 'lgStation', value: x.station, required: true, maxLength: 40, autocomplete: 'off', placeholder: 'the name in the packets' });
-    station.setAttribute('list', 'lgHeard');
     const quiet = el('input', { id: 'lgQuiet', type: 'number', min: 0, max: 60000, value: x.quietMs, required: true });
-    const { state } = this.live.loggers;
+    const pick = (s) => {
+      if (!name.value.trim() || name.value === station.value) name.value = s;
+      station.value = s;
+    };
+    const off = !l && !cfg.settings.logger.enabled;
+    const armed = cfg.loggers.filter((y) => y.rulesEnabled).map((y) => y.name);
     formDialog({
       title: l ? `Logger ${l.name}` : 'New logger',
-      rows: [...field('Name', name), ...field('Station', station, 'logger.station'), ...field('Rule quiet time (ms)', quiet, 'flex.quiet'),
-        el('datalist', { id: 'lgHeard' }, ...((state && state.heard) || []).filter((h) => !h.refused).map((h) => opt(h.station, h.station)))],
+      rows: [...(l ? [] : field('Heard in the network', Heard.loggers(this.live, pick), 'logger.port')), ...field('Name', name), ...field('Station', station, 'logger.station'), ...field('Rule quiet time (ms)', quiet, 'flex.quiet'),
+        ...(off ? [el('span'), el('p', { className: 'l', id: 'lgOffHint', textContent: `Listening to contest loggers is off. Saving switches it on${armed.length ? `, also for ${armed.join(', ')}: their rules can switch relays again` : ''}.` })] : [])],
       onOk: async () => {
         Object.assign(x, { name: name.value.trim(), station: station.value.trim(), quietMs: quiet.valueAsNumber });
         const twin = this.live.config.loggers.find((y) => y.station === x.station && (!l || y.id !== l.id));
         if (twin) throw new Error(`"${twin.name}" stands for this station already.`);
         if (!l) x.id = idFrom(x.name, this.live.config.loggers.map((y) => y.id), 'logger');
-        await mutateConfig(this.live, (c) => putItem(c.loggers, x, l, { what: 'logger', keep: ['rulesEnabled'] }));
+        await mutateConfig(this.live, (c) => {
+          putItem(c.loggers, x, l, { what: 'logger', keep: ['rulesEnabled'] });
+          if (!l) c.settings.logger.enabled = true;
+        });
         Toast.show(`${x.name} saved.`);
       },
     });

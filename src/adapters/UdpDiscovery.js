@@ -42,7 +42,7 @@ class UdpDiscovery {
     Object.assign(this, { beaconPort, flexPort, mdnsFactory: mdns, mdnsEnabled });
   }
 
-  async scan({ durationMs, flex }) {
+  async scan({ durationMs, flex, dc3 = true }) {
     const beacons = new Map();
     const flexHits = new Map();
     const errors = [];
@@ -62,17 +62,19 @@ class UdpDiscovery {
       });
     });
 
-    await listen(this.beaconPort, (buf, rinfo) => {
-      const b = parseBeacon(buf);
-      if (b) beacons.set(`${rinfo.address}|${b.src}`, { address: rinfo.address, src: b.src, status: b });
-    }, 'DC3 beacon');
+    if (dc3) {
+      await listen(this.beaconPort, (buf, rinfo) => {
+        const b = parseBeacon(buf);
+        if (b) beacons.set(`${rinfo.address}|${b.src}`, { address: rinfo.address, src: b.src, status: b });
+      }, 'DC3 beacon');
+    }
     if (flex) {
       await listen(this.flexPort, (buf, rinfo) => {
         const f = parseFlexPacket(buf);
         if (f) flexHits.set(f.serial || f.ip, { ...f, address: rinfo.address });
       }, 'FlexRadio discovery');
     }
-    const mdns = this.mdnsEnabled ? this.#mdns(errors, closers) : null;
+    const mdns = dc3 && this.mdnsEnabled ? this.#mdns(errors, closers) : null;
 
     await new Promise((r) => setTimeout(r, durationMs));
     for (const close of closers) {

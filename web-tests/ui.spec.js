@@ -443,8 +443,19 @@ test('flex: admin adds the radio; header badge with TX frequency, tab shows slic
   await login(page, 'admin', 'geheim123');
   await openTab(page, 'flex');
   await expect(page.locator('#flexEmpty')).toBeVisible();
+  // the port is taken by another program: the form says so instead of "No radio heard"
+  await page.route('**/api/discovery/scan', (r) => r.fulfill({ json: { dc3: [], flex: [], errors: ['FlexRadio discovery (UDP 4992): EACCES'], ms: 1 } }), { times: 1 });
+  await page.click('#flexAdd');
+  await page.click('dialog[open] .wizplain');
+  await expect(page.locator('#flexHeard')).toContainText('EACCES');
+  await page.click('dialog[open] button:has-text("Cancel")');
   await page.click('#flexAdd');
   await page.click('dialog[open] .wizplain'); // phase 12: the plain form behind the wizard
+  // the radio announces itself: picking it in the drop-down fills the form
+  await expect(page.locator('#flexHeard option')).toHaveCount(2, { timeout: 10000 });
+  await page.selectOption('#flexHeard', { index: 1 });
+  await expect(page.locator('#fName')).not.toHaveValue('');
+  await expect(page.locator('#fHost')).not.toHaveValue('');
   await page.fill('#fName', 'FLEX-SIM');
   await expect(page.locator('#fId')).toHaveValue('flex-sim');
   await page.fill('#fHost', '127.0.0.1');
@@ -671,7 +682,11 @@ test('listener: contest logger heard over UDP, added, rule for radio 2 while run
     await page.click('dialog[open] button.p');
     await expect(page.locator('#logLink')).toHaveText(`listening on UDP ${port}`);
     send(1, 14025000, false);
-    await page.locator('#logHeardRows tr[data-station="CONTEST-PC1"] button').click();
+    await expect(page.locator('#logHeardRows tr[data-station="CONTEST-PC1"] button')).toBeVisible();
+    await page.click('#logAdd');
+    await page.selectOption('#lgFound', 'CONTEST-PC1');
+    await expect(page.locator('#lgStation')).toHaveValue('CONTEST-PC1');
+    await expect(page.locator('#lgName')).toHaveValue('CONTEST-PC1');
     await page.fill('#lgName', 'Contest PC');
     await page.click('dialog[open] button.p');
     await expect(page.locator('#logHeard')).toBeHidden();
@@ -717,12 +732,30 @@ test('listener: contest logger heard over UDP, added, rule for radio 2 while run
     await expect(page.locator('.toast').last()).toContainText('Automatic rules of Contest PC off');
     await ruleRow(page, 'run-15').locator('button', { hasText: 'Delete' }).click();
     await expect(ruleRow(page, 'run-15')).toHaveCount(0);
-    await box.locator('button', { hasText: 'Delete' }).click();
-    await expect(box).toHaveCount(0);
+    await box.locator('input.rulesOn').check();
+    await expect(page.locator('.toast').last()).toContainText('Automatic rules of Contest PC on');
     await page.click('#logSetup');
     await page.uncheck('#lgOn');
     await page.click('dialog[open] button.p');
     await expect(page.locator('#logLink')).toHaveText('not listening');
+
+    // input off: the form of a new logger hears anyway, asks again while it is open, and names the loggers it wakes up
+    await page.evaluate('Heard.RENEW_MS = 300');
+    let asked = 0;
+    page.on('request', (r) => { if (r.url().endsWith('/api/loggers/listen')) asked += 1; });
+    await page.click('#logAdd');
+    await expect(page.locator('#lgOffHint')).toContainText('also for Contest PC');
+    await expect.poll(() => asked).toBeGreaterThan(2);
+    socket.send(radioInfo({ station: 'SECOND', nr: 1, hz: 7025000, running: false }), port, '127.0.0.1');
+    await expect(page.locator('#lgFound option[value="SECOND"]')).toHaveCount(1);
+    // a logger that went silent is not offered for ever
+    await page.click('dialog[open] button:has-text("Cancel")');
+    await page.evaluate('Heard.FRESH_MS = -1');
+    await page.click('#logAdd');
+    await expect(page.locator('#lgFound')).toBeDisabled();
+    await page.click('dialog[open] button:has-text("Cancel")');
+    await box.locator('button', { hasText: 'Delete' }).click();
+    await expect(box).toHaveCount(0);
     expect(errors).toEqual([]);
   } finally {
     socket.close();

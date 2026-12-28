@@ -126,9 +126,19 @@ class FlexView {
     };
     sim.addEventListener('change', () => applySim().catch((e) => Toast.show(e.message, 'err')));
     applySim().catch(() => {});
+    const pick = (f) => {
+      sim.checked = false;
+      Object.assign(real, { host: f.host, port: f.port });
+      host.readOnly = false;
+      port.readOnly = false;
+      host.value = f.host;
+      port.value = f.port;
+      name.value = f.name;
+      newId();
+    };
     formDialog({
       title: radio ? `FlexRadio ${radio.name}` : 'New FlexRadio',
-      rows: [...field('Name', name), ...field('Id', id),
+      rows: [...(radio || r.simulated ? [] : field('Heard in the network', Heard.radios(pick), 'flex.host')), ...field('Name', name), ...field('Id', id),
         ...field('Simulated', el('label', { className: 'chk' }, sim, ' Run this radio in the built-in simulator (tune it on the simulator page)')),
         ...field('Host', host, 'flex.host'), ...field('Port (TCP)', port),
         ...field('Settle (ms)', settle, 'flex.settle'), ...field('Rule quiet time (ms)', quiet, 'flex.quiet'),

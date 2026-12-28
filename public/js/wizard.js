@@ -327,6 +327,7 @@ const FlexWizard = {
     const cfg = live.config;
     const data = { kind: preset ? 'real' : '', name: '', host: '', port: 4992, settleMs: 200, quietMs: 500, simPort: null, bands: [], ...(preset || {}) };
     const sim = () => data.kind === 'sim';
+    const heard = {}; // result of the radio search, kept while the wizard is open
     const asRadio = () => ({
       id: idFrom(data.name.trim(), cfg.flexRadios.map((x) => x.id), 'flex'), name: data.name.trim(),
       host: sim() ? '127.0.0.1' : String(data.host).trim(), port: sim() ? data.simPort : data.port, settleMs: data.settleMs, quietMs: data.quietMs,
@@ -362,7 +363,12 @@ const FlexWizard = {
           key: 'name', title: 'Name',
           build: () => {
             const name = W.input(data, 'name', { id: 'wfName', required: true, maxLength: 60 });
-            return [W.form(...field('Name', name)), W.examples(name, data, 'name', ['FLEX-6600', 'FLEX-8600', 'Contest radio'])];
+            const pick = (f) => {
+              Object.assign(data, { name: f.name, host: f.host, port: f.port });
+              name.value = f.name;
+            };
+            return [W.form(...(sim() || preset ? [] : field('Heard in the network', Heard.radios(pick, heard), 'flex.host')), ...field('Name', name)),
+              W.examples(name, data, 'name', ['FLEX-6600', 'FLEX-8600', 'Contest radio'])];
           },
           leave: () => {
             if (!data.name.trim()) throw new Error('Please enter a name.');

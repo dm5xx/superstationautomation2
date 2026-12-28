@@ -36,7 +36,8 @@ SSA² well like it better. To change something later, click **Edit**: that alway
 
 ## FlexRadio
 
-**Flex > New radio** starts the radio wizard. It asks for the kind (real or simulated), a name, the address and
+**Flex > New radio** starts the radio wizard. It lists the radios it hears in the network, so you only
+have to pick yours. It asks for the kind (real or simulated), a name, the address and
 two times; if you are not sure about the times, keep them. On the page **Band rules** you can tick bands: when the
 radio's TX frequency enters a ticked band, SSA² fires the button you chose next to it. SSA² picks a button whose
 title names the band (for example `20 m`) by itself.

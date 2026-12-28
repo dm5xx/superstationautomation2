@@ -362,6 +362,9 @@ test('UdpDiscovery: station-sim beacon (UDP) and Flex discovery packets, mDNS an
   };
   fakeMdns.destroy = () => { fakeMdns.destroyed = true; };
   const scanner = new UdpDiscovery({ beaconPort, flexPort, mdns: () => fakeMdns });
+  const radiosOnly = await scanner.scan({ durationMs: 1200, flex: true, dc3: false });
+  assert.deepStrictEqual([radiosOnly.beacons, radiosOnly.mdns], [[], []]);
+  assert.ok(radiosOnly.flex.length > 0, 'radio form: only the radios');
   const res = await scanner.scan({ durationMs: 1500, flex: true });
   assert.deepStrictEqual(res.errors, []);
   assert.strictEqual(res.beacons.length, 1);

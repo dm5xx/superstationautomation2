@@ -401,14 +401,23 @@ header.auto:not(.open){padding-top:4px;padding-bottom:4px}
 header.auto:not(.open) h1 img{height:30px;width:168px}
 header.auto:not(.open) nav{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 header.auto.open{box-shadow:0 10px 24px rgba(0,0,0,.6)}
-/* badge row: one height for everything; device badges stay quiet while all is well (offline dashed, TX red) */
-.badges>.b,.badges .b.dev,.badges .estop,.badges .who,.badges button.x{display:inline-flex;align-items:center;height:24px;padding:0 10px;font-size:12px;line-height:1;border-radius:12px;border-width:1px}
-.badges .estop{letter-spacing:.06em}
+/* badge row: every item is the same quiet chip; only what needs attention gets color (offline dashed, TX red) */
+.badges>.b,.badges .b.dev,.badges .estop,.badges .who,.badges button.x{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;height:24px;margin:0;padding:0 10px;font:500 12px/1 system-ui,Segoe UI,Roboto,sans-serif;letter-spacing:0;color:#8f959e;background:#121418;border:1px solid #2a2d33;border-radius:6px;box-shadow:none}
+.badges button:hover{color:var(--text);border-color:#5a5f68;filter:none}
 .badges .b.dev .ptt{width:7px;height:7px}
-.badges .b.dev.connected{color:#aeb4bd;border-color:#2b4a31}
-.badges .b.dev.disconnected{color:var(--gray);border:1px dashed #5a5f68}
+.badges .b.dev .ptt.idle{background:#4a4f57}
 .badges .b.dev .simmark{font-size:9px;opacity:.6}
+.badges .who .role{color:inherit;opacity:.7}
+.badges>#live.connected{color:#6f9a75}
+.badges>#live.connecting,.badges .b.dev.connecting{color:#c9954a;border-color:#5c4626}
+.badges>#live.disconnected{color:var(--bad);border-color:#7a2a30}
+.badges .b.dev.disconnected{color:#5f646c;border-style:dashed}
 .badges .b.dev[data-tx="tx"]{color:var(--text);border-color:var(--red)}
+.badges>#queue{color:var(--orange);border-color:var(--orange)}
+.badges>.b.upd{color:var(--gold)}
+.badges .estop{color:#d98a8a;background:#2a1417;border-color:#5a2a30}
+.badges .estop:hover{color:#fff;background:var(--red);border-color:var(--red)}
+.heard{max-width:100%;min-width:0;flex:1}
 /* Settings cards fold like the bank cards (js/fold.js) */
 #tab-settings>.card>h2{cursor:pointer}
 #tab-settings>.card.folded>h2{margin-bottom:0}

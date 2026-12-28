@@ -66,6 +66,11 @@ Good to know:
 - Win-Test sends its data in another way, and HAM OFFICE has no known way to send the frequency over the network. SSA²
   cannot listen to them.
 
+**New logger** listens to the network and offers every logger it hears in the list **Heard in the network**. Pick one and SSA²
+fills in the station. Nothing in the list? Then the logger does not send its radio status to this computer yet: switch it on in
+the logger, for example in DXLog under Options > Network configuration, with the address of the SSA² computer and port 12060.
+If listening is switched off, saving a new logger switches it on, for the loggers you already have too. The form names them.
+
 ## Rules for loggers
 
 ![The form of a rule for a logger](img/listener-logger-rule.png)

@@ -25,7 +25,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
   classes: `ScryptHasher`
 - **SimProcess.js (72)**
   classes: `SimProcess`
-- **UdpDiscovery.js (130)**
+- **UdpDiscovery.js (132)**
   classes: `UdpDiscovery`
 - **UpdateInbox.js (58)**
   classes: `UpdateInbox`
@@ -43,7 +43,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
   classes: `BackupService`
 - **ConfigService.js (113)**
   classes: `ConflictError, ConfigService`
-- **DiscoveryService.js (111)**
+- **DiscoveryService.js (113)**
   classes: `DiscoveryService`
 - **Health.js (17)**
   classes: `Health`
@@ -128,7 +128,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
 
 ### src/core/logger/
 
-- **LoggerRegistry.js (133)**
+- **LoggerRegistry.js (156)**
   classes: `LoggerRegistry`
 - **RadioInfo.js (57)**
 
@@ -174,7 +174,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
   classes: `HttpServer`
 - **LiveHub.js (161)**
   classes: `LiveHub`
-- **LoggerRoutes.js (23)**
+- **LoggerRoutes.js (29)**
 - **NotifyRoutes.js (28)**
 - **OverviewRoutes.js (21)**
 - **RecoveryRoutes.js (33)**
@@ -210,7 +210,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
 - **help.test.js (51)**
 - **listener.test.js (626)**
 - **live.test.js (90)**
-- **logger.test.js (551)**
+- **logger.test.js (574)**
 - **manual.test.js (99)**
 - **model.test.js (244)**
 - **overview.test.js (276)**
@@ -218,7 +218,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
 - **sim.test.js (252)**
 - **station.test.js (212)**
 - **store-auth.test.js (249)**
-- **system.test.js (401)**
+- **system.test.js (404)**
 - **templates.test.js (104)**
 - **transfer.test.js (350)**
 - **ui-constants.test.js (22)**
@@ -233,7 +233,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
 - **serve-demo.js (17)**
 - **serve.js (48)**
 - **tabs.js (13)**
-- **ui.spec.js (909)**
+- **ui.spec.js (942)**
 
 ### tools/
 
@@ -246,9 +246,9 @@ Types and public methods per header, line counts, constants and UI functions. Op
 
 ### public/
 
-- **index.html (380)**
+- **index.html (381)**
 - **recovery.html (44)**
-- style.css (418)
+- style.css (427)
 
 ### public/js/
 
@@ -264,12 +264,13 @@ Types and public methods per header, line counts, constants and UI functions. Op
   classes: `BankView`
 - **editor.js (551)**
   classes: `ButtonEditor`
-- **flex.js (164)**
+- **flex.js (174)**
   classes: `FlexView`
 - **fold.js (32)**
   classes: `SettingsFold`
 - **header.js (75)**
   classes: `HeaderMenu`
+- **heard.js (67)**
 - **help.js (439)**
 - **listener.js (540)**
   classes: `ListenerView`
@@ -277,7 +278,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
   classes: `Live`
 - **log.js (55)**
   classes: `LogView`
-- **loggers.js (190)**
+- **loggers.js (197)**
   classes: `LoggersCard`
 - **manual.js (83)**
   classes: `ManualView`
@@ -293,5 +294,5 @@ Types and public methods per header, line counts, constants and UI functions. Op
   classes: `SnapshotView`
 - **system.js (542)**
   classes: `DiscoveryDialog, TokensCard, BackupCard, UpdateCard, NetworkCard, SimulatorCard`
-- **wizard.js (770)**
+- **wizard.js (776)**
   classes: `Wizard`

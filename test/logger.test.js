@@ -40,6 +40,29 @@ function station(rules, extra = {}) {
   return h;
 }
 
+test('listening for the "New logger" form: stations are heard while the input is off, nothing else happens, it ends', async () => {
+  const h = station([lrule('r', M20, 'on20')], {});
+  h.cfg.settings.logger = { enabled: false, port: 12060 };
+  h.loggerReg.configure(h.cfg.loggers, h.cfg.settings.logger);
+  h.hear();
+  assert.deepStrictEqual(h.loggerReg.state().heard, [], 'off: nothing is read');
+  h.loggerReg.listenFor(40);
+  assert.deepStrictEqual(h.receiver.calls.at(-1), { enabled: true, port: 12060 });
+  h.hear({ app: 'DXLog', station: 'NEW' }, '10.0.0.9');
+  assert.deepStrictEqual(h.loggerReg.state().heard.map((x) => [x.station, x.app, x.address]), [['NEW', 'DXLog', '10.0.0.9']]);
+  h.hear();
+  assert.strictEqual(h.loggerReg.info('pc').online, false, 'a configured logger stays off');
+  assert.deepStrictEqual(h.fired(), []);
+  await new Promise((r) => { setTimeout(r, 80); });
+  assert.deepStrictEqual(h.receiver.calls.at(-1), { enabled: false, port: 12060 });
+  assert.deepStrictEqual(h.loggerReg.state().heard, []);
+  // switched on meanwhile: the end of the trial does not close the port
+  h.loggerReg.listenFor(20);
+  h.loggerReg.configure(h.cfg.loggers, { enabled: true, port: 12060 });
+  await new Promise((r) => { setTimeout(r, 50); });
+  assert.deepStrictEqual(h.receiver.calls.at(-1), { enabled: true, port: 12060 });
+});
+
 test('packets: N1MM, DXLog and OpsLog; entities, 0 = no reading, other messages and broken ones', () => {
   assert.deepStrictEqual(parseRadioInfo(packet({ nr: 2, active: 2, run: true })), {
     app: 'N1MM', station: 'PC1', radio: 2, activeRadio: 2, hz: 14025000, mode: 'CW', run: 'run', role: '', antenna: '1',

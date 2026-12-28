@@ -3,6 +3,7 @@ const { parseStatus } = require('./exec/CommandBuilder');
 const { RefusedError } = require('./exec/RefusedError');
 
 const SCAN_MS = 5000;
+const RADIO_SCAN_MS = 2500;
 const DC3_PORT = 59; // API port of real devices (DeviceClass3, qro.cz); the beacon does not carry it
 const PROBE_TIMEOUT_MS = 2000;
 const MAX_PROBES = 64;
@@ -26,9 +27,9 @@ class DiscoveryService {
   }
 
   /** @returns {Promise<{dc3:object[], flex:object[], errors:string[], ms:number}>} */
-  async scan({ flex = false } = {}) {
+  async scan({ flex = false, dc3 = true } = {}) {
     if (this.running) throw new RefusedError('a scan is running already', { code: 'busy' });
-    this.running = this.#scan(Boolean(flex));
+    this.running = this.#scan(Boolean(flex), Boolean(dc3));
     try {
       return await this.running;
     } finally {
@@ -36,8 +37,9 @@ class DiscoveryService {
     }
   }
 
-  async #scan(flex) {
-    const raw = await this.scanner.scan({ durationMs: this.scanMs, flex });
+  /** `withDc3` false: only radios, which announce themselves every second (shorter scan). */
+  async #scan(flex, withDc3) {
+    const raw = await this.scanner.scan({ durationMs: withDc3 ? this.scanMs : Math.min(this.scanMs, RADIO_SCAN_MS), flex, dc3: withDc3 });
     const cfg = this.config.get();
     const cands = new Map(); // host:port|src -> candidate
     for (const m of raw.mdns || []) {

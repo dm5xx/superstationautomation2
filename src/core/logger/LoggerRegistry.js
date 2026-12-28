@@ -9,6 +9,7 @@ const RADIO_GONE_MS = 60000;
 const LOGGER_GAP_MS = 30000; // the whole logger was silent (restart, network): that says nothing about one radio
 const HEARTBEAT_APPS = ['N1MM']; // the interval of DXLog is not documented, OpsLog has none
 const MAX_HEARD = 8;
+const LISTEN_MS = 180000; // "New logger" form: long enough to switch the broadcast on in the logger
 /** Each channel switches on its own, like the programs of a multiFLEX radio (`owner` for the FrequencyRuleEngine). */
 const CHANNELS = Object.freeze(['R1', 'R2', 'TX']);
 const PROGRAMS = Object.freeze(CHANNELS.map((c) => Object.freeze({ clientId: c, name: c })));
@@ -28,6 +29,7 @@ class LoggerRegistry extends EventEmitter {
     super();
     Object.assign(this, { receiver, clock });
     this.enabled = false;
+    this.trial = null; // timer: listening for the "New logger" form only, while the logger input is off
     this.port = null;
     this.link = { listening: false, error: null };
     this.loggers = new Map(); // id -> {cfg, address, app, lastAt, active: 1|2|null, radios: {1, 2: reading|null}}
@@ -49,8 +51,28 @@ class LoggerRegistry extends EventEmitter {
     if (restart) this.heard.clear();
     for (const h of this.heard.values()) h.loggerId = h.refused ? null : this.#idOf(h.station);
     for (const id of before.keys()) if (!this.loggers.has(id)) this.emit('removed', id);
-    this.receiver.configure({ enabled, port });
+    if (enabled) this.#endTrial();
+    this.receiver.configure({ enabled: enabled || this.trial !== null, port });
     this.emit('state');
+  }
+
+  /** Hears stations for a while although the logger input is off, to offer them in the form; no rule runs from this. */
+  listenFor(ms = LISTEN_MS) {
+    if (this.enabled) return;
+    this.#endTrial();
+    this.trial = setTimeout(() => {
+      this.#endTrial();
+      this.heard.clear();
+      this.receiver.configure({ enabled: this.enabled, port: this.port });
+      this.emit('state');
+    }, ms);
+    this.trial.unref();
+    this.receiver.configure({ enabled: true, port: this.port });
+  }
+
+  #endTrial() {
+    clearTimeout(this.trial);
+    this.trial = null;
   }
 
   /** The logger as the FrequencyRuleEngine sees a radio; online = heard since SSA² listens. */
@@ -77,6 +99,7 @@ class LoggerRegistry extends EventEmitter {
   }
 
   close() {
+    this.#endTrial();
     return this.receiver.close();
   }
 
@@ -90,13 +113,13 @@ class LoggerRegistry extends EventEmitter {
   }
 
   #onDatagram(buf, address) {
-    if (!this.enabled) return;
+    if (!this.enabled && !this.trial) return;
     const p = parseRadioInfo(buf);
     if (!p) return;
     const now = this.clock.now();
     const station = p.station || `ip ${address}`;
     const id = this.#idOf(station);
-    const l = this.loggers.get(id);
+    const l = this.enabled ? this.loggers.get(id) : undefined; // trial: the loggers themselves stay off
     const refused = Boolean(l) && l.lastAt !== null && l.address !== address && now - l.lastAt < TAKEOVER_MS;
     this.#remember({ station, address, app: p.app, lastAt: now, loggerId: refused ? null : id, refused });
     if (l && !refused) {

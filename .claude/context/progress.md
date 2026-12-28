@@ -482,3 +482,11 @@ Plan: `plan-ssa2.md`. Phase 0 done (../station-sim, tag v0.1.0).
 - Linux: "Install" in Settings > Update; signed package, root helper deploy/linux (architecture.md). JSON data is never in a package;
   new attributes come only through a schema migration with defaults (test: keepsValues in backup.test.js).
 - Settings cards start folded, the browser remembers open ones (public/js/fold.js).
+
+## Heard drop-downs + quiet badge row (user decisions 2026-12-28)
+- public/js/heard.js: New FlexRadio (wizard + plain form) scans UDP 4992 (discovery {flex:true, dc3:false}); New logger lists heard stations,
+  POST /api/loggers/listen opens the port for 3 min while the logger input is off (LoggerRegistry.listenFor, no rules run);
+  saving a new logger switches the input on (the form names the loggers it wakes up); an open form renews the 3 min.
+- UDP 4992 is searched as soon as the form opens, although a field note (Windows 10, unreproduced) says that can disturb a
+  running SmartSDR on the same PC: explicit user wish. Open: a radio configured by host name is not recognised as known.
+- Badge row: every item the same quiet chip, color only for offline / TX / STOP (muted).

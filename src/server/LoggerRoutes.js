@@ -5,6 +5,12 @@ const { HttpError } = require('./Router');
 function addLoggerRoutes(r, { loggers, loggerRules }) {
   r.get('/api/loggers', { perm: 'config.read' }, () => ({ ...loggerState(loggers, loggerRules), fires: loggerRules.history() }));
 
+  // form "New logger": hear stations even while the logger input is off (3 min)
+  r.post('/api/loggers/listen', { perm: 'config.write' }, () => {
+    loggers.listenFor();
+    return { listening: true };
+  });
+
   r.put('/api/loggers/:id/rules', { perm: 'flex.rules' }, (ctx) => {
     const enabled = ctx.body && ctx.body.enabled;
     if (typeof enabled !== 'boolean') throw new HttpError(400, '"enabled" (true or false) is required');
