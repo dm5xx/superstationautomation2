@@ -15,7 +15,8 @@ const FINAL = new Set(['done', 'failed', 'cancelled', 'replaced', 'shutdown']);
  * .claude/context/progress.md):
  * - Conflict: a live chain that switches a device of a running live chain aborts that chain fully; the old chain
  *   is rolled back and a warning goes out; then the new chain starts. Chains without a shared device run in
- *   parallel.
+ *   parallel. Exception (user decision 2026-12-28): two chains fired by the listener for different radios, programs or
+ *   loggers (`listener` keys differ) only conflict when they switch the same bank of a device.
  * - Every abort (failure, user cancel, takeover) rolls back: each bank the chain switched gets the value it had
  *   before the chain first switched it (reverse order, through TxGuard). After a failure the button's error
  *   chain runs (no rollback of it, no error chain of the error chain).
@@ -76,12 +77,15 @@ class ExecutionEngine extends EventEmitter {
     throw new RefusedError(`"${title}" ${reason}`, { code: 'maintenance' });
   }
 
-  /** Fires a saved button; flex = {radioId, owner}: the operating program whose rule fired it. @returns public run object (the run continues in the background) */
-  fire(buttonId, { user, dryRun = false, source = 'ui', flex = null } = {}) {
+  /**
+   * Fires a saved button; flex = {radioId, owner}: the operating program whose rule fired it; listener: key of the radio,
+   * program or logger channel whose rule fired it (conflict rule). @returns public run object (the run continues in the background)
+   */
+  fire(buttonId, { user, dryRun = false, source = 'ui', flex = null, listener = null } = {}) {
     const cfg = this.config.get();
     const button = cfg.buttons.find((b) => b.id === buttonId) || cfg.buttons.find((b) => b.title === buttonId);
     if (!button) throw new NotFoundError(`button "${buttonId}" does not exist`);
-    return this.#start(button, cfg, { user, dryRun, source, flex });
+    return this.#start(button, cfg, { user, dryRun, source, flex, listener });
   }
 
   /**
@@ -188,13 +192,13 @@ class ExecutionEngine extends EventEmitter {
     await Promise.all(all.map((r) => r.done));
   }
 
-  #start(button, cfg, { user, dryRun, source, flex = null }) {
+  #start(button, cfg, { user, dryRun, source, flex = null, listener = null }) {
     if (!dryRun) this.assertNoMaintenance(button.title);
     if (this.closing.signal.aborted) throw new RefusedError(`"${button.title}" not started: the server stops`, { code: 'shutdown' });
     const plan = this.planner.plan(button, cfg);
     const run = {
       id: `r${this.clock.now().toString(36)}${(++this.seq).toString(36)}`,
-      button, plan, dryRun, user: user || null, source, flex,
+      button, plan, dryRun, user: user || null, source, flex, listener,
       state: 'running', phase: 'main', reason: '', failedPath: null,
       steps: {}, waiting: null, warnings: [], startedAt: this.clock.now(), endedAt: null,
       ctrl: new AbortController(), noRollback: false, done: null, overrides: new Set(), rollbackWait: null,
@@ -202,7 +206,7 @@ class ExecutionEngine extends EventEmitter {
     };
     this.active.set(run.id, run);
     const victims = dryRun ? [] : [...this.active.values()].filter((r) => r !== run && !r.dryRun
-      && r.plan.devices.some((d) => plan.devices.includes(d)));
+      && this.#conflict(r, run));
     for (const v of victims) {
       const text = `"${v.button.title}" was replaced by "${button.title}" (shared device) and is rolled back`;
       this.#warn(v, text);
@@ -217,6 +221,12 @@ class ExecutionEngine extends EventEmitter {
       });
     this.#changed(run);
     return this.#public(run);
+  }
+
+  /** Two live runs that must not go on side by side. */
+  #conflict(a, b) {
+    if (a.listener !== null && b.listener !== null && a.listener !== b.listener) return [...a.plan.banks].some((x) => b.plan.banks.has(x));
+    return a.plan.devices.some((d) => b.plan.devices.includes(d));
   }
 
   async #execute(run) {

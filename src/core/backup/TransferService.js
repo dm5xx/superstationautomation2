@@ -79,7 +79,7 @@ function freeName(name, used, max) {
  *   chains whose button does not exist here are dropped / set to none; the network setting only when asked.
  * - Every import keeps the current state as a pre-import backup first, is validated as a whole and audited.
  * File: {ssaExport:1, kind, app, createdAt, createdBy, schemaVersion (config schema), buttons?, groups?, devices?,
- * flexRadios?, rules? (listener rules), network?, snapshot?, refs:{devices:[{id, name, banks}], radios:[{id, name}], buttons:[{id, title}]}}.
+ * flexRadios?, loggers?, rules? (listener rules), network?, snapshot?, refs:{devices:[{id, name, banks}], radios:[{id, name}], buttons:[{id, title}]}}.
  */
 class TransferService {
   /**
@@ -123,7 +123,7 @@ class TransferService {
         ...cfg.rules.flatMap((x) => [x.onButtonId, x.offButtonId]),
       ].filter(Boolean));
       return {
-        ...head, devices: cfg.devices, flexRadios: cfg.flexRadios, rules: cfg.rules, network: cfg.settings.network || null,
+        ...head, devices: cfg.devices, flexRadios: cfg.flexRadios, loggers: cfg.loggers, rules: cfg.rules, network: cfg.settings.network || null,
         refs: { devices: [], radios: [], buttons: cfg.buttons.filter((b) => used.has(b.id)).map((b) => ({ id: b.id, title: b.title })) },
       };
     }
@@ -204,9 +204,11 @@ class TransferService {
       }
     }
     if (f.kind === 'devices') {
-      out.items = [...f.devices.map((d) => `Device "${d.name}"`), ...f.flexRadios.map((r) => `Flex radio "${r.name}"`)];
+      out.items = [...f.devices.map((d) => `Device "${d.name}"`), ...f.flexRadios.map((r) => `Flex radio "${r.name}"`),
+        ...f.loggers.map((l) => `Logger "${l.name}"`)];
       for (const d of f.devices) conflict('device', d.name, cfg.devices, 'name');
       for (const r of f.flexRadios) conflict('radio', r.name, cfg.flexRadios, 'name');
+      for (const l of f.loggers) conflict('logger', l.name, cfg.loggers, 'name');
       const resolve = this.#buttonResolver(cfg, f.refs.buttons);
       for (const d of f.devices) {
         for (const [key, text] of [['offlineButtonId', 'offline chain'], ['onlineButtonId', 'online chain']]) {
@@ -374,14 +376,28 @@ class TransferService {
       if (nd.simulated) nd.port = nextSimPort(cfg); // simulated ports are per instance
       place(cfg.devices, nd, 'device', 40, 'Device');
     }
-    const radioIds = new Map(); // file radio id -> id here
-    const replacedRadios = [];
+    const radioIds = { flex: new Map(), logger: new Map() }; // file radio / logger id -> id here
+    const replacedRadios = []; // {source, id}
     for (const r of f.flexRadios) {
       const nr = structuredClone(r);
       if (nr.simulated) nr.port = nextSimPort(cfg);
       const replaced = place(cfg.flexRadios, nr, 'radio', 40, 'Flex radio');
-      radioIds.set(r.id, nr.id);
-      if (replaced) replacedRadios.push(nr.id);
+      radioIds.flex.set(r.id, nr.id);
+      if (replaced) replacedRadios.push({ source: 'flex', id: nr.id });
+    }
+    for (const l of f.loggers) {
+      // two loggers cannot stand for one station: the one here stays and the rules of the file go to it
+      const twin = cfg.loggers.find((x) => x.station === l.station && lower(x.name) !== lower(l.name))
+        || (decisions[`logger:${lower(l.name)}`] !== 'replace' && cfg.loggers.find((x) => x.station === l.station));
+      if (twin) {
+        radioIds.logger.set(l.id, twin.id);
+        res.dropped.push(`Logger "${l.name}": "${twin.name}" here listens to the same station and is kept`);
+        continue;
+      }
+      const nl = structuredClone(l);
+      const replaced = place(cfg.loggers, nl, 'logger', 40, 'Logger');
+      radioIds.logger.set(l.id, nl.id);
+      if (replaced) replacedRadios.push({ source: 'logger', id: nl.id });
     }
     this.#importRules(cfg, f, resolve, radioIds, replacedRadios, res);
     if (network && f.network) {
@@ -398,15 +414,15 @@ class TransferService {
   #importRules(cfg, f, resolve, radioIds, replaced, res) {
     const content = ({ id: _id, ...rest }) => JSON.stringify(Object.entries(rest).sort(([a], [b]) => (a < b ? -1 : 1)));
     const places = cfg.rules.map((rule) => ({
-      rule, own: rule.radioIds !== null && rule.radioIds.some((id) => replaced.includes(id)),
-      left: replaced.reduce((list, id) => withoutRadio(list, id).rules, [rule])[0] || null,
+      rule, own: rule.radioIds !== null && rule.radioIds.some((id) => replaced.some((x) => x.id === id && x.source === rule.source)),
+      left: replaced.reduce((list, x) => withoutRadio(list, x.id, x.source).rules, [rule])[0] || null,
     }));
     const known = new Map(places.map((p) => [content(p.rule), p]));
     const fresh = [];
     for (const rule of f.rules) {
       const nr = {
         ...structuredClone(rule), onButtonId: resolve(rule.onButtonId), offButtonId: resolve(rule.offButtonId),
-        radioIds: rule.radioIds === null ? null : rule.radioIds.map((id) => radioIds.get(id) ?? id),
+        radioIds: rule.radioIds === null ? null : rule.radioIds.map((id) => (radioIds[rule.source] || radioIds.flex).get(id) ?? id),
       };
       if (!nr.onButtonId) continue;
       const twin = known.get(content(nr));
@@ -505,12 +521,12 @@ class TransferService {
     if (file.ssaBackup) fail('$', 'is a full backup: restore it under Settings > Backup');
     if (file.ssaExport !== FORMAT) fail('ssaExport', file.ssaExport > FORMAT ? 'was written by a newer SSA²; update first' : 'is not an SSA² export file');
     if (!KINDS.includes(file.kind)) fail('kind', `must be one of ${KINDS.join(', ')}`);
-    if (file.rules !== undefined && !Array.isArray(file.rules)) fail('rules', 'must be a list');
+    for (const k of ['rules', 'loggers']) if (file[k] !== undefined && !Array.isArray(file[k])) fail(k, 'must be a list');
     // the parts are migrated like a configuration of their schema version (devices, radios, buttons, groups)
     let doc;
     try {
       doc = configMigrations.run({
-        schemaVersion: file.schemaVersion, devices: file.devices || [], flexRadios: file.flexRadios || [],
+        schemaVersion: file.schemaVersion, devices: file.devices || [], flexRadios: file.flexRadios || [], loggers: file.loggers || [],
         rules: file.rules || [], buttons: file.buttons || [], groups: file.groups || [], settings: {},
       }).doc;
     } catch (e) {
@@ -519,7 +535,7 @@ class TransferService {
     const refs = file.refs && typeof file.refs === 'object' ? file.refs : {};
     const f = {
       kind: file.kind, app: file.app || null, createdAt: file.createdAt || null, createdBy: file.createdBy || null,
-      buttons: doc.buttons, groups: doc.groups, devices: doc.devices, flexRadios: doc.flexRadios, rules: doc.rules,
+      buttons: doc.buttons, groups: doc.groups, devices: doc.devices, flexRadios: doc.flexRadios, loggers: doc.loggers, rules: doc.rules,
       network: file.network && typeof file.network === 'object' ? file.network : null,
       refs: {
         devices: Array.isArray(refs.devices) ? refs.devices : [], radios: Array.isArray(refs.radios) ? refs.radios : [],
@@ -568,6 +584,9 @@ class TransferService {
       if (!r || typeof r !== 'object' || typeof r.name !== 'string' || typeof r.id !== 'string') {
         issues.push({ path: `flexRadios[${i}]`, message: 'is not a valid Flex radio' });
       }
+    });
+    f.loggers.forEach((l, i) => {
+      if (!l || typeof l !== 'object' || typeof l.name !== 'string' || typeof l.id !== 'string') issues.push({ path: `loggers[${i}]`, message: 'is not a valid logger' });
     });
     f.rules.forEach((r, i) => {
       if (!r || typeof r !== 'object' || typeof r.name !== 'string' || typeof r.id !== 'string'

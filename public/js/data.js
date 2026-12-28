@@ -15,7 +15,7 @@ function confirmRestore({ title, source, p, okText = 'Restore everything', warn,
     rows: [
       ...line2('From', source),
       ...line2('Written', `${p.createdAt ? new Date(p.createdAt).toLocaleString() : '?'}${p.createdBy ? ` by ${p.createdBy}` : ''}${p.app ? ` (SSA² ${p.app.version})` : ''}`),
-      ...line2('Configuration', `${p.devices} devices, ${p.flexRadios} FlexRadios, ${p.buttons} buttons, ${p.groups} groups`),
+      ...line2('Configuration', `${p.devices} devices, ${p.flexRadios} FlexRadios, ${p.loggers} loggers, ${p.buttons} buttons, ${p.groups} groups`),
       ...line2('Users', Array.isArray(p.users) ? p.users.map((u) => `${u.name} (${u.role})`).join(', ') : String(p.users)),
       ...line2('API tokens', String(p.tokens)),
       ...line2('Snapshots', p.snapshots.join(', ') || 'none'),
@@ -238,7 +238,7 @@ class CloneCard {
       Toast.show(e.message, 'err', 10000);
       return;
     }
-    const sum = (s) => `${s.devices} devices, ${s.flexRadios} FlexRadios, ${s.buttons} buttons, ${s.groups} groups, ${Array.isArray(s.users) ? s.users.length : s.users} users, ${s.tokens} tokens, ${s.snapshots.length} snapshots`;
+    const sum = (s) => `${s.devices} devices, ${s.flexRadios} FlexRadios, ${s.loggers ?? 0} loggers, ${s.buttons} buttons, ${s.groups} groups, ${Array.isArray(s.users) ? s.users.length : s.users} users, ${s.tokens} tokens, ${s.snapshots.length} snapshots`;
     formDialog({
       title: 'Push the whole station', okText: 'Replace the other station',
       rows: [

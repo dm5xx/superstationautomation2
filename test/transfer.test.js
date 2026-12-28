@@ -130,12 +130,13 @@ test('import: devices merge (rules / chains without their button dropped, networ
   await a.app.config.save(acfg, a.app.config.revision);
   const devs = (await a.admin.call('GET', '/api/export/devices')).data;
   assert.deepStrictEqual(devs.refs.buttons, [{ id: 'b20', title: '20 m' }]);
-  const b = await station(t, { ...otherConfig(), buttons: [], groups: [] });
+  const b = await station(t, { ...otherConfig(), loggers: [], buttons: [], groups: [] });
   const p = (await b.admin.call('POST', '/api/import/preview', { file: devs })).data;
   assert.deepStrictEqual(p.conflicts, []);
   assert.deepStrictEqual(p.dropped, [
     'Device "WT32": online chain "20 m" does not exist here (set to none)',
     'Rule "20 m" dropped (button "20 m" does not exist here)',
+    'Rule "20 m run" dropped (button "20 m" does not exist here)',
   ]);
   assert.deepStrictEqual(p.network, { lan: true, port: 3080 });
   let r = await b.admin.call('POST', '/api/import', { file: devs });
@@ -146,9 +147,9 @@ test('import: devices merge (rules / chains without their button dropped, networ
   assert.strictEqual(cfg.settings.network, undefined, 'network only when asked');
   // again: all names exist now -> decisions; replace keeps the id, network taken
   const p2 = (await b.admin.call('POST', '/api/import/preview', { file: devs })).data;
-  assert.deepStrictEqual(p2.conflicts.map((c) => c.key), ['device:remotius', 'device:wt32', 'radio:flex-6600']);
+  assert.deepStrictEqual(p2.conflicts.map((c) => c.key), ['device:remotius', 'device:wt32', 'radio:flex-6600', 'logger:contest pc']);
   r = await b.admin.call('POST', '/api/import', {
-    file: devs, network: true, decisions: { 'device:remotius': 'replace', 'device:wt32': 'rename', 'radio:flex-6600': 'replace' },
+    file: devs, network: true, decisions: { 'device:remotius': 'replace', 'device:wt32': 'rename', 'radio:flex-6600': 'replace', 'logger:contest pc': 'replace' },
   });
   assert.strictEqual(r.status, 200, JSON.stringify(r.data));
   cfg = b.app.config.get();
@@ -191,6 +192,7 @@ test('import: devices merge (rules / chains without their button dropped, networ
   const broken = structuredClone(devs);
   broken.devices = [{ ...broken.devices[0], name: 'New', banks: 0 }];
   broken.flexRadios = [];
+  broken.loggers = [];
   const before = (await b.app.backups.list()).length;
   r = await b.admin.call('POST', '/api/import', { file: broken });
   assert.strictEqual(r.status, 400);

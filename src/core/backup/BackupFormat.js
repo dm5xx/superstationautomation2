@@ -79,7 +79,7 @@ function prepareBackup(b) {
 function summarize(b, p) {
   return {
     kind: b.kind || 'manual', app: b.app || null, createdAt: b.createdAt || null, createdBy: b.createdBy || null,
-    devices: p.config.devices.length, flexRadios: p.config.flexRadios.length, buttons: p.config.buttons.length,
+    devices: p.config.devices.length, flexRadios: p.config.flexRadios.length, loggers: p.config.loggers.length, buttons: p.config.buttons.length,
     groups: p.config.groups.length, users: p.users.users.map((u) => ({ name: u.name, role: u.role })),
     tokens: p.tokens.tokens.length, snapshots: p.snapshots.map((s) => s.name),
   };

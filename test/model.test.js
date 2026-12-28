@@ -126,7 +126,7 @@ test('migrations run step by step and refuse newer or unversioned documents', ()
   assert.throws(() => m.run({ schemaVersion: 4 }), /newer than this software/);
   assert.throws(() => m.run({}), /schemaVersion missing/);
   assert.throws(() => new Migrations('gap', 3, { 1: (d) => d }).run({ schemaVersion: 1 }), /no migration from schemaVersion 2/);
-  assert.strictEqual(configMigrations.current, 8);
+  assert.strictEqual(configMigrations.current, 9);
 });
 
 test('config migration 1 -> 8 adds rulesEnabled (off), settings, simulated (false) + simulator page port, keeps the rest', () => {
@@ -137,10 +137,10 @@ test('config migration 1 -> 8 adds rulesEnabled (off), settings, simulated (fals
   for (const x of [...v1.devices, ...v1.flexRadios]) { delete x.simulated; delete x.pos; }
   for (const d of v1.devices) for (const k of Object.keys(DEVICE_LINK_DEFAULTS)) delete d[k];
   const { doc } = configMigrations.run(v1);
-  assert.strictEqual(doc.schemaVersion, 8);
+  assert.strictEqual(doc.schemaVersion, 9);
   assert.ok([...doc.devices, ...doc.flexRadios].every((x) => x.pos === null));
   assert.strictEqual(doc.flexRadios[0].rulesEnabled, false);
-  assert.deepStrictEqual(doc.settings, { updateCheck: true, simulator: { controlPort: 15900 }, notifications: { webhooks: [] } });
+  assert.deepStrictEqual(doc.settings, { updateCheck: true, logger: { enabled: false, port: 12060 }, simulator: { controlPort: 15900 }, notifications: { webhooks: [] } });
   assert.ok([...doc.devices, ...doc.flexRadios].every((x) => x.simulated === false));
   assert.deepStrictEqual(new ConfigValidator().validate(doc), []);
   assert.deepStrictEqual(configMigrations.run({ schemaVersion: 1, devices: [], buttons: [], groups: [] }).doc.flexRadios, []);
@@ -152,7 +152,7 @@ test('config migration 3 -> 5 keeps network settings and an existing simulated f
   v3.settings = { updateCheck: false, network: { lan: true, port: 8080 } };
   delete v3.devices[1].simulated;
   const { doc } = configMigrations.run(v3);
-  assert.deepStrictEqual(doc.settings, { updateCheck: false, network: { lan: true, port: 8080 }, simulator: { controlPort: 15900 }, notifications: { webhooks: [] } });
+  assert.deepStrictEqual(doc.settings, { updateCheck: false, network: { lan: true, port: 8080 }, logger: { enabled: false, port: 12060 }, simulator: { controlPort: 15900 }, notifications: { webhooks: [] } });
   assert.strictEqual(doc.devices[0].simulated, false);
   assert.strictEqual(doc.devices[1].simulated, false);
 });

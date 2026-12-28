@@ -20,6 +20,7 @@
 <script src="js/devices.js" defer></script>
 <script src="js/snapshots.js" defer></script>
 <script src="js/flex.js" defer></script>
+<script src="js/loggers.js" defer></script>
 <script src="js/listener.js" defer></script>
 <script src="js/system.js" defer></script>
 <script src="js/notify.js" defer></script>
@@ -148,12 +149,23 @@
       <p class="l" id="lsnEmpty" hidden>No FlexRadio configured. The admin adds one on the Flex tab.</p>
       <div id="lsnRadios"></div>
     </div>
+    <div class="card" id="logCard">
+      <h2 data-help-at="loggers">Contest loggers <span class="b" id="logCount"></span> <span class="b" id="logLink"></span>
+        <button class="x p mini" id="logAdd" data-perm="config.write">New logger</button>
+        <button class="x mini" id="logSetup" data-perm="config.write">Port ...</button></h2>
+      <p class="l" id="logEmpty" hidden></p>
+      <div id="logList"></div>
+      <div id="logHeard" hidden>
+        <h3>Stations heard</h3>
+        <table><tbody id="logHeardRows"></tbody></table>
+      </div>
+    </div>
     <div class="card" id="ruleCard">
       <h2 data-help-at="listener.rules">Rules <span class="b" id="ruleHits"></span>
         <button class="x p mini" id="ruleAdd" data-perm="config.write">New rule</button>
         <button class="x mini" id="ruleBands" data-perm="config.write">One rule per band ...</button></h2>
       <div class="rulefilter">
-        <label>Radio<select id="rfRadio"></select></label>
+        <label>Radio / logger<select id="rfRadio"></select></label>
         <label>From (MHz)<input id="rfMin" type="number" min="0" max="100" step="any" placeholder="any"></label>
         <label>To (MHz)<input id="rfMax" type="number" min="0" max="100" step="any" placeholder="any"></label>
         <label>Band<select id="rfBand"></select></label>
@@ -166,7 +178,7 @@
       </div>
       <p class="l" id="ruleEmpty" hidden></p>
       <table>
-        <thead><tr><th class="w1">#</th><th class="w1">On</th><th>Rule</th><th>Frequency</th><th>Radios</th><th>Listens to</th><th>ON button</th><th>OFF button</th><th class="w1"></th></tr></thead>
+        <thead><tr><th class="w1">#</th><th class="w1">On</th><th>Rule</th><th>Frequency</th><th>Radios / loggers</th><th>Listens to</th><th>ON button</th><th>OFF button</th><th class="w1"></th></tr></thead>
         <tbody id="ruleRows"></tbody>
       </table>
       <div class="row"><button class="x" id="ruleMore" type="button" hidden></button></div>

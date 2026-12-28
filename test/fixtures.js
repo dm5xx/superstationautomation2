@@ -5,13 +5,13 @@ const path = require('node:path');
 
 /** Listener rule for the TX slice of all radios; `extra` overrides any field. */
 const listenerRule = (id, minHz, maxHz, onButtonId, extra = {}) => ({
-  id, name: id, enabled: true, radioIds: null, slices: 'tx', rxAnt: '', txAnt: '', minHz, maxHz, onButtonId, offButtonId: null, ...extra,
+  id, name: id, enabled: true, source: 'flex', run: '', role: '', radioIds: null, slices: 'tx', rxAnt: '', txAnt: '', minHz, maxHz, onButtonId, offButtonId: null, ...extra,
 });
 
 /** A complete, valid configuration that uses every step, check and condition type once. */
 function validConfig() {
   return {
-    schemaVersion: 8,
+    schemaVersion: 9,
     devices: [
       { id: 'remotius', name: 'REMOTIUS', kind: 'dc3', host: '127.0.0.1', port: 5901, transport: 'ws', banks: 5, txSource: 'ptt', holdMs: 1000, simulated: false, heartbeatMs: 5000, failLimit: 3, offlineAfterMs: 30000, offlineButtonId: null, onlineButtonId: null, pos: null },
       { id: 'wt32', name: 'WT32', kind: 'dc3', host: 'wt32.local', port: 5904, transport: 'http', banks: 2, txSource: 'none', holdMs: 0, simulated: false, heartbeatMs: 5000, failLimit: 3, offlineAfterMs: 30000, offlineButtonId: null, onlineButtonId: null, pos: null },
@@ -21,7 +21,11 @@ function validConfig() {
         id: 'flex', name: 'FLEX-6600', host: '192.168.0.50', port: 4992, settleMs: 200, quietMs: 500, enabled: true, rulesEnabled: true, program: null, simulated: false, pos: null,
       },
     ],
-    rules: [listenerRule('r20', 14000000, 14350000, 'b20', { name: '20 m', radioIds: ['flex'] })],
+    loggers: [{ id: 'pc1', name: 'Contest PC', station: 'CONTEST-PC1', quietMs: 500, rulesEnabled: true }],
+    rules: [
+      listenerRule('r20', 14000000, 14350000, 'b20', { name: '20 m', radioIds: ['flex'] }),
+      listenerRule('l20', 14000000, 14350000, 'b20', { name: '20 m run', source: 'logger', radioIds: ['pc1'], slices: ['R2'], run: 'run', role: 'M', rxAnt: '3' }),
+    ],
     buttons: [
       {
         id: 'b20', title: '20 m', alt: 'Yagi + BPF 20', style: { accent: '#32cd32', bg: '#24272d', fg: '#ffffff' },
@@ -66,7 +70,7 @@ function validConfig() {
       },
     ],
     groups: [{ id: 'bands', name: 'Bänder', collapsed: false, buttonIds: ['b20'] }],
-    settings: { updateCheck: true, simulator: { controlPort: 15900 }, notifications: { webhooks: [] } },
+    settings: { updateCheck: true, logger: { enabled: false, port: 12060 }, simulator: { controlPort: 15900 }, notifications: { webhooks: [] } },
   };
 }
 

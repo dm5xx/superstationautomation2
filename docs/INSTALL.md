@@ -24,13 +24,15 @@ On the first visit SSA² asks you to create the first admin account.
   and once a day after that. It downloads a new version in the background and asks before it restarts. If you
   choose "Later", the update is installed when you quit SSA². A restart stops running chains and disconnects all
   devices and radios, so do not restart while you are transmitting.
+- **Contest loggers** (N1MM, DXLog, OpsLog) send to UDP port 12060 of this PC. SSA² opens the port only after you have
+  switched it on in the Listener tab; allow it in the Windows firewall for private networks.
 - **Log of the app itself:** `%APPDATA%\SuperStationAutomation2\ssa.log`.
 
 ## Docker (Linux host)
 
 Docker needs a Linux host such as a Raspberry Pi, a NAS or a server. The container uses the host network, so that
 "Find devices" can receive the UDP broadcasts of the controllers (port 3334) and of FlexRadios (port 4992) and the
-mDNS answers. Docker Desktop on Windows or macOS can run the image, but "Find devices" only works if Docker
+mDNS answers, and so that contest loggers reach it (port 12060). Docker Desktop on Windows or macOS can run the image, but "Find devices" only works if Docker
 Desktop's host networking option is enabled.
 
 You need Docker with the compose plugin, plus `curl` or `wget`.

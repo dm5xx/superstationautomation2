@@ -37,6 +37,8 @@
   data per project, 1.4 min for all).
 - multiFLEX tests: test/fake-multiflex.js (TCP radio with two programs, lines recorded on a real radio); station-sim has
   no client status.
+- Contest logger tests: test/logger.test.js (packets, flexHarness with `loggers`, real UDP socket); UI specs send packets with
+  web-tests/logger-packets.js to a free UDP port set in the "Port ..." dialog (never 12060).
 - Flex tests: test/flex.test.js + test/listener.test.js (fakeRadio + flexHarness in test/flex-harness.js, fake clock), test/flex-sim.test.js (real station-sim radio).
   UI: POST <control>/api/flex/1 {slice:{index,hz}, ptt}; ui-sim.json has flex ports. Sim interlocks survive a
   disconnect (FlexConnection removes the old one after reconnect).

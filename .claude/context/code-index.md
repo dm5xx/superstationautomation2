@@ -19,6 +19,8 @@ Types and public methods per header, line counts, constants and UI functions. Op
   classes: `JsonFileStore`
 - **JsonlRunLog.js (92)**
   classes: `JsonlRunLog`
+- **LoggerUdpReceiver.js (74)**
+  classes: `LoggerUdpReceiver`
 - **ScryptHasher.js (37)**
   classes: `ScryptHasher`
 - **SimProcess.js (72)**
@@ -28,12 +30,12 @@ Types and public methods per header, line counts, constants and UI functions. Op
 
 ### src/app/
 
-- **App.js (215)**
+- **App.js (227)**
 - **RecoveryApp.js (77)**
 
 ### src/core/
 
-- **AuditTrail.js (80)**
+- **AuditTrail.js (81)**
   classes: `AuditTrail`
 - **BackupService.js (85)**
   classes: `BackupService`
@@ -54,7 +56,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
   classes: `UpdateChecker`
 - **WebhookNotifier.js (134)**
   classes: `WebhookNotifier`
-- **ports.js (102)**
+- **ports.js (107)**
 
 ### src/core/auth/
 
@@ -77,16 +79,16 @@ Types and public methods per header, line counts, constants and UI functions. Op
   classes: `StartupError, DataUpgrade`
 - **RecoveryService.js (90)**
   classes: `RecoveryAuthError, RecoveryService`
-- **ResetService.js (56)**
+- **ResetService.js (57)**
   classes: `ResetService`
-- **TransferService.js (580)**
+- **TransferService.js (599)**
   classes: `TransferService`
 
 ### src/core/exec/
 
 - **BankSwitcher.js (82)**
   classes: `BankSwitcher`
-- **ChainPlanner.js (48)**
+- **ChainPlanner.js (54)**
   classes: `ChainPlanner`
 - **ChainRunner.js (145)**
   classes: `ChainAbort, ChainRunner`
@@ -98,7 +100,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
   classes: `DeviceRegistry`
 - **DeviceWatch.js (154)**
   classes: `DeviceWatch`
-- **ExecutionEngine.js (397)**
+- **ExecutionEngine.js (407)**
   classes: `ExecutionEngine`
 - **RefusedError.js (17)**
   classes: `RefusedError`
@@ -111,7 +113,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
 
 - **FlexRegistry.js (170)**
   classes: `FlexRegistry`
-- **FrequencyRuleEngine.js (334)**
+- **FrequencyRuleEngine.js (350)**
   classes: `FrequencyRuleEngine`
 - **InterlockCoordinator.js (120)**
   classes: `InterlockCoordinator`
@@ -119,17 +121,23 @@ Types and public methods per header, line counts, constants and UI functions. Op
   classes: `ProgramMemory`
 - **RadioService.js (75)**
   classes: `RadioService`
-- **RuleSwitcher.js (166)**
+- **RuleSwitcher.js (175)**
   classes: `RuleSwitcher`
+
+### src/core/logger/
+
+- **LoggerRegistry.js (130)**
+  classes: `LoggerRegistry`
+- **RadioInfo.js (57)**
 
 ### src/core/model/
 
-- **ConfigValidator.js (383)**
+- **ConfigValidator.js (410)**
   classes: `ConfigValidator`
 - **Issues.js (106)**
   classes: `NotFoundError, ValidationError, Issues`
-- **Limits.js (24)**
-- **Migrations.js (111)**
+- **Limits.js (25)**
+- **Migrations.js (119)**
   classes: `Migrations`
 - **SnapshotValidator.js (39)**
   classes: `SnapshotValidator`
@@ -137,7 +145,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
 ### src/core/shared/
 
 - **ChainTemplates.js (165)**
-- **FlexRules.js (95)**
+- **FlexRules.js (125)**
 - **ManualLinks.js (64)**
 - **StepText.js (116)**
 
@@ -156,8 +164,9 @@ Types and public methods per header, line counts, constants and UI functions. Op
 - **FlexRoutes.js (33)**
 - **HttpServer.js (204)**
   classes: `HttpServer`
-- **LiveHub.js (145)**
+- **LiveHub.js (161)**
   classes: `LiveHub`
+- **LoggerRoutes.js (23)**
 - **NotifyRoutes.js (28)**
 - **OverviewRoutes.js (21)**
 - **RecoveryRoutes.js (33)**
@@ -183,8 +192,8 @@ Types and public methods per header, line counts, constants and UI functions. Op
 - **delivery.test.js (106)**
 - **exec.test.js (387)**
 - **fake-multiflex.js (41)**
-- **fixtures.js (180)**
-- **flex-harness.js (88)**
+- **fixtures.js (184)**
+- **flex-harness.js (95)**
 - **flex-link.test.js (201)**
 - **flex-sim.test.js (132)**
 - **flex.test.js (255)**
@@ -193,6 +202,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
 - **help.test.js (51)**
 - **listener.test.js (626)**
 - **live.test.js (90)**
+- **logger.test.js (449)**
 - **manual.test.js (99)**
 - **model.test.js (244)**
 - **overview.test.js (276)**
@@ -202,17 +212,18 @@ Types and public methods per header, line counts, constants and UI functions. Op
 - **store-auth.test.js (249)**
 - **system.test.js (401)**
 - **templates.test.js (104)**
-- **transfer.test.js (348)**
+- **transfer.test.js (350)**
 - **ui-constants.test.js (22)**
 - **watch.test.js (238)**
 
 ### web-tests/
 
 - **demo.spec.js (587)**
-- **manual.spec.js (353)**
+- **logger-packets.js (17)**
+- **manual.spec.js (391)**
 - **serve-demo.js (17)**
 - **serve.js (48)**
-- **ui.spec.js (759)**
+- **ui.spec.js (836)**
 
 ### tools/
 
@@ -224,9 +235,9 @@ Types and public methods per header, line counts, constants and UI functions. Op
 
 ### public/
 
-- **index.html (364)**
+- **index.html (376)**
 - **recovery.html (44)**
-- style.css (394)
+- style.css (398)
 
 ### public/js/
 
@@ -244,13 +255,15 @@ Types and public methods per header, line counts, constants and UI functions. Op
   classes: `ButtonEditor`
 - **flex.js (164)**
   classes: `FlexView`
-- **help.js (405)**
-- **listener.js (467)**
+- **help.js (439)**
+- **listener.js (540)**
   classes: `ListenerView`
-- **live.js (225)**
+- **live.js (244)**
   classes: `Live`
-- **log.js (54)**
+- **log.js (55)**
   classes: `LogView`
+- **loggers.js (190)**
+  classes: `LoggersCard`
 - **manual.js (83)**
   classes: `ManualView`
 - **notify.js (116)**

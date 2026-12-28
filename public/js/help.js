@@ -62,9 +62,15 @@
     },
     'listener.program': {
       title: 'Rules follow',
-      text: ['Two programs can operate one FlexRadio at the same time (multiFLEX). With "all programs" each of them switches on its own: where both need the same devices, the one that moved last wins.',
+      text: ['Two programs can operate one FlexRadio at the same time (multiFLEX). With "all programs" each of them switches on its own: where both need the same bank of a device, the one that moved last wins.',
         'Choose one program and the rules listen only to its slices. SSA² remembers every program it has seen, so you can also choose one that is not connected; until it connects, the rules of this radio do nothing.'],
       manual: 'listener.md#two-programs-on-one-radio',
+    },
+    loggers: {
+      title: 'Contest loggers',
+      text: ['N1MM Logger+, DXLog.net and OpsLog can send their radio status over the network. SSA² then knows the frequency of radio 1 and radio 2, which one transmits, and whether you run or search.',
+        'Switch the listening on with "Port ...". Every station that sends appears under "Stations heard"; add it with one click. When a logger goes quiet, nothing is switched.'],
+      manual: 'listener.md#contest-loggers',
     },
     'listener.rules': {
       title: 'Listener: rules',
@@ -231,6 +237,34 @@
       text: ['When a slice of the radio enters the range From-To (MHz, "To" included) and stays there for the quiet time, the chosen button fires. Pick a band to fill in the range of the IARU Region 1 band plan; check your own licence.',
         'If ranges overlap, the first rule in the list wins.'],
       manual: 'listener.md#what-a-rule-does',
+    },
+    'listener.source': {
+      title: 'Source of the rule',
+      text: ['A rule listens either to your FlexRadios or to your contest loggers. If a radio is in both, use only one of them for the same devices: otherwise both switch.'],
+      manual: 'listener.md#rules-for-loggers',
+    },
+    'logger.port': {
+      title: 'Port for contest loggers',
+      text: ['The loggers send to UDP port 12060. In N1MM: Config > Config Ports > Broadcast Data, Radio. In DXLog: Options > Network configuration. In OpsLog: Settings > Connections, "N1MM RadioInfo".',
+        'If another program on this computer uses the port too, let the logger send to the broadcast address of your network (for example 192.168.1.255:12060), so that both get the data.'],
+      manual: 'listener.md#contest-loggers',
+    },
+    'logger.station': {
+      title: 'Station',
+      text: ['The station name the logger sends: the computer name in N1MM, the station in DXLog, usually your call in OpsLog. Upper and lower case count. A logger that sends no name is called "ip" and its address, for example "ip 192.168.1.5".'],
+      manual: 'listener.md#contest-loggers',
+    },
+    'logger.channel': {
+      title: 'Which radio of the logger',
+      text: ['"The radio you transmit on" follows the logger when it changes between radio 1 and radio 2. This is right for an amplifier that both radios share.',
+        'Choose radio 1 or radio 2 if each has its own antennas and filters. They switch on their own: a band change of radio 2 does not touch what radio 1 has switched.',
+        'DXLog with two radios normally reports the radio you type on, not the one that transmits. Switch on its option to report the transmit focus radio.'],
+      manual: 'listener.md#rules-for-loggers',
+    },
+    'logger.run': {
+      title: 'Run or S&P',
+      text: ['Optional: the rule only fits while the logger reports Run (you call CQ) or S&P (you search). With DXLog you can also ask for the role of the station: R, M, R1, R2 or R+.'],
+      manual: 'listener.md#rules-for-loggers',
     },
     'listener.slices': {
       title: 'Which slice',

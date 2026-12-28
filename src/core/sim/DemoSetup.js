@@ -22,7 +22,7 @@ function demoConfig(controlPort) {
     id, name, kind: 'dc3', host: L.SIM_HOST, port, transport: 'ws', banks, txSource, holdMs: 500, simulated: true, ...DEVICE_LINK_DEFAULTS, pos: null,
   });
   const rule = (id, name, minHz, maxHz, onButtonId) => ({
-    id, name, enabled: true, radioIds: ['demo-flex'], slices: 'tx', rxAnt: '', txAnt: '', minHz, maxHz, onButtonId, offButtonId: null,
+    id, name, enabled: true, source: 'flex', run: '', role: '', radioIds: ['demo-flex'], slices: 'tx', rxAnt: '', txAnt: '', minHz, maxHz, onButtonId, offButtonId: null,
   });
   return {
     devices: [

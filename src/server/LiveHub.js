@@ -1,8 +1,10 @@
 'use strict';
 const { WebSocketServer } = require('ws');
+const { loggerState } = require('./LoggerRoutes');
 
 const PATH = '/live';
 const RECHECK_MS = 30000;
+const LOGGERS_EVERY_MS = 200; // loggers send many packets while tuning: at most one message in this time
 const MAX_QUEUED_BYTES = 1024 * 1024; // unsent data per browser; above it the socket is dropped
 const MAX_MESSAGE_BYTES = 1024; // the browser only sends 'ping'
 
@@ -14,7 +16,7 @@ const MAX_MESSAGE_BYTES = 1024; // the browser only sends 'ping'
  * than 1 MiB waits for it, so it cannot fill the memory; its page reconnects and gets a fresh hello.
  * Messages (JSON): hello {devices, tx, txSources, radios, runs, queued, revision}, device {device}, tx {id, state},
  * txSources {sources}, flex {radio}, run {run, queued}, warning {text}, notice {text}, config {revision}, update {update}
- * (UpdateChecker state; hello carries it as `update`).
+ * (UpdateChecker state; hello carries it as `update`), loggers {loggers} (loggerState; in hello too).
  * A radio carries `rule` {fired, pending, slices} (rule ids, see FrequencyRuleEngine.current).
  */
 class LiveHub {
@@ -22,7 +24,7 @@ class LiveHub {
    * @param {{httpServer:import('./HttpServer').HttpServer, devices:object, radios:object, rules:object,
    *          guard:object, engine:object, config:object, updates?:object, log?:(m:string)=>void}} deps
    */
-  constructor({ httpServer, devices, radios, programs, rules, guard, engine, config, updates = null, simulator = null, watch = null, log = () => {} }) {
+  constructor({ httpServer, devices, radios, programs, rules, loggers, loggerRules, guard, engine, config, updates = null, simulator = null, watch = null, log = () => {} }) {
     this.updates = updates;
     this.simulator = simulator;
     this.http = httpServer;
@@ -30,6 +32,8 @@ class LiveHub {
     this.radios = radios;
     this.programs = programs;
     this.rules = rules;
+    this.loggers = loggers;
+    this.loggerRules = loggerRules;
     this.guard = guard;
     this.engine = engine;
     this.config = config;
@@ -45,6 +49,8 @@ class LiveHub {
       const info = radios.info(id);
       if (info) this.broadcast({ type: 'flex', radio: this.#radio(info) });
     });
+    loggers.on('state', () => this.#loggersChanged());
+    loggerRules.on('rule', () => this.#loggersChanged());
     engine.on('run', (run) => this.broadcast({ type: 'run', run, queued: engine.queued }));
     engine.on('warning', (text) => this.broadcast({ type: 'warning', text }));
     if (updates) updates.on('state', (update) => this.broadcast({ type: 'update', update }));
@@ -93,13 +99,21 @@ class LiveHub {
     this.#send(ws, {
       type: 'hello', devices: this.devices.list(), tx: this.guard.states(), txSources: this.guard.sources(),
       radios: this.radios.list().map((r) => this.#radio(r)), runs: this.engine.runs(),
-      queued: this.engine.queued, revision: this.config.revision, update: this.updates ? this.updates.state() : null,
+      loggers: loggerState(this.loggers, this.loggerRules), queued: this.engine.queued, revision: this.config.revision, update: this.updates ? this.updates.state() : null,
       simulator: this.simulator ? this.simulator.state() : null,
     });
   }
 
   #radio(info) {
     return { ...info, rule: this.rules.current(info.id), known: this.programs.of(info.id) };
+  }
+
+  #loggersChanged() {
+    if (this.loggerTimer || this.closed) return;
+    this.loggerTimer = setTimeout(() => {
+      this.loggerTimer = null;
+      this.broadcast({ type: 'loggers', loggers: loggerState(this.loggers, this.loggerRules) });
+    }, LOGGERS_EVERY_MS);
   }
 
   /** Closes at once the sockets whose session has ended (user removed, password changed, restore). */
@@ -135,6 +149,8 @@ class LiveHub {
 
   close() {
     clearInterval(this.recheck);
+    this.closed = true;
+    clearTimeout(this.loggerTimer);
     this.unsubscribeConfig();
     for (const ws of this.clients.keys()) ws.terminate();
     this.clients.clear();

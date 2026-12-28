@@ -19,6 +19,7 @@ class ChainPlanner {
       steps: this.describe(button.steps, names, ''),
       errorSteps: this.describe(button.errorSteps || [], names, 'E'),
       devices: [...this.devicesOf([...button.steps, ...(button.errorSteps || [])])],
+      banks: this.banksOf([...button.steps, ...(button.errorSteps || [])]),
     };
   }
 
@@ -35,6 +36,11 @@ class ChainPlanner {
       if (s.type === 'sub') card.checks = s.checks.map((c, j) => ({ path: `${path}.${j + 1}`, summary: summarizeCheck(c, names) }));
       return card;
     });
+  }
+
+  /** The banks that steps switch, as "<device id>/<bank>" (ids contain no slash). @returns {Set<string>} */
+  banksOf(steps) {
+    return new Set(steps.filter((s) => s.type === 'dc3').map((s) => `${s.deviceId}/${s.bank}`));
   }
 
   /** Ids of the DC3 devices that steps switch. */

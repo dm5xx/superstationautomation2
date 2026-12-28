@@ -9,6 +9,19 @@ const TX = 'tx'; // key of the channel that follows the TX slice
 const ownerOf = (slice) => slice.owner || ''; // operating program of a slice (client_id), '' = not reported
 const startKey = (id, owner) => `${id}\n${owner}`;
 
+/** What the engine listens to. source: of its runs; event: prefix of its log entries; items: where the switch is stored. */
+const SOURCES = Object.freeze({
+  flex: Object.freeze({
+    source: 'flex-rule', event: 'flex', title: 'Flex rules', items: 'flexRadios', what: 'Flex radio', none: 'no slice is', inFlex: true,
+    label: (slice) => `slice ${letterOf(slice)}`,
+  }),
+  // a contest logger looks like a radio with the slices R1, R2 and TX (LoggerRegistry)
+  logger: Object.freeze({
+    source: 'logger-rule', event: 'logger', title: 'Logger rules', items: 'loggers', what: 'Logger', none: 'no radio is', inFlex: false,
+    label: (slice) => slice.letter,
+  }),
+});
+
 /**
  * Device -> Flex radios whose rule chains switch it (ON and OFF button, main and error chain). These radios are TX
  * sources of the device (plan-ssa2.md TX rule 2). A radio out of service cannot transmit into the station and does
@@ -57,17 +70,19 @@ function flexMembership(config, planner = new ChainPlanner()) {
  * - A short moment without a TX slice (TX moves to another slice) does not count as leaving.
  * - rulesEnabled false: nothing fires (interlock and TX source stay active).
  *
+ * The contest loggers use a second instance (`kind` SOURCES.logger, `radios` = LoggerRegistry): radio 1, radio 2 and TX
+ * of a logger are owners like the programs of a radio.
  * Events: 'rule' (radio id: active or pending rule, or a fire result changed).
  */
 class FrequencyRuleEngine extends EventEmitter {
   /**
    * @param {{radios:import('./FlexRegistry').FlexRegistry, engine:import('../exec/ExecutionEngine').ExecutionEngine,
-   *          timer:import('../ports').ITimer, clock:import('../ports').IClock, config:import('../ConfigService').ConfigService,
+   *          timer:import('../ports').ITimer, clock:import('../ports').IClock, config:import('../ConfigService').ConfigService, kind?:object, running?:Set (RuleSwitcher),
    *          log:import('../ports').IRunLog, onLogError?:(e:Error)=>void, onError?:(m:string)=>void}} deps
    */
-  constructor({ radios, engine, timer, clock, config, log, onLogError = () => {}, onError = () => {} }) {
+  constructor({ radios, engine, timer, clock, config, log, kind = SOURCES.flex, running, onLogError = () => {}, onError = () => {} }) {
     super();
-    Object.assign(this, { radios, timer, clock, config, log, onLogError });
+    Object.assign(this, { radios, timer, clock, config, log, kind, onLogError });
     this.cfg = new Map(); // radioId -> radio config
     this.rules = new Map(); // ruleId -> enabled rule
     this.rulesOf = new Map(); // radioId -> its enabled rules in list order
@@ -76,13 +91,13 @@ class FrequencyRuleEngine extends EventEmitter {
     this.closed = false;
     const planner = new ChainPlanner();
     this.switcher = new RuleSwitcher({
-      engine, clock, onError, ruleOf: (id) => this.rules.get(id) || null,
+      engine, clock, kind, running, onError, ruleOf: (id) => this.rules.get(id) || null,
       stillIn: (id, owner, ruleId) => this.#inRule(id, ruleId, (o) => o === owner),
       othersIn: (id, owner, ruleId) => this.#inRule(id, ruleId, (o) => o !== owner)
         || [...(this.owners.get(id) || [])].some(([o, channels]) => o !== owner && [...channels.values()].some((c) => c.active === ruleId)),
-      devicesOf: (buttonId) => {
+      banksOf: (buttonId) => {
         const b = this.config.get().buttons.find((x) => x.id === buttonId);
-        return b ? [...planner.devicesOf([...b.steps, ...b.errorSteps])] : [];
+        return b ? [...planner.banksOf([...b.steps, ...b.errorSteps])] : [];
       },
       onSkipped: (id, owner, ruleId) => { // coming back to it counts as entering
         const channels = (this.owners.get(id) || new Map()).get(owner) || new Map();
@@ -94,10 +109,11 @@ class FrequencyRuleEngine extends EventEmitter {
     radios.on('removed', (id) => this.#reset(id, true));
   }
 
+  /** @param {object[]} flexRadios the radios (or loggers)  @param {object[]} rules all listener rules; those of other sources are left out */
   configure(flexRadios, rules) {
-    const enabled = rules.filter((r) => r.enabled);
+    const enabled = rules.filter((r) => r.enabled && r.source === this.kind.event);
     this.rules = new Map(enabled.map((r) => [r.id, r]));
-    this.rulesOf = new Map(flexRadios.map((r) => [r.id, enabled.filter((x) => appliesTo(x, r.id))]));
+    this.rulesOf = new Map(flexRadios.map((r) => [r.id, enabled.filter((x) => appliesTo(x, r.id, this.kind.event))]));
     const before = this.cfg;
     this.cfg = new Map(flexRadios.map((r) => [r.id, r]));
     for (const { id, program } of flexRadios) { // a program was chosen: it enters anew, the station goes to its band
@@ -144,14 +160,14 @@ class FrequencyRuleEngine extends EventEmitter {
   async setEnabled(radioId, enabled, { user }) {
     let changed = false;
     await this.config.update((cfg) => {
-      const r = cfg.flexRadios.find((x) => x.id === radioId);
-      if (!r) throw new NotFoundError(`Flex radio "${radioId}" does not exist`);
+      const r = cfg[this.kind.items].find((x) => x.id === radioId);
+      if (!r) throw new NotFoundError(`${this.kind.what} "${radioId}" does not exist`);
       if (r.rulesEnabled === enabled) return false;
       r.rulesEnabled = enabled;
       changed = true;
       return true;
-    }, { user, action: 'flex-rules' });
-    if (changed) this.#log({ event: 'flex-rules', user, radio: radioId, enabled });
+    }, { user, action: `${this.kind.event}-rules` });
+    if (changed) this.#log({ event: `${this.kind.event}-rules`, user, radio: radioId, enabled });
     return { id: radioId, rulesEnabled: enabled };
   }
 
@@ -321,14 +337,14 @@ class FrequencyRuleEngine extends EventEmitter {
     if (!rule || !slice) return false;
     if (key !== TX && slice.tx && firstMatch(this.rulesOf.get(id), slice, true) !== rule) return false;
     const station = this.owners.get(id).size > 1 && slice.station ? ` (${slice.station})` : '';
-    this.switcher.request(radio, owner, rule, { label: `${key === TX ? 'TX' : `slice ${letterOf(slice)}`}${station}`, hz: slice.hz });
+    this.switcher.request(radio, owner, rule, { label: `${key === TX ? 'TX' : this.kind.label(slice)}${station}`, hz: slice.hz });
     return true;
   }
 
   #log(extra) {
-    const entry = { t: new Date(this.clock.now()).toISOString(), title: 'Flex rules', ...extra };
+    const entry = { t: new Date(this.clock.now()).toISOString(), title: this.kind.title, ...extra };
     this.log.append(entry).catch(this.onLogError);
   }
 }
 
-module.exports = { FrequencyRuleEngine, flexMembership };
+module.exports = { FrequencyRuleEngine, flexMembership, SOURCES };

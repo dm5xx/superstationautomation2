@@ -7,7 +7,7 @@ const fmtMHz = (hz) => (Number.isInteger(hz) ? (hz / 1e6).toFixed(6).replace(/(\
 /**
  * Store + /live client. Events (CustomEvent, detail): 'link' (state 'online'|'connecting'|'offline'),
  * 'devices' (devices or TX states changed), 'radios', 'runs', 'run' (run), 'warning' (text), 'notice' (text), 'config' (config),
- * 'loggedout', 'update' (UpdateChecker state), 'simulator' (built-in simulator state).
+ * 'loggers' (contest loggers changed), 'loggedout', 'update' (UpdateChecker state), 'simulator' (built-in simulator state).
  */
 class Live extends EventTarget {
   constructor() {
@@ -19,6 +19,7 @@ class Live extends EventTarget {
     this.runs = new Map(); // id -> public run object
     this.queued = 0;
     this.simulator = null; // {status, controlUrl, error, devices, radios}
+    this.loggers = { state: null, at: 0 }; // contest loggers: LoggerRegistry.state() with rules, and when it came (Date.now)
     this.config = null;
     this.revision = null;
     this.ws = null;
@@ -83,6 +84,18 @@ class Live extends EventTarget {
   radioName(id) {
     const r = this.config && this.config.flexRadios.find((x) => x.id === id);
     return r ? r.name : id;
+  }
+
+  /** Live state of a contest logger, or undefined. */
+  logger(id) {
+    return this.loggers.state ? this.loggers.state.loggers.find((l) => l.id === id) : undefined;
+  }
+
+  /** Name of what a listener rule of `source` listens to. */
+  sourceName(id, source) {
+    if (source !== 'logger') return this.radioName(id);
+    const l = this.config && this.config.loggers.find((x) => x.id === id);
+    return l ? l.name : id;
   }
 
   /**
@@ -167,8 +180,10 @@ class Live extends EventTarget {
         this.radios = new Map((m.radios || []).map((r) => [r.id, r]));
         this.runs = new Map(m.runs.map((r) => [r.id, r]));
         this.queued = m.queued;
+        this.loggers = { state: m.loggers || null, at: Date.now() };
         this.emit('devices');
         this.emit('radios');
+        this.emit('loggers');
         this.emit('runs');
         if (m.update) this.emit('update', m.update);
         this.simulator = m.simulator || null;
@@ -190,6 +205,10 @@ class Live extends EventTarget {
       case 'flex':
         this.radios.set(m.radio.id, m.radio);
         this.emit('radios');
+        break;
+      case 'loggers':
+        this.loggers = { state: m.loggers, at: Date.now() };
+        this.emit('loggers');
         break;
       case 'run':
         this.runs.set(m.run.id, m.run);

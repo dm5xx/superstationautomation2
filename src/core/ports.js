@@ -55,6 +55,11 @@
  * @property {number|null} hz    RF_frequency in Hz
  * @property {string|null} mode  e.g. USB, CW, DIGU
  *
+ * @typedef {object} ILoggerReceiver  UDP port for contest logger broadcasts (EventEmitter)
+ * @property {(o:{enabled:boolean, port:number}) => void} configure  opens, moves or closes the port
+ * @property {() => Promise<void>} close
+ * events: 'datagram' (Buffer, sender address), 'state' ({listening:boolean, error:string|null})
+ *
  * @typedef {object} IRadioConnection  one FlexRadio, SmartSDR TCP API (EventEmitter)
  * @property {() => void} start
  * @property {() => Promise<void>} close   removes the own interlock, then disconnects

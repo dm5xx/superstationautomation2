@@ -15,7 +15,8 @@ const { FlexRegistry } = require('../core/flex/FlexRegistry');
 const { InterlockCoordinator } = require('../core/flex/InterlockCoordinator');
 const { ProgramMemory } = require('../core/flex/ProgramMemory');
 const { RadioService } = require('../core/flex/RadioService');
-const { FrequencyRuleEngine, flexMembership } = require('../core/flex/FrequencyRuleEngine');
+const { LoggerRegistry } = require('../core/logger/LoggerRegistry');
+const { FrequencyRuleEngine, flexMembership, SOURCES } = require('../core/flex/FrequencyRuleEngine');
 const { TokenService } = require('../core/auth/TokenService');
 const { BackupService } = require('../core/BackupService');
 const { DiscoveryService } = require('../core/DiscoveryService');
@@ -39,6 +40,7 @@ const { JsonFileStore } = require('../adapters/JsonFileStore');
 const { ScryptHasher, cryptoRandom } = require('../adapters/ScryptHasher');
 const { Dc3Connection } = require('../adapters/Dc3Connection');
 const { FlexConnection } = require('../adapters/FlexConnection');
+const { LoggerUdpReceiver } = require('../adapters/LoggerUdpReceiver');
 const { FetchHttpClient } = require('../adapters/FetchHttpClient');
 const { JsonlRunLog } = require('../adapters/JsonlRunLog');
 const { UdpDiscovery } = require('../adapters/UdpDiscovery');
@@ -48,6 +50,7 @@ const { buildApiRoutes } = require('../server/ApiRoutes');
 const { addExecRoutes } = require('../server/ExecRoutes');
 const { addStationRoutes } = require('../server/StationRoutes');
 const { addFlexRoutes } = require('../server/FlexRoutes');
+const { addLoggerRoutes } = require('../server/LoggerRoutes');
 const { addSystemRoutes } = require('../server/SystemRoutes');
 const { addSimulatorRoutes } = require('../server/SimulatorRoutes');
 const { addNotifyRoutes } = require('../server/NotifyRoutes');
@@ -72,6 +75,7 @@ const SHARED_DIRS = { '/manual/': path.join(__dirname, '..', '..', 'docs', 'manu
  * `createConnection` / `createRadio` can replace the DC3 / Flex network adapters (tests). `releaseUrl`: GitHub
  * "latest release" API URL for the update notice (null = no checks, the default for tests; src/index.js passes it).
  * `scanner`: IDiscovery for "Find devices" (default UdpDiscovery on 3334/4992/mDNS).
+ * `loggerReceiver`: ILoggerReceiver for the contest loggers (default: a UDP port).
  * `createSimProcess`: ISimProcess of the built-in simulator (default: station-sim as a child process, data dir sim/).
  * `install`: 'docker' | 'app' | 'server' (update notice). `version`: software version (default package.json; tests use it to play updates and downgrades).
  * Data that cannot be used (newer schema, failed migration, broken file) -> recovery app instead (RecoveryApp.js).
@@ -106,7 +110,7 @@ async function createStation({
   log = (m) => console.error(m),
   createConnection = (device) => new Dc3Connection(device, { log }),
   createRadio = (radio) => new FlexConnection(radio, { log }),
-  releaseUrl = null, scanner = new UdpDiscovery(), createSimProcess = null, install = 'server',
+  loggerReceiver = new LoggerUdpReceiver({ log }), releaseUrl = null, scanner = new UdpDiscovery(), createSimProcess = null, install = 'server',
 }) {
   const newSimProcess = createSimProcess || (() => new SimProcess({ dir: path.join(dataDir, 'sim') }));
   const config = new ConfigService(store);
@@ -143,7 +147,10 @@ async function createStation({
   const switcher = new BankSwitcher({ config, devices, guard, engine, log: eventLog, clock, onLogError });
   const watch = new DeviceWatch({ devices, config, engine, timer, clock, log: eventLog, onLogError, onError: log });
   const snapshots = new SnapshotService({ store, config, devices, engine, clock, log: eventLog, onLogError });
-  const rules = new FrequencyRuleEngine({ radios, engine, timer, clock, config, log: eventLog, onLogError, onError: log });
+  const running = new Set(); // rule runs of both sources: neither replaces an OFF button of the other
+  const rules = new FrequencyRuleEngine({ radios, engine, timer, clock, config, running, log: eventLog, onLogError, onError: log });
+  const loggers = new LoggerRegistry({ receiver: loggerReceiver, clock });
+  const loggerRules = new FrequencyRuleEngine({ radios: loggers, engine, timer, clock, config, kind: SOURCES.logger, running, log: eventLog, onLogError, onError: log });
   const radioService = new RadioService({ config, radios, interlocks, programs, log: eventLog, clock, onLogError });
   const simulator = new SimulatorService({ createProcess: newSimProcess, timer, log });
   status = new StatusService({ devices, radios, guard, engine, rules, config, clock, app: appInfo });
@@ -156,6 +163,8 @@ async function createStation({
     watch.configure();
     radios.configure(cfg.flexRadios);
     rules.configure(cfg.flexRadios, cfg.rules);
+    loggers.configure(cfg.loggers, cfg.settings.logger);
+    loggerRules.configure(cfg.loggers.map((l) => ({ ...l, enabled: cfg.settings.logger.enabled, program: null })), cfg.rules);
   };
   const backup = new BackupService({ store, config, users, tokens, engine, clock, app: appInfo, backups, log: eventLog, audit, onLogError });
   const transfer = new TransferService({ config, store, backup, engine, clock, app: appInfo, audit });
@@ -170,6 +179,7 @@ async function createStation({
   addExecRoutes(router, { devices, guard, engine, config, runLog });
   addStationRoutes(router, { switcher, engine, snapshots, transfer });
   addFlexRoutes(router, { radios, rules, radioService, programs });
+  addLoggerRoutes(router, { loggers, loggerRules });
   // address in use (set by start/listen); the Settings "Network" card compares it with the stored settings
   const listening = { host: null, port: null, requestedPort: null, env: {} };
   const network = () => networkState(config.get().settings, listening);
@@ -179,11 +189,11 @@ async function createStation({
   addNotifyRoutes(router, { notifier, watch, devices });
   addDataRoutes(router, { backups, backup, transfer, reset, clone, tokens, throttle: new LoginThrottle(clock), audit });
   const server = new HttpServer({ router, publicDir, sessions, users, sharedFiles: SHARED_FILES, sharedDirs: SHARED_DIRS, log });
-  const live = new LiveHub({ httpServer: server, devices, radios, programs, rules, guard, engine, config, updates, simulator, watch, log });
+  const live = new LiveHub({ httpServer: server, devices, radios, programs, rules, loggers, loggerRules, guard, engine, config, updates, simulator, watch, log });
   users.onChange(() => live.recheckNow()); // after the sessions were ended (listener above): close their sockets now
   updates.start();
   return {
-    config, users, sessions, server, router, devices, radios, interlocks, rules, guard, engine, runLog, switcher, snapshots,
+    config, users, sessions, server, router, devices, radios, interlocks, rules, loggers, loggerRules, guard, engine, runLog, switcher, snapshots,
     tokens, backup, backups, audit, transfer, reset, clone, discovery, updates, simulator, watch, notifier, status, layout, upgrade, live, recovery: false,
     async listen(port, host = '127.0.0.1', env = {}) {
       const actual = await server.listen(port, host);
@@ -201,6 +211,8 @@ async function createStation({
       updates.stop();
       live.close();
       rules.close();
+      loggerRules.close();
+      await loggers.close();
       watch.close();
       notifier.close();
       await engine.close();

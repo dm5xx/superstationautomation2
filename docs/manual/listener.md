@@ -1,7 +1,7 @@
 # The Listener: rules by frequency
 
-The **Listener** tab lets your FlexRadios switch the station. SSA² listens to up to 8 radios at the same time. A rule
-says: "when a radio is between this and that frequency, press this button". You can make as many rules as you like.
+The **Listener** tab lets your FlexRadios and your contest loggers switch the station. SSA² listens to up to 8 radios
+and 8 loggers at the same time. A rule says: "when a radio is between this and that frequency, press this button". You can make as many rules as you like.
 
 ## The radios
 
@@ -31,11 +31,67 @@ laptop. Each has its own slices and its own TX slice, and both may have a slice 
 As soon as SSA² has seen a program on the radio, the box shows the list **Rules follow**:
 
 - **all programs** (the default): each program switches on its own. If one changes the band, SSA² does not switch off what
-  the other one uses. If both need the same devices, the one that moved last wins.
+  the other one uses. If both need the same bank of a device, the one that moved last wins.
 - **one program**: only its slices count for the rules. If it is not connected, the rules of this radio do nothing.
 
 SSA² remembers the programs it has seen, by their station name, so you can also choose one that is not running.
 The TX safety always looks at the whole radio: nothing is switched while either program transmits.
+
+## Contest loggers
+
+![A contest logger, and a station that is not added yet](img/listener-loggers.png)
+
+You have no FlexRadio, or you want to switch by what your logger knows? **N1MM Logger+**, **DXLog.net** and **OpsLog** can
+send their radio status over the network: the frequency of radio 1 and radio 2, which one transmits, and whether you
+run or search.
+
+1. In SSA², click **Port ...**, tick **Listen** and save. The port is 12060. If Windows asks, allow SSA² in your private
+   network.
+2. In the logger, enter the IP address of the SSA² computer and the port, for example `192.168.1.20:12060`:
+   - N1MM: *Config > Config Ports > Broadcast Data*, the line **Radio**
+   - DXLog: *Options > Network configuration*, the radio broadcast
+   - OpsLog: *Settings > Connections*, a new outbound line **N1MM RadioInfo**
+3. The logger appears under **Stations heard**. Click **Add**. OpsLog only sends when you change the frequency or the
+   mode, so turn the knob once.
+
+Does another program on the SSA² computer use port 12060 too? Then let the logger send to the broadcast address of your
+network, for example `192.168.1.255:12060`, so that both programs get the data.
+
+Good to know:
+
+- SSA² knows a logger by the **station** name it sends. In N1MM this is the name of the computer.
+- If two computers send the same name, SSA² listens to the first one and marks the other: **name used twice**.
+- When a logger goes quiet, nothing is switched. The box shows when it was heard last.
+- **rules automatic** stops only the rules of this logger. Operators may use it too.
+- Win-Test sends its data in another way, and HAM OFFICE has no known way to send the frequency over the network. SSA²
+  cannot listen to them.
+
+## Rules for loggers
+
+![The form of a rule for a logger](img/listener-logger-rule.png)
+
+Choose **Source: Contest logger** in the form of a rule. **Band**, **From** and **To** and the buttons work as for a
+FlexRadio (see below). The rest is different:
+
+- **Loggers**: all loggers, or only the ones you tick.
+- **Listens to**: **the radio you transmit on** follows the logger when it goes from radio 1 to radio 2. This is right for
+  an amplifier that both radios share. Choose **radio 1** or **radio 2** if each has its own antennas and filters. They
+  switch on their own: a band change of radio 2 does not press the OFF button of radio 1. Both may use the same relay
+  board; if they use the same **bank** of it, the radio that moved last wins.
+  **DXLog with two radios:** DXLog normally reports the radio you type on, not the one that transmits. Switch on the option
+  in DXLog that reports the transmit focus radio, or choose radio 1 and radio 2 instead.
+- **Run or S&P**: the rule only counts while you run (call CQ), or while you search.
+- **Role (DXLog)**: the rule only counts for this kind of station: R, M, R1, R2 or R+.
+- **Antenna number**: the antenna the logger has chosen, 0 to 63.
+
+An empty field means: any. If the logger does not send a value that the rule asks for, the rule does not count.
+
+**Be careful with transmitting.** A logger does not tell reliably whether you transmit: it knows nothing about your
+microphone or your paddle. So SSA² protects only devices with a PTT input (see [Devices](devices.md)) and devices that a
+FlexRadio in service switches too. A rule that switches other devices gets the mark **no TX protection**. It works, but
+it may switch while you transmit.
+
+Is the same radio connected as a FlexRadio **and** in the logger? Then use only one of them for the same devices.
 
 ## What a rule does
 
@@ -43,6 +99,7 @@ The TX safety always looks at the whole radio: nothing is switched while either 
 
 - **Band** fills in the range from the IARU Region 1 band plan. Check your own licence. You can also type **From** and
   **To** yourself.
+- **Source**: FlexRadio or contest logger. You only see it if you have both.
 - **Radios**: all radios, or only the ones you tick. Each radio is watched on its own.
 - **Listens to**: the slice you transmit on (**TX slice**, right for antennas and amplifiers), or the slices A to H
   you tick. A ticked slice also counts when you only listen on it.
@@ -59,6 +116,8 @@ When does a rule fire?
   the rule of your TX slice.
 - If slices are in different rules, the slice you moved **last** wins.
 - If two rules fit, the **upper** one in the list wins. The mark **overlaps** shows you such rules.
+
+For a logger it is the same: each of its radios counts like a slice, and every logger has its own quiet time.
 
 ## ON and OFF button
 
@@ -80,7 +139,7 @@ If you change the band several times during a transmission, SSA² goes straight 
 
 ![The list of rules with its filter](img/listener-rules.png)
 
-Fill in one or more fields: radio, frequency range, band, slice, button, state or a text. The list then shows only the
+Fill in one or more fields: radio or logger, frequency range, band, slice, button, state or a text. The list then shows only the
 rules that fit all of them. The frequency filter shows every rule that touches the range. Your browser remembers the
 filter; **Reset filter** shows everything again. The filter never changes a rule.
 

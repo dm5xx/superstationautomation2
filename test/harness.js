@@ -24,7 +24,7 @@ function guardHarness(devices) {
 
 function engineHarness(devices, buttons) {
   const h = guardHarness(devices);
-  const cfg = { schemaVersion: 8, devices, flexRadios: [], rules: [], buttons, groups: [], settings: { updateCheck: false, simulator: { controlPort: 15900 }, notifications: { webhooks: [] } } };
+  const cfg = { schemaVersion: 9, devices, flexRadios: [], loggers: [], rules: [], buttons, groups: [], settings: { updateCheck: false, logger: { enabled: false, port: 12060 }, simulator: { controlPort: 15900 }, notifications: { webhooks: [] } } };
   const http = {
     calls: [], answers: {},
     async request(r) {

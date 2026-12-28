@@ -1,6 +1,6 @@
 'use strict';
 const { ValidationError } = require('../model/Issues');
-const { emptyConfig, USERS_VERSION, TOKENS_VERSION } = require('../model/Migrations');
+const { emptyConfig, LOGGER_DEFAULTS, USERS_VERSION, TOKENS_VERSION } = require('../model/Migrations');
 
 const SNAP_DIR = 'snapshots';
 const AREAS = Object.freeze({
@@ -39,7 +39,8 @@ class ResetService {
       for (const d of cfg.devices) Object.assign(d, { offlineButtonId: null, onlineButtonId: null });
       cfg.rules = [];
     } else if (area === 'devices') {
-      Object.assign(cfg, { devices: [], flexRadios: [], rules: [], buttons: [], groups: [] });
+      Object.assign(cfg, { devices: [], flexRadios: [], loggers: [], rules: [], buttons: [], groups: [] });
+      cfg.settings.logger = { ...LOGGER_DEFAULTS };
       delete cfg.settings.network;
     } else {
       cfg = emptyConfig();

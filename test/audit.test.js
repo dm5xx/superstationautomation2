@@ -107,7 +107,7 @@ test('audit API: config, users, tokens, restore are recorded with the user; admi
   const rows = entries.map((e) => `${e.user} ${e.action}: ${e.text}`);
   assert.deepStrictEqual(rows.slice(0, 11), [
     'admin users: First admin "admin" created',
-    'admin config: 6 changes',
+    'admin config: 8 changes',
     'admin users: User "op" added (operator)',
     'admin users: User "op": role admin',
     'admin users: User "op": role operator',

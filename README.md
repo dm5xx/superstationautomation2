@@ -246,6 +246,7 @@ built-in simulator on the same computer. Any device or radio can be marked **Sim
 - qro.cz controllers with DM5XX firmware (porcellus) and WT32-ETH01 boards with DeviceClass3 / caesar firmware
   (WebSocket `/xxws` and HTTP, port 59)
 - FlexRadio FLEX-6000/8000 (SmartSDR TCP API, port 4992)
+- Contest loggers as frequency source: N1MM Logger+, DXLog.net, OpsLog (RadioInfo over UDP, port 12060)
 - any HTTP(S) URL as a step or as a check
 
 ## Run (development)

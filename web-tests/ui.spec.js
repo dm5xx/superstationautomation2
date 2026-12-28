@@ -1,5 +1,7 @@
 'use strict';
 const { test, expect } = require('@playwright/test');
+const dgram = require('node:dgram');
+const { freeUdpPort, radioInfo } = require('./logger-packets');
 const { multiFlex, B } = require('../test/fake-multiflex');
 
 // One server, fresh data dir (web-tests/serve.js); the tests run in order and build on each other.
@@ -496,7 +498,7 @@ test('listener: OFF before ON, slice rule, filter, order, copy, one rule per ban
   await page.fill('#rfText', 'nothing like this');
   await expect(page.locator('#ruleEmpty')).toHaveText('No rule fits the filter.');
   await page.click('#rfReset');
-  await page.selectOption('#rfRadio', 'flex-sim');
+  await page.selectOption('#rfRadio', 'flex:flex-sim');
   await expect(rows).toHaveCount(2);
   await page.click('#rfReset');
 
@@ -576,6 +578,81 @@ test('listener: two programs on one radio (multiFLEX): both slices with their st
     await expect(box).toHaveCount(0);
   } finally {
     await radio.close();
+  }
+});
+
+test('listener: contest logger heard over UDP, added, rule for radio 2 while running, operator switch, removed', async ({ page }) => {
+  const errors = [];
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  page.on('dialog', (d) => d.accept());
+  const socket = dgram.createSocket('udp4');
+  try {
+    const port = await freeUdpPort();
+    const send = (nr, hz, running) => socket.send(radioInfo({ station: 'CONTEST-PC1', nr, hz, running }), port, '127.0.0.1');
+    await login(page, 'admin', 'geheim123');
+    await page.click('#tabs button[data-tab="listener"]');
+    await expect(page.locator('#logLink')).toHaveText('not listening');
+    await page.click('#logSetup');
+    await page.check('#lgOn');
+    await page.fill('#lgPort', String(port));
+    await page.click('dialog[open] button.p');
+    await expect(page.locator('#logLink')).toHaveText(`listening on UDP ${port}`);
+    send(1, 14025000, false);
+    await page.locator('#logHeardRows tr[data-station="CONTEST-PC1"] button').click();
+    await page.fill('#lgName', 'Contest PC');
+    await page.click('dialog[open] button.p');
+    await expect(page.locator('#logHeard')).toBeHidden();
+
+    await page.click('#ruleAdd');
+    await expect(page.locator('#rAllRadios')).toBeVisible();
+    await page.selectOption('#rSource', 'logger');
+    await expect(page.locator('#rAllRadios')).toBeHidden();
+    await expect(page.locator('#rAllLoggers')).toBeVisible();
+    await page.selectOption('#rBand', { label: '15 m' });
+    await page.fill('#rMax', '21.2');
+    await expect(page.locator('#rBand option:checked')).toHaveText('15 m');
+    await page.fill('#rMax', '22');
+    await expect(page.locator('#rBand')).toHaveValue('');
+    await page.fill('#rMax', '21.45');
+    await page.fill('#rName', 'Run 15');
+    await page.selectOption('#rChannel', 'R2');
+    await page.selectOption('#rRun', 'run');
+    await page.selectOption('#rButton', '20-m');
+    await page.click('dialog[open] button.p');
+    await expect(ruleRow(page, 'run-15')).toContainText('radio 2 · Run');
+    await expect(ruleRow(page, 'run-15')).toContainText('all loggers');
+
+    const box = page.locator('#logList .lsnradio[data-logger="contest-pc"]');
+    send(1, 14025000, false);
+    send(2, 21025000, false);
+    await expect(box.locator('tr[data-channel="R2"]')).toContainText('15 m');
+    await expect(box.locator('tr[data-channel="TX"]')).toContainText('TX = radio 1');
+    await expect(ruleRow(page, 'run-15')).not.toContainText('active');
+    send(2, 21025000, true);
+    await expect(ruleRow(page, 'run-15')).toContainText('active');
+    await expect(page.locator('#fireRows tr').first()).toContainText('radio 2 · 21.025 MHz');
+    await expect(page.locator('#fireRows tr').first()).toContainText('done');
+    // edited again: the form shows what was saved
+    await ruleRow(page, 'run-15').locator('button', { hasText: 'Edit' }).click();
+    await expect(page.locator('#rChannel')).toHaveValue('R2');
+    await expect(page.locator('#rRun')).toHaveValue('run');
+    await page.click('dialog[open] button:has-text("Cancel")');
+    await page.selectOption('#rfRadio', 'logger:contest-pc');
+    await expect(page.locator('#ruleRows tr')).toHaveCount(1);
+    await page.click('#rfReset');
+    await box.locator('input.rulesOn').uncheck();
+    await expect(page.locator('.toast').last()).toContainText('Automatic rules of Contest PC off');
+    await ruleRow(page, 'run-15').locator('button', { hasText: 'Delete' }).click();
+    await expect(ruleRow(page, 'run-15')).toHaveCount(0);
+    await box.locator('button', { hasText: 'Delete' }).click();
+    await expect(box).toHaveCount(0);
+    await page.click('#logSetup');
+    await page.uncheck('#lgOn');
+    await page.click('dialog[open] button.p');
+    await expect(page.locator('#logLink')).toHaveText('not listening');
+    expect(errors).toEqual([]);
+  } finally {
+    socket.close();
   }
 });
 

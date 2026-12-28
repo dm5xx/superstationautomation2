@@ -29,7 +29,9 @@ class Migrations {
   }
 }
 
-const CONFIG_VERSION = 8;
+const CONFIG_VERSION = 9;
+/** Contest loggers (N1MM format over UDP): off until the admin switches the listening on. */
+const LOGGER_DEFAULTS = Object.freeze({ enabled: false, port: 12060 });
 const SIM_CONTROL_PORT = 15900; // default port of the simulator page (phase 8); simulated devices use the ports above it
 /** Link watch of a device (phase 9, user decision 2026-12-15): "G" every 5 s, 3 misses = link lost. */
 const DEVICE_LINK_DEFAULTS = Object.freeze({
@@ -88,6 +90,12 @@ const configMigrations = new Migrations('config', CONFIG_VERSION, {
   },
   // v8 (multiFLEX): the operating program the listener rules follow; null = all programs
   7: (doc) => ({ ...doc, flexRadios: (doc.flexRadios || []).map((r) => ({ program: null, ...r })) }),
+  // v9 (contest loggers, user decisions 2026-12-28): a second source of the listener rules; existing rules listen to FlexRadios
+  8: (doc) => ({
+    ...doc, loggers: doc.loggers || [],
+    rules: (doc.rules || []).map((r) => ({ source: 'flex', run: '', role: '', ...r })),
+    settings: { logger: { ...LOGGER_DEFAULTS }, ...(doc.settings || {}) },
+  }),
 });
 const usersMigrations = new Migrations('users', USERS_VERSION);
 const snapshotMigrations = new Migrations('snapshot', SNAPSHOT_VERSION);
@@ -100,12 +108,12 @@ const tokensMigrations = new Migrations('tokens', TOKENS_VERSION, {
 
 function emptyConfig() {
   return {
-    schemaVersion: CONFIG_VERSION, devices: [], flexRadios: [], rules: [], buttons: [], groups: [],
-    settings: { updateCheck: true, simulator: { controlPort: SIM_CONTROL_PORT }, notifications: { webhooks: [] } },
+    schemaVersion: CONFIG_VERSION, devices: [], flexRadios: [], loggers: [], rules: [], buttons: [], groups: [],
+    settings: { updateCheck: true, logger: { ...LOGGER_DEFAULTS }, simulator: { controlPort: SIM_CONTROL_PORT }, notifications: { webhooks: [] } },
   };
 }
 
 module.exports = {
   Migrations, configMigrations, usersMigrations, snapshotMigrations, tokensMigrations, emptyConfig,
-  CONFIG_VERSION, DEVICE_LINK_DEFAULTS, USERS_VERSION, SIM_CONTROL_PORT, SNAPSHOT_VERSION, TOKENS_VERSION, TOKEN_RIGHTS,
+  CONFIG_VERSION, DEVICE_LINK_DEFAULTS, LOGGER_DEFAULTS, USERS_VERSION, SIM_CONTROL_PORT, SNAPSHOT_VERSION, TOKENS_VERSION, TOKEN_RIGHTS,
 };

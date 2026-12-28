@@ -9,13 +9,14 @@ const COLOR = /^#[0-9a-fA-F]{6}$/;
 const JSON_PATH = /^(\$\.)?[A-Za-z_][\w-]*(\.[A-Za-z_][\w-]*|\[\d+\])*$/;
 const ANTENNA = /^[^\s=|]{1,15}$/; // a value of rxant / txant in the slice status, e.g. ANT1, RX_A, XVTA
 const SLICES = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
+const LOGGER_RADIOS = ['R1', 'R2'];
 const COMPARE = ['eq', 'ne', 'lt', 'gt', 'le', 'ge'];
 /** Webhook events (phase 9, user decisions 2026-12-15): device outage/return, failed live run, override, restore. */
 const WEBHOOK_EVENTS = ['device-offline', 'device-online', 'run-failed', 'override', 'restore'];
 
 /**
- * Validates the whole station configuration (config.json, schema version CURRENT): devices, Flex radios (at most 8),
- * listener rules (any number), buttons with their chains, dashboard groups, station settings {updateCheck, network?, simulator,
+ * Validates the whole station configuration (config.json, schema version CURRENT): devices, Flex radios and contest
+ * loggers (at most 8 each), listener rules (any number), buttons with their chains, dashboard groups, station settings {updateCheck, network?, simulator,
  * notifications}. Devices carry their link watch (heartbeat, fail limit) and optional offline / online chains.
  * Cross references (device of a step, bank/pin inside the device limits, button of a rule or group) are checked too,
  * and so are simulated devices/radios (host 127.0.0.1, own unique port, at most 16 banks). Data shapes: architecture.md.
@@ -29,6 +30,9 @@ class ConfigValidator {
     const devices = this.#list(is, config.devices, 'devices', (d, p) => this.#device(is, d, p));
     const radios = this.#list(is, config.flexRadios, 'flexRadios', (r, p) => this.#radio(is, r, p));
     if (radios.length > L.MAX_FLEX_RADIOS) is.add('flexRadios', `at most ${L.MAX_FLEX_RADIOS} Flex radios`);
+    const loggers = this.#list(is, config.loggers, 'loggers', (l, p) => this.#logger(is, l, p));
+    if (loggers.length > L.MAX_LOGGERS) is.add('loggers', `at most ${L.MAX_LOGGERS} loggers`);
+    is.unique(loggers, 'station', 'loggers');
     const ctx = {
       // first entry wins for a duplicate id (the duplicate itself is reported by #list)
       devices: new Map(devices.filter((d) => d && typeof d.id === 'string').reverse().map((d) => [d.id, d])),
@@ -45,6 +49,10 @@ class ConfigValidator {
         is.bool(net.lan, 'settings.network.lan');
         is.int(net.port, 'settings.network.port', 1, 65535);
       }
+      if (is.object(config.settings.logger, 'settings.logger')) {
+        is.bool(config.settings.logger.enabled, 'settings.logger.enabled');
+        is.int(config.settings.logger.port, 'settings.logger.port', 1, 65535);
+      }
       if (is.object(config.settings.simulator, 'settings.simulator')) {
         is.int(config.settings.simulator.controlPort, 'settings.simulator.controlPort', 1, 65535);
       }
@@ -52,7 +60,8 @@ class ConfigValidator {
     }
     this.#simPorts(is, config);
     devices.forEach((d, i) => this.#deviceChains(is, d, `devices[${i}]`, buttons));
-    this.#list(is, config.rules, 'rules', (rule, p) => this.#rule(is, rule, p, ctx.radios, buttonIds));
+    const sources = { flex: ctx.radios, logger: new Set(loggers.filter((l) => l && typeof l.id === 'string').map((l) => l.id)) };
+    this.#list(is, config.rules, 'rules', (rule, p) => this.#rule(is, rule, p, sources, buttonIds));
     return is.list;
   }
 
@@ -176,25 +185,43 @@ class ConfigValidator {
     }
   }
 
+  /** Contest logger: `station` is the station name in its packets, or "ip <address>". */
+  #logger(is, l, p) {
+    is.string(l.id, `${p}.id`, { pattern: ID });
+    is.string(l.name, `${p}.name`, { max: 60 });
+    is.string(l.station, `${p}.station`, { max: 40 });
+    is.int(l.quietMs, `${p}.quietMs`, 0, L.MAX_QUIET_MS);
+    is.bool(l.rulesEnabled, `${p}.rulesEnabled`);
+  }
+
   /**
-   * Listener rule: radioIds null = all radios, slices 'tx' = the TX slice or a list of slice letters, rxAnt / txAnt
+   * Listener rule: source 'flex' (FlexRadios) or 'logger' (radioIds = loggers, slices = its radios R1 / R2, rxAnt = the antenna
+   * number it reports, run / role = what the operator does there, '' = any). radioIds null = all radios, slices 'tx' = the TX slice or a list of slice letters, rxAnt / txAnt
    * '' = any antenna, offButtonId null = nothing to switch off. Overlapping ranges are allowed (first rule wins).
    */
-  #rule(is, r, p, radioIds, buttonIds) {
+  #rule(is, r, p, sources, buttonIds) {
     is.string(r.id, `${p}.id`, { pattern: ID });
     is.string(r.name, `${p}.name`, { max: 60 });
     is.bool(r.enabled, `${p}.enabled`);
+    is.oneOf(r.source, `${p}.source`, Object.keys(sources));
+    const logger = r.source === 'logger';
+    const radioIds = logger ? sources.logger : sources.flex;
+    const what = logger ? 'logger' : 'radio';
     this.#hzRange(is, r, p);
     if (r.radioIds !== null && is.array(r.radioIds, `${p}.radioIds`)) {
-      if (!r.radioIds.length) is.add(`${p}.radioIds`, 'needs at least one radio (or null for all)');
-      r.radioIds.forEach((id, i) => { if (!radioIds.has(id)) is.add(`${p}.radioIds[${i}]`, `radio "${id}" does not exist`); });
-      if (new Set(r.radioIds).size !== r.radioIds.length) is.add(`${p}.radioIds`, 'a radio is listed twice');
+      if (!r.radioIds.length) is.add(`${p}.radioIds`, `needs at least one ${what} (or null for all)`);
+      r.radioIds.forEach((id, i) => { if (!radioIds.has(id)) is.add(`${p}.radioIds[${i}]`, `${what} "${id}" does not exist`); });
+      if (new Set(r.radioIds).size !== r.radioIds.length) is.add(`${p}.radioIds`, `a ${what} is listed twice`);
     }
     if (r.slices !== 'tx' && is.array(r.slices, `${p}.slices`)) {
       if (!r.slices.length) is.add(`${p}.slices`, 'needs at least one slice (or "tx")');
-      r.slices.forEach((s, i) => is.oneOf(s, `${p}.slices[${i}]`, SLICES));
+      r.slices.forEach((s, i) => is.oneOf(s, `${p}.slices[${i}]`, logger ? LOGGER_RADIOS : SLICES));
       if (new Set(r.slices).size !== r.slices.length) is.add(`${p}.slices`, 'a slice is listed twice');
     }
+    is.oneOf(r.run, `${p}.run`, logger ? ['', 'run', 'sp'] : ['']);
+    if (!logger) is.oneOf(r.role, `${p}.role`, ['']);
+    else if (r.role !== '') is.string(r.role, `${p}.role`, { max: 15 });
+    if (logger && r.txAnt !== '') is.add(`${p}.txAnt`, 'a logger reports one antenna only: use rxAnt');
     for (const k of ['rxAnt', 'txAnt']) if (r[k] !== '') is.string(r[k], `${p}.${k}`, { pattern: ANTENNA });
     for (const k of ['onButtonId', 'offButtonId']) {
       if (k === 'offButtonId' && r[k] === null) continue;

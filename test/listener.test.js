@@ -563,7 +563,7 @@ test('filter: radio, frequency range, slice, button, text, state', () => {
   const ctx = { activeIds: new Set(['40']), buttonTitle: (id) => ({ a: 'Yagi', b: 'Dipole' }[id]), radioName: (id) => id.toUpperCase() };
   const ids = (f) => FlexRules.filter(rules, f, ctx).map((r) => r.id);
   assert.deepStrictEqual(ids({}), ['20', '40', '80']);
-  assert.deepStrictEqual(ids({ radioId: 'f1' }), ['20', '40'], 'rules for all radios belong to every radio');
+  assert.deepStrictEqual(ids({ radioId: 'flex:f1' }), ['20', '40'], 'rules for all radios belong to every radio');
   assert.deepStrictEqual(ids({ minHz: 7200000 }), ['20', '40'], 'the range touches the filter');
   assert.deepStrictEqual(ids({ maxHz: 7000000 }), ['40', '80']);
   assert.deepStrictEqual(ids({ minHz: 7000000, maxHz: 7300000 }), ['40']);
@@ -611,7 +611,7 @@ test('API: 6000 rules (more than 1 MiB) are saved; in service on/off; fires; imp
   assert.strictEqual(file.rules.length, 2);
   assert.strictEqual((await admin.call('POST', '/api/import/preview', { file: { ...file, rules: {} } })).status, 400);
   assert.strictEqual((await admin.call('POST', '/api/import/preview', { file: { ...file, rules: [null] } })).status, 400);
-  const decisions = { 'device:remotius': 'rename', 'device:wt32': 'rename', 'radio:flex-6600': 'rename' };
+  const decisions = { 'device:remotius': 'rename', 'device:wt32': 'rename', 'radio:flex-6600': 'rename', 'logger:contest pc': 'rename' };
   r = await admin.call('POST', '/api/import', { file, decisions });
   assert.strictEqual(r.status, 200, JSON.stringify(r.data));
   assert.deepStrictEqual(app.config.get().rules.map((x) => [x.id, x.radioIds]),

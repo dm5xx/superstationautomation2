@@ -421,6 +421,19 @@ Plan: `plan-ssa2.md`. Phase 0 done (../station-sim, tag v0.1.0).
   default all programs; seen programs are remembered; with "all" every program switches on its own, last moved wins.
 - Open: listener against the real FlexRadio (antenna names, switching); no release yet.
 
+## Phase 17 - contest loggers as listener source: built 2026-12-28, no release yet
+- User decisions: card "Contest loggers" on the Listener tab, one common rule list (a rule is for FlexRadios or for loggers);
+  N1MM, DXLog, OpsLog. HAM OFFICE left out (no network output found), Win-Test left out (own, undocumented protocol).
+  Rules that switch devices without a TX source are allowed, with a visible warning.
+- Own choices (revert on request): listening off by default; admin adds stations from "Stations heard" (nothing is learned by
+  itself); radio 1, radio 2 and TX switch on their own; at most 8 loggers; run/S&P, DXLog role and antenna number as
+  conditions; same name from a second address refused for 30 s; loggers not in Overview, /api/status, /execute.
+- Review 2026-12-28 (crew) fixed: SO2R radios on one controller replaced each other's runs, a running OFF of
+  the other source was replaced, ActiveRadioNr 0, N1MM radio 2 gone, DXLog entry focus documented.
+- User decision 2026-12-28 (narrows the conflict rule of 2026-12-15): runs of the listener for different radios, programs or
+  loggers conflict only on the same bank of a device. Buttons, snapshots, and the same radio: per device as before.
+- Open: test with a real N1MM / DXLog / OpsLog.
+
 ## Decisions since the plan
 - 2026-12-15 (phase 3): NO legacy import of old SSA files (user: not backwards compatible) - drops plan item
   "Import der alten JSON-Dateien" / LegacyImporter.

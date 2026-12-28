@@ -20,5 +20,6 @@ module.exports = Object.freeze({
   MAX_HEARTBEAT_MS: 60000,
   MAX_FAIL_LIMIT: 10,
   MAX_WEBHOOKS: 20,
+  MAX_LOGGERS: 8,
   MAX_FLEX_RADIOS: 8, // user decision 2026-12-28; the number of listener rules has no limit
 });

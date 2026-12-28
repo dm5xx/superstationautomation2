@@ -556,7 +556,7 @@ test('recovery page: data newer than the software -> list with the matching back
   const { ScryptHasher } = require('../src/adapters/ScryptHasher');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ssa2-recovery-'));
   const write = (n, d) => fs.writeFileSync(path.join(dir, n), JSON.stringify(d));
-  const cfg = { ...validConfig(), devices: [], flexRadios: [], rules: [], buttons: [], groups: [] };
+  const cfg = { ...validConfig(), devices: [], flexRadios: [], loggers: [], rules: [], buttons: [], groups: [] };
   write('config.json', cfg);
   write('users.json', { schemaVersion: 1, users: [{ name: 'admin', role: 'admin', hash: await new ScryptHasher().hash('geheim123') }] });
   write('meta.json', { schemaVersion: 1, appVersion: '0.5.0' });

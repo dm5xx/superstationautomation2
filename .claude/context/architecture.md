@@ -24,7 +24,8 @@ src/index.js CLI/Docker entry (env SSA_DATA_DIR, PORT, SSA_HOST, SSA_RELEASE_URL
 Core never requires adapters or server. node:crypto is only used in adapters.
 
 ## Persistence (data dir: SSA_DATA_DIR, default ./data, gitignored)
-- `config.json` {schemaVersion:8, devices, flexRadios, rules, buttons, groups, settings:{updateCheck, simulator, notifications, network?}}.
+- `config.json` {schemaVersion:9, devices, flexRadios, loggers, rules, buttons, groups, settings:{updateCheck, logger {enabled, port}, simulator, notifications, network?}}.
+  v8 -> v9 (contest loggers) adds loggers [], settings.logger {enabled:false, port:12060} and source 'flex', run '', role '' to every rule.
   v7 -> v8 (multiFLEX) adds program:null to every Flex radio.
   v6 -> v7 (listener) moves the rules of the radios into the top-level list `rules`, radios get enabled:true.
   v5 -> v6 (phase 11) adds pos:null to every device and Flex radio.
@@ -51,8 +52,10 @@ Core never requires adapters or server. node:crypto is only used in adapters.
   heartbeatMs 1000-60000, failLimit 1-10, offlineAfterMs 0-3600000, offlineButtonId|null (must not switch the device
   itself, steps + errorSteps), onlineButtonId|null, pos: {x, y} 0-1 | null (Overview place, null = automatic)}
 - flexRadio {id, name, host, port, settleMs, quietMs, enabled (in service), rulesEnabled, program {clientId, name}|null (= all), simulated, pos}, at most 8 (Limits)
-- rules (no limit, order = priority): {id, name, enabled, radioIds [..]|null (all), slices 'tx'|['A'..'H'], rxAnt, txAnt
-  ('' = any), minHz, maxHz (inclusive), onButtonId, offButtonId|null}. Matching helpers: core/shared/FlexRules.js (UI too)
+- logger {id, name, station (name in its packets, or "ip <address>"; unique), quietMs, rulesEnabled}, at most 8
+- rules (no limit, order = priority): {id, name, enabled, source 'flex'|'logger', radioIds [..]|null (all), slices 'tx'|['A'..'H'], rxAnt, txAnt
+  ('' = any), minHz, maxHz (inclusive), onButtonId, offButtonId|null,
+  run ''|'run'|'sp', role}. Logger rules: radioIds = loggers, slices 'tx'|['R1','R2'], rxAnt = antenna number, txAnt ''. Matching helpers: core/shared/FlexRules.js (UI too)
   (Flex as TX source of a device is derived from the rule chains by flexMembership, not stored on the device)
 - button {id, title, alt, style:{accent,bg,fg #rrggbb}, steps[1..200], errorSteps[]}
 - step: every step has delayMs (wait AFTER the step).
@@ -143,6 +146,20 @@ FlexConnection (TCP 4992) -> FlexRegistry (info: online, usable, interlock, ssaR
     disabled rules still count.
   - RadioService.setInService: 409 while the radio transmits, an interlock is held or the settle time runs. A run
     that gets the interlock during the save: FlexRegistry keeps the connection (`leaving`) until it is free.
+- Contest loggers (config v9, decisions 2026-12-28 in progress.md), src/core/logger:
+  LoggerUdpReceiver (adapter, reuseAddr, retry 5 s) -> LoggerRegistry (RadioInfo.js parses N1MM / DXLog / OpsLog packets) ->
+  second FrequencyRuleEngine (`kind` SOURCES.logger; runs have source 'logger-rule', log events logger-*) -> engine.fire
+  - A logger looks like a radio with the slices R1, R2 and TX (copy of the active radio). Each is an OWNER of its own
+    (like multiFLEX programs), so with SO2R radio 2 never runs the OFF button of the rule radio 1 is in.
+  - Conflict (user decision 2026-12-28): two listener runs of different radios / programs / logger channels (`listener` key of
+    engine.fire) conflict per device AND bank; everything else per device. RuleSwitcher `running` (one Set for both engines):
+    a running OFF is never replaced, whoever needs a bank of it waits.
+  - ActiveRadioNr 0 keeps the TX radio; N1MM only: a radio silent for 60 s while the other is sent is dropped.
+  - DXLog SO2R reports the ENTRY focus radio as ActiveRadioNr unless its option for the transmit focus is on (manual).
+  - Silence switches nothing (OpsLog has no heartbeat): online = heard since listening was switched on.
+  - No TX source: FlexRules.unguarded lists devices of logger rules without PTT and without a FlexRadio rule (UI mark only).
+  - /live 'loggers' = whole state, at most every 200 ms. GET /api/loggers, PUT /api/loggers/:id/rules (perm flex.rules).
+  - Export/import "devices" carries loggers (one per station), not the port setting. Not in /api/status, Overview, /execute.
 - Flex step: one command, fails unless code 0 (5 s timeout), not through TxGuard; dry run only checks online.
   Flex check sample {txHz, mode, tx}; needs a usable radio.
 
@@ -348,7 +365,7 @@ DevicesCard, GroupsCard, ButtonsCard), js/editor.js (ButtonEditor: colors, step 
 free text via StepText.parseCommand, sub-chain checks/conditions, Save, Test via POST /api/chains/test and live run
 updates), js/log.js (LogView), js/devices.js (BankView: device blocks, bank cards with fold state `ssa.bfold.<id>.<bank>`,
 relay keys, 409 override -> dialog), js/flex.js (FlexView: radio state, radio form for admin),
-js/listener.js (ListenerView: radios with both switches (flex.rules), filter in localStorage `ssa.ruleFilter`, rule table in
+js/loggers.js (LoggersCard: contest loggers, stations heard, port), js/listener.js (ListenerView: radios with both switches (flex.rules), filter in localStorage `ssa.ruleFilter`, rule table in
 blocks of 200, rule form, one rule per band), js/snapshots.js (SnapshotView: save form with device picks, list with values,
 test/load -> run in the dashboard panel, delete), js/system.js (DiscoveryDialog "Find devices" -> DevicesCard.edit /
 FlexView.editRadio with a preset; TokensCard (admin): token in plain text + Copy (clipboard, else select), on/off,

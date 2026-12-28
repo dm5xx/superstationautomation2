@@ -12,7 +12,7 @@ they always match what you see.
 2. [Buttons and chains](chains.md): press a button, watch a run, the TX safety, what happens on errors, the editor.
 3. [Devices and the bank view](devices.md): relay boards, banks and relays, switching single relays by hand.
 4. [FlexRadio](flex.md): what SSA² knows about your radio; the interlock.
-5. [The Listener](listener.md): rules by frequency; your radios switch the station to the right band.
+5. [The Listener](listener.md): rules by frequency; your radios and contest loggers switch the station to the right band.
 6. [Wizards and help](wizards.md): add devices, radios, buttons, checks and tokens step by step; the "?" icons;
    the Help tab.
 7. [The overview and the emergency stop](overview.md): your station on one picture, the red STOP button.

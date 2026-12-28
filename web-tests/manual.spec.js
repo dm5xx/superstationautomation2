@@ -1,6 +1,8 @@
 'use strict';
 const path = require('node:path');
 const { test, expect } = require('@playwright/test');
+const dgram = require('node:dgram');
+const { freeUdpPort, radioInfo } = require('./logger-packets');
 
 // `npm run manual`: screenshots of the real UI for docs/manual/img (fresh SSA² from serve-demo.js on port 3102,
 // demo setup on the built-in simulator, simulator page on 16900). Rerun after every UI change (CLAUDE.md).
@@ -331,6 +333,42 @@ test('phase 14: chains, bank view, FlexRadio, settings, log and the Help tab', a
   await page.locator('#ruleRows tr').first().locator('button:has-text("Edit")').click();
   await shot(page.locator('dialog[open]'), 'listener-rule-form');
   await page.click('dialog[open] button:has-text("Cancel")');
+
+  // contest loggers: two stations, a rule for one of them (removed again)
+  const socket = dgram.createSocket('udp4');
+  const port = await freeUdpPort();
+  const send = (o) => socket.send(radioInfo(o), port, '127.0.0.1');
+  const stations = [{ station: 'CONTEST-PC1', nr: 1, hz: 14025000, running: true }, { station: 'CONTEST-PC1', nr: 2, hz: 21030000, running: false },
+    { station: 'MULT', app: 'DXLog', nr: 1, hz: 7012000, running: false, role: 'M' }];
+  await page.click('#logSetup');
+  await page.check('#lgOn');
+  await page.fill('#lgPort', String(port));
+  await page.click('dialog[open] button.p');
+  await expect(page.locator('#logLink')).toContainText('listening on');
+  send(stations[0]);
+  await page.locator('#logHeardRows button').click();
+  await page.click('dialog[open] button.p');
+  await expect(page.locator('#logList .lsnradio')).toHaveCount(1);
+  stations.forEach(send);
+  await expect(page.locator('#logHeardRows tr[data-station="MULT"]')).toBeVisible();
+  await expect(page.locator('#logList tr[data-channel="R2"]')).toContainText('15 m');
+  await page.locator('#logLink').evaluate((e) => { e.textContent = 'listening on UDP 12060'; }); // the test uses a free port
+  await clean();
+  await shot(page.locator('#logCard'), 'listener-loggers');
+  await page.click('#ruleAdd');
+  await page.selectOption('#rSource', 'logger');
+  await page.selectOption('#rBand', { label: '20 m' });
+  await page.selectOption('#rRun', 'run');
+  await shot(page.locator('dialog[open]'), 'listener-logger-rule');
+  await page.click('dialog[open] button:has-text("Cancel")');
+  page.once('dialog', (d) => d.accept());
+  await page.locator('#logList button:has-text("Delete")').click();
+  await expect(page.locator('#logList .lsnradio')).toHaveCount(0);
+  await page.click('#logSetup');
+  await page.uncheck('#lgOn');
+  await page.click('dialog[open] button.p');
+  await expect(page.locator('#logLink')).toHaveText('not listening');
+  socket.close();
 
   // settings: users, network; log tab
   await page.click('#tabs button[data-tab="settings"]');

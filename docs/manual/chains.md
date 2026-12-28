@@ -78,6 +78,9 @@ rolls back but runs no error chain.
 Two buttons that switch the same device never run at the same time. If you press button B while button A still
 switches a device that B needs, A is stopped and rolled back first, then B starts. A yellow message tells you so.
 
+The [Listener](listener.md) is a little more relaxed: buttons that its rules press for two different radios may run at the
+same time on one relay board, as long as they switch different banks.
+
 ## Make and change buttons
 
 Admins make buttons under **Settings > Buttons**:

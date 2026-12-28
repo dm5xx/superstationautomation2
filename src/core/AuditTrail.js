@@ -4,6 +4,7 @@ const MAX_LINES = 30;
 const COLLECTIONS = [
   ['devices', 'Device', (x) => x.name],
   ['flexRadios', 'Flex radio', (x) => x.name],
+  ['loggers', 'Logger', (x) => x.name],
   ['rules', 'Rule', (x) => x.name],
   ['buttons', 'Button', (x) => x.title],
   ['groups', 'Group', (x) => x.name],

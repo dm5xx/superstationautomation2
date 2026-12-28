@@ -68,7 +68,7 @@ test('BackupStore: names with kind, label and UTC stamp; newest first; keeps 5 p
   assert.strictEqual(BackupStore.parse('pre-reset-20261315-103000-123'), null);
 });
 
-for (const configFile of ['config-v1.json', 'config-v2.json', 'config-v3.json', 'config-v4.json', 'config-v5.json', 'config-v6.json']) {
+for (const configFile of ['config-v1.json', 'config-v2.json', 'config-v3.json', 'config-v4.json', 'config-v5.json', 'config-v6.json', 'config-v7.json', 'config-v8.json']) {
   test(`data upgrade: ${configFile} + users/tokens/snapshot v1 -> current, pre-update backup with the old files first`, async (t) => {
     const dir = oldData(t, { configFile });
     const before = readJson(dir, 'config.json');

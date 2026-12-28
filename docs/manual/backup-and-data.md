@@ -35,7 +35,7 @@ it and press **Restore**.
 You can save parts of your station as a file and load them into another SSA² (or into the same one later):
 
 - **Export all chains**: every button and group.
-- **Export devices + network**: your relay boards, Flex radios with the listener rules, and the network setting.
+- **Export devices + network**: your relay boards, Flex radios and contest loggers with the listener rules, and the network setting.
 - A **single button**: press **Export** in the button list (Settings > Buttons).
 - A **single snapshot**: press **Export** on the Snapshots tab.
 
@@ -76,7 +76,7 @@ is logged out; log in with a user of the copied station.
 
 ![Factory reset asks you to type RESET](img/reset-dialog.png)
 
-- **Reset all chains** deletes every button, group and Flex frequency rule. Your devices stay.
+- **Reset all chains** deletes every button, group and frequency rule. Your devices stay.
 - **Reset devices + network** deletes every device and Flex radio and the network setting. Because buttons and
   snapshots need the devices, they are deleted too.
 - **Factory reset** deletes everything. SSA² then starts like new and asks for the first admin. To be sure you

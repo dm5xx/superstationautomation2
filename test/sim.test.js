@@ -195,7 +195,7 @@ test('SimProcess: forks station-sim, the device answers, stop ends the child; a 
   const proc = new SimProcess({ dir: tempDir(t) });
   const spec = simSpec({
     ...emptyConfig(),
-    settings: { updateCheck: false, simulator: { controlPort: control }, notifications: { webhooks: [] } },
+    settings: { updateCheck: false, logger: { enabled: false, port: 12060 }, simulator: { controlPort: control }, notifications: { webhooks: [] } },
     devices: [{ id: 'd1', name: 'D1', kind: 'dc3', host: '127.0.0.1', port, transport: 'ws', banks: 2, txSource: 'ptt', holdMs: 0, simulated: true, heartbeatMs: 5000, failLimit: 3, offlineAfterMs: 30000, offlineButtonId: null, onlineButtonId: null, pos: null }],
   });
   const ready = await proc.start(spec);
@@ -223,7 +223,7 @@ test('demo API: empty station gets the demo, devices come online on the simulato
   t.after(() => app.close());
   const port = await app.listen(0);
   const control = await freeRange(5);
-  await app.config.save({ ...app.config.get(), settings: { updateCheck: false, simulator: { controlPort: control }, notifications: { webhooks: [] } } }, app.config.revision);
+  await app.config.save({ ...app.config.get(), settings: { updateCheck: false, logger: { enabled: false, port: 12060 }, simulator: { controlPort: control }, notifications: { webhooks: [] } } }, app.config.revision);
   const admin = client(`http://127.0.0.1:${port}`);
   await admin.call('POST', '/api/auth/setup', { name: 'admin', password: 'geheim123' });
   await admin.call('POST', '/api/auth/login', { name: 'admin', password: 'geheim123' });
