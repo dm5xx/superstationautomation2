@@ -36,6 +36,9 @@ After loading the demo you see the dashboard:
 
 ![The dashboard with the demo setup](img/dashboard-demo.png)
 
+- **The menu** (Overview, Dashboard, Devices ...) shows when you move the mouse to the top of the page, and hides when you
+  move it away. On a tablet or phone it always shows. It does not open while the mouse is on **STOP**, so STOP never
+  moves away from you.
 - **At the top right** every device and radio has a small badge. Green means "online". **SIM** means "simulated".
 - **Runs** shows what SSA² is doing or just did. Here the simulated FlexRadio is on 14.200 MHz, so the frequency
   rule "20 m band" switched the station to 20 m by itself. Each step turned green when the device confirmed it.

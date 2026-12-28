@@ -1,5 +1,6 @@
 'use strict';
 const { test, expect } = require('@playwright/test');
+const { openTab } = require('./tabs');
 
 // Phase 8: fresh SSA² (web-tests/serve-demo.js) -> first-run demo setup on the built-in simulator. Serial.
 test.describe.configure({ mode: 'serial' });
@@ -48,7 +49,7 @@ test('demo buttons switch the simulated relays; the 20 m rule fired on connect',
 
 test('simulator card: running, page link, demo only for an empty station; a new simulated device gets its port', async ({ page }) => {
   await login(page);
-  await page.click('#tabs button[data-tab="settings"]');
+  await openTab(page, 'settings');
   await expect(page.locator('#simState')).toHaveText('Running: 3 simulated device(s), 1 simulated radio(s).');
   await expect(page.locator('#simPage')).toHaveAttribute('href', 'http://127.0.0.1:15900');
   await expect(page.locator('#simDemo')).toBeDisabled();
@@ -134,16 +135,16 @@ test('emergency stop: a run waiting for TX is stopped at once, every browser get
 
 test('snapshot: Load shows the changed banks first; a snapshot file is previewed without saving it', async ({ page }, testInfo) => {
   await login(page);
-  await page.click('#tabs button[data-tab="snapshots"]');
+  await openTab(page, 'snapshots');
   await page.fill('#snapName', 'demo_all');
   await page.click('#snapForm button');
   await expect(page.locator('#snapRows tr[data-snapshot="demo_all"]')).toHaveCount(1);
-  await page.click('#tabs button[data-tab="dashboard"]');
+  await openTab(page, 'dashboard');
   await page.click('#runsClear');
   await page.locator('#groups .bw[data-button="demo-40m"] .mbtn').click();
   await expect(liveRun(page).locator('.rs')).toHaveText('done');
 
-  await page.click('#tabs button[data-tab="snapshots"]');
+  await openTab(page, 'snapshots');
   await page.locator('#snapRows tr[data-snapshot="demo_all"] button', { hasText: 'Load' }).click();
   const prev = page.locator('#snapPreview');
   await expect(prev.locator('h2')).toHaveText('Load snapshot demo_all');
@@ -154,7 +155,7 @@ test('snapshot: Load shows the changed banks first; a snapshot file is previewed
   await expect(liveRun(page).locator('summary b')).toHaveText('Snapshot demo_all');
   await expect(liveRun(page).locator('.rs')).toHaveText('done', { timeout: 10000 });
 
-  await page.click('#tabs button[data-tab="snapshots"]');
+  await openTab(page, 'snapshots');
   const [download] = await Promise.all([
     page.waitForEvent('download'), page.locator('#snapRows tr[data-snapshot="demo_all"] button', { hasText: 'Export' }).click(),
   ]);
@@ -170,7 +171,7 @@ test('snapshot: Load shows the changed banks first; a snapshot file is previewed
 
 test('make real: only host and port change; an unreachable real device -> snapshot loads the reachable devices only', async ({ page }) => {
   await login(page);
-  await page.click('#tabs button[data-tab="settings"]');
+  await openTab(page, 'settings');
   await page.locator('#devRows tr[data-device="rotator-box"] .mkreal').click();
   await expect(page.locator('dialog[open] h2')).toHaveText('Make Rotator box real');
   await expect(page.locator('#mrUsage')).toContainText('0 button(s) and 0 rule(s) use this device and stay');
@@ -185,11 +186,11 @@ test('make real: only host and port change; an unreachable real device -> snapsh
     await expect(page.locator(`#devBadges .dev[data-device="${id}"]`)).toHaveClass(/connected/, { timeout: 15000 });
   }
 
-  await page.click('#tabs button[data-tab="overview"]');
+  await openTab(page, 'overview');
   await expect(page.locator('#ovSvg g[data-device="rotator-box"]')).toHaveAttribute('data-state', /^(off|conn)$/);
   await expect(page.locator('#ovSvg g[data-device="rotator-box"] .ovsim')).toHaveCount(0);
 
-  await page.click('#tabs button[data-tab="snapshots"]');
+  await openTab(page, 'snapshots');
   await page.locator('#snapRows tr[data-snapshot="demo_all"] button', { hasText: 'Load' }).click();
   const prev = page.locator('#snapPreview');
   await expect(prev.locator('tr[data-device="rotator-box"]')).toHaveAttribute('data-state', 'offline');
@@ -200,7 +201,7 @@ test('make real: only host and port change; an unreachable real device -> snapsh
 
 test('token rights: snapshot + stop only; example URLs; /api/status is open with CORS', async ({ page, request }) => {
   await login(page);
-  await page.click('#tabs button[data-tab="settings"]');
+  await openTab(page, 'settings');
   await expect(page.locator('#tokUrls')).toContainText('/execute?stop=all&token=<token>');
   await expect(page.locator('#statusUrl')).toHaveText(/\/api\/status$/);
   await page.click('#tokAdd');
@@ -223,7 +224,7 @@ test('token rights: snapshot + stop only; example URLs; /api/status is open with
 
 test('take over demo: one dialog per simulated radio and device; Skip leaves it simulated', async ({ page }) => {
   await login(page);
-  await page.click('#tabs button[data-tab="settings"]');
+  await openTab(page, 'settings');
   await page.click('#simTakeOver');
   const titles = [];
   for (let i = 0; i < 4; i += 1) {
@@ -241,7 +242,7 @@ test('take over demo: one dialog per simulated radio and device; Skip leaves it 
 
 test('export a chain and import it again: devices mapped, same name added as a copy; backup + audit listed', async ({ page }, testInfo) => {
   await login(page);
-  await page.click('#tabs button[data-tab="settings"]');
+  await openTab(page, 'settings');
   const [download] = await Promise.all([
     page.waitForEvent('download'), page.locator('#btnRows tr[data-button="demo-amp-on"] button', { hasText: 'Export' }).click(),
   ]);
@@ -264,7 +265,7 @@ test('export a chain and import it again: devices mapped, same name added as a c
 
 test('reset all chains, then restore the automatic backup made before it', async ({ page }) => {
   await login(page);
-  await page.click('#tabs button[data-tab="settings"]');
+  await openTab(page, 'settings');
   await page.click('#rsChains');
   await expect(page.locator('dialog[open]')).toContainText('Deletes every button, group and Flex frequency rule');
   await page.click('dialog[open] button.p');
@@ -282,7 +283,7 @@ test('reset all chains, then restore the automatic backup made before it', async
 
 test('clone: a token with the clone right; pull shows the other station first, then replaces this one', async ({ page, baseURL }) => {
   await login(page);
-  await page.click('#tabs button[data-tab="settings"]');
+  await openTab(page, 'settings');
   await page.click('#tokAdd');
   await page.click('dialog[open] .wizplain'); // phase 12: the plain form behind the wizard
   await page.fill('#tName', 'Clone');
@@ -306,13 +307,13 @@ test('clone: a token with the clone right; pull shows the other station first, t
   await dlg.locator('button.p').click();
   await expect(page.locator('#login')).toBeVisible();
   await login(page);
-  await page.click('#tabs button[data-tab="settings"]');
+  await openTab(page, 'settings');
   await expect(page.locator('#bkRows tr').first()).toContainText('a clone');
 });
 
 test('factory reset needs the typed word; afterwards the first-start setup appears', async ({ page }) => {
   await login(page);
-  await page.click('#tabs button[data-tab="settings"]');
+  await openTab(page, 'settings');
   await page.click('#rsFactory');
   await page.click('dialog[open] button.p');
   await expect(page.locator('dialog[open] .msg')).toHaveText('Type RESET to confirm.');
@@ -400,7 +401,7 @@ test('guided first start: network, simulated device, simulated radio, band switc
 
 test('help icon: popover with text and manual link, also inside a dialog; Esc closes it', async ({ page }) => {
   await login(page);
-  await page.click('#tabs button[data-tab="settings"]');
+  await openTab(page, 'settings');
   await page.click('h2[data-help-at="devices"] .hlp');
   const pop = page.locator('#helpPop');
   await expect(pop).toBeVisible();
@@ -423,7 +424,7 @@ test('Help tab (phase 14): chapter list, pictures, links between chapters; "More
   const errors = [];
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   await login(page);
-  await page.click('#tabs button[data-tab="help"]');
+  await openTab(page, 'help');
   await expect(page.locator('#manText h1')).toHaveText('SSA² user manual');
   const toc = page.locator('#manToc a');
   expect(await toc.count()).toBeGreaterThan(8);
@@ -439,7 +440,7 @@ test('Help tab (phase 14): chapter list, pictures, links between chapters; "More
   await page.locator('#manText a[href="#help/wizards.md"]').click();
   await expect(page.locator('#manToc a.on')).toHaveAttribute('data-chapter', 'wizards.md');
   // "?" outside a dialog -> Help tab at the heading
-  await page.click('#tabs button[data-tab="settings"]');
+  await openTab(page, 'settings');
   await page.click('h2[data-help-at="devices"] .hlp');
   await page.click('#helpPop a.hman');
   await expect(page.locator('#helpPop')).toBeHidden();
@@ -454,7 +455,7 @@ test('Help tab (phase 14): chapter list, pictures, links between chapters; "More
 test('device wizard: Test connection reads the bank count; "Use the plain form" keeps the answers', async ({ page }) => {
   await login(page);
   const dev = (await cfgOf(page)).devices[0];
-  await page.click('#tabs button[data-tab="settings"]');
+  await openTab(page, 'settings');
   await page.click('#devAdd');
   await page.click('#devWizard [data-choice="real"]');
   await page.click('#devWizardNext');
@@ -479,7 +480,7 @@ test('device wizard: Test connection reads the bank count; "Use the plain form" 
 
 test('button wizard: amp on/off makes two buttons; antenna select -> editor -> guided check', async ({ page }) => {
   await login(page);
-  await page.click('#tabs button[data-tab="settings"]');
+  await openTab(page, 'settings');
   await page.click('#btnAdd');
   await page.click('#chainWizard [data-choice="ampOnOff"]');
   await page.click('#chainWizardNext');
@@ -520,7 +521,7 @@ test('button wizard: amp on/off makes two buttons; antenna select -> editor -> g
 
 test('token wizard: "Emergency stop key" ticks only stop; Flex rule form fills a band and its button', async ({ page }) => {
   await login(page);
-  await page.click('#tabs button[data-tab="settings"]');
+  await openTab(page, 'settings');
   await page.click('#tokAdd');
   await page.click('#tokWizard [data-choice="stop"]');
   await page.click('#tokWizardNext');
@@ -534,7 +535,7 @@ test('token wizard: "Emergency stop key" ticks only stop; Flex rule form fills a
   await page.click('#tokWizardNext');
   await expect(page.locator('#tokRows tr[data-token="Stop key"] .tokrights')).toHaveText('emergency stop');
 
-  await page.click('#tabs button[data-tab="listener"]');
+  await openTab(page, 'listener');
   await page.click('#ruleAdd');
   await page.selectOption('#rBand', { label: '20 m' });
   await expect(page.locator('#rName')).toHaveValue('20 m');

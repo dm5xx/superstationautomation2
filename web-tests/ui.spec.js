@@ -1,5 +1,6 @@
 'use strict';
 const { test, expect } = require('@playwright/test');
+const { openTab } = require('./tabs');
 const dgram = require('node:dgram');
 const { freeUdpPort, radioInfo } = require('./logger-packets');
 const { multiFlex, B } = require('../test/fake-multiflex');
@@ -40,9 +41,43 @@ test('first run: setup form creates the admin, shell with logo and tabs', async 
   expect(errors, 'no console errors (CSP etc.)').toEqual([]);
 });
 
+test('header: folds without the mouse, unfolds over the page, STOP stays put', async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 800 }); // narrow: unfolded the badges need a second row
+  await login(page, 'admin', 'geheim123');
+  await expect(page.locator('#live')).toHaveText('online');
+  const header = page.locator('header');
+  const height = async () => (await header.boundingBox()).height;
+  const mainTop = () => page.locator('main').evaluate((n) => n.getBoundingClientRect().top);
+  await page.mouse.move(1, 700);
+  await expect(header).not.toHaveClass(/open/);
+  const low = await height();
+  const top = await mainTop();
+  const stop = await page.locator('#estop').boundingBox();
+  // resting on STOP does not unfold the header
+  await page.mouse.move(stop.x + 5, stop.y + 5);
+  await page.waitForTimeout(500);
+  await expect(header).not.toHaveClass(/open/);
+  expect(await page.locator('#estop').boundingBox()).toEqual(stop);
+  // the rest of the header does; the page below keeps its place
+  await page.hover('header h1');
+  await expect(header).toHaveClass(/open/);
+  expect(await height()).toBeGreaterThan(low);
+  expect(await mainTop()).toBe(top);
+  await page.click('#tabs button[data-tab="devices"]');
+  await expect(page.locator('#tab-devices')).toBeVisible();
+  await page.mouse.move(1, 700);
+  await expect(header).not.toHaveClass(/open/);
+  expect(await height()).toBe(low);
+  expect(await mainTop()).toBe(top);
+  // keyboard: focus on a tab unfolds it
+  await page.keyboard.press('Tab');
+  await page.locator('#tabs button[data-tab="overview"]').focus();
+  await expect(header).toHaveClass(/open/);
+});
+
 test('admin creates an operator; tabs keep their place in the URL', async ({ page }) => {
   await login(page, 'admin', 'geheim123');
-  await page.click('#tabs button[data-tab="settings"]');
+  await openTab(page, 'settings');
   await expect(page).toHaveURL(/#settings$/);
   await expect(page.locator('#users tr')).toHaveCount(1);
   await page.fill('#uName', 'op');
@@ -97,7 +132,7 @@ const ptt = (request, pressed) => request.post(`${sim().control}/api/dc3/REMOTIU
 
 test('admin adds a device; header badge goes online', async ({ page }) => {
   await login(page, 'admin', 'geheim123');
-  await page.click('#tabs button[data-tab="settings"]');
+  await openTab(page, 'settings');
   await page.click('#devAdd');
   await page.click('dialog[open] .wizplain'); // phase 12: the plain form behind the wizard
   await page.fill('#dName', 'REMOTIUS');
@@ -181,7 +216,7 @@ test('groups: create, add the button, fold state stays per browser', async ({ pa
   await page.locator('#grpList .gname').press('Tab');
   await page.locator('#grpList .gadd').selectOption('20-m');
   await expect(page.locator('#grpList .chip')).toContainText('20 m');
-  await page.click('#tabs button[data-tab="dashboard"]');
+  await openTab(page, 'dashboard');
   const grp = page.locator('#groups .grp').first();
   await expect(grp.locator('.bhead .t')).toHaveText('Bands');
   await expect(grp.locator('.bw[data-button="20-m"] .mbtn')).toBeVisible();
@@ -248,7 +283,7 @@ test('refused command: red card with the reason, run failed and rolled back', as
 
 test('log tab lists the runs of today', async ({ page }) => {
   await login(page, 'op', 'bediener2');
-  await page.click('#tabs button[data-tab="log"]');
+  await openTab(page, 'log');
   await expect(page.locator('#logRows tr').first()).toBeVisible();
   await expect(page.locator('#logRows')).toContainText('20 m');
   await expect(page.locator('#logRows')).toContainText('waits (TX)');
@@ -263,7 +298,7 @@ test('bank view: operator switches a relay; refused with a hint while transmitti
   // the refused click is an expected 409; the browser logs every failed request as a console error
   page.on('console', (m) => { if (m.type() === 'error' && !/status of 409/.test(m.text())) errors.push(m.text()); });
   await login(page, 'op', 'bediener2');
-  await page.click('#tabs button[data-tab="devices"]');
+  await openTab(page, 'devices');
   const dev = page.locator('#bankList .devblock[data-device="remotius"]');
   await expect(dev.locator('.bank')).toHaveCount(5);
   await expect(dev.locator('h2 .b').first()).toHaveText(/^online/);
@@ -284,7 +319,7 @@ test('bank view: operator switches a relay; refused with a hint while transmitti
 
 test('snapshots: save, change a relay, load restores it (run in the dashboard), show values, delete', async ({ page }) => {
   await login(page, 'op', 'bediener2');
-  await page.click('#tabs button[data-tab="snapshots"]');
+  await openTab(page, 'snapshots');
   await expect(page.locator('#snapPick input[data-device="remotius"]')).toBeChecked();
   const before = await devValues(page);
   await page.fill('#snapName', 'cq_test');
@@ -298,10 +333,10 @@ test('snapshots: save, change a relay, load restores it (run in the dashboard), 
   await page.click('#snapForm button');
   await expect(page.locator('#snapRows tr')).toHaveCount(2); // row + values row
   // change bank 4 in the bank view, then load the snapshot
-  await page.click('#tabs button[data-tab="devices"]');
+  await openTab(page, 'devices');
   await page.locator('.devblock[data-device="remotius"] .bank[data-bank="4"] .key[data-pin="5"]').click();
   await expect.poll(async () => (await devValues(page))[4]).not.toBe(before[4]);
-  await page.click('#tabs button[data-tab="snapshots"]');
+  await openTab(page, 'snapshots');
   await page.locator('#snapRows tr[data-snapshot="cq_test"] button', { hasText: 'Load' }).click();
   // phase 11: preview first - bank 4 is the only changed bank
   const prev = page.locator('#snapPreview');
@@ -316,7 +351,7 @@ test('snapshots: save, change a relay, load restores it (run in the dashboard), 
   await expect(run.locator('.rs')).toHaveText('done', { timeout: 10000 });
   await expect(run.locator('.sc.done')).toHaveCount(5);
   expect(await devValues(page)).toEqual(before);
-  await page.click('#tabs button[data-tab="snapshots"]');
+  await openTab(page, 'snapshots');
   page.once('dialog', (d) => d.accept());
   await page.locator('#snapRows tr[data-snapshot="cq_test"] button', { hasText: 'Delete' }).click();
   await expect(page.locator('#snapEmpty')).toBeVisible();
@@ -324,7 +359,7 @@ test('snapshots: save, change a relay, load restores it (run in the dashboard), 
 
 test('snapshots: saving is refused while a chosen device is offline', async ({ page, request }) => {
   await login(page, 'op', 'bediener2');
-  await page.click('#tabs button[data-tab="snapshots"]');
+  await openTab(page, 'snapshots');
   await simDev(request, { online: false });
   await expect(page.locator('#snapPick label.warn')).toContainText('REMOTIUS (no status)', { timeout: 15000 });
   await page.fill('#snapName', 'nope');
@@ -354,7 +389,7 @@ test('override: a run waiting for an unknown TX state offers the dialog; the dec
   await expect(run.locator('.rs')).toHaveText('failed', { timeout: 15000 });
   await simDev(request, { online: true });
   await expect(page.locator('#devBadges .dev[data-device="remotius"]')).toHaveAttribute('data-tx', 'idle', { timeout: 15000 });
-  await page.click('#tabs button[data-tab="log"]');
+  await openTab(page, 'log');
   await expect(page.locator('#logRows')).toContainText('TX override');
 });
 
@@ -368,7 +403,7 @@ test('flex: admin adds the radio; header badge with TX frequency, tab shows slic
   const errors = [];
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   await login(page, 'admin', 'geheim123');
-  await page.click('#tabs button[data-tab="flex"]');
+  await openTab(page, 'flex');
   await expect(page.locator('#flexEmpty')).toBeVisible();
   await page.click('#flexAdd');
   await page.click('dialog[open] .wizplain'); // phase 12: the plain form behind the wizard
@@ -391,7 +426,7 @@ test('flex: admin adds the radio; header badge with TX frequency, tab shows slic
 
 test('flex: a rule makes the Flex a TX source of the chain devices; tuning into it fires the button', async ({ page, request }) => {
   await login(page, 'admin', 'geheim123');
-  await page.click('#tabs button[data-tab="listener"]');
+  await openTab(page, 'listener');
   await expect(page.locator('#lsnCount')).toHaveText('1 of 8');
   await page.click('#ruleAdd');
   await page.fill('#rName', '40 m');
@@ -401,25 +436,25 @@ test('flex: a rule makes the Flex a TX source of the chain devices; tuning into 
   await page.click('dialog[open] button.p');
   await expect(ruleRow(page, '40-m')).toContainText('7.000 – 7.200 MHz');
   await expect(ruleRow(page, '40-m')).toContainText('all radios');
-  await page.click('#tabs button[data-tab="settings"]');
+  await openTab(page, 'settings');
   await expect(page.locator('#devRows tr[data-device="remotius"]')).toContainText('PTT · Flex: FLEX-SIM, hold 200 ms');
-  await page.click('#tabs button[data-tab="dashboard"]');
+  await openTab(page, 'dashboard');
   await page.click('#runsClear');
   expect((await simFlex(request, { slice: { index: 0, hz: 7050000 } })).ok()).toBe(true);
   const run = liveRun(page);
   await expect(run).toContainText('20 m');
   await expect(run.locator('.rs')).toHaveText('done');
-  await page.click('#tabs button[data-tab="listener"]');
+  await openTab(page, 'listener');
   await expect(ruleRow(page, '40-m').locator('.b')).toHaveText('active');
   await expect(lsnBox(page).locator('tr[data-slice="A"]')).toContainText('40 m');
   await expect(page.locator('#fireRows tr').first()).toContainText('done');
-  await page.click('#tabs button[data-tab="log"]');
+  await openTab(page, 'log');
   await expect(page.locator('#logRows')).toContainText('Flex rule fired');
 });
 
 test('flex: operator switches the rules off (nothing fires) and on; Flex TX blocks the chain devices', async ({ page, request }) => {
   await login(page, 'op', 'bediener2');
-  await page.click('#tabs button[data-tab="listener"]');
+  await openTab(page, 'listener');
   await expect(page.locator('#ruleAdd')).toBeHidden();
   await expect(ruleRow(page, '40-m').locator('button')).toHaveCount(0);
   await expect(ruleRow(page, '40-m').locator('.ruleOn')).toBeDisabled();
@@ -450,7 +485,7 @@ test('listener: OFF before ON, slice rule, filter, order, copy, one rule per ban
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   page.on('dialog', (d) => d.accept());
   await login(page, 'admin', 'geheim123');
-  await page.click('#tabs button[data-tab="listener"]');
+  await openTab(page, 'listener');
   await simFlex(request, { slice: { index: 0, hz: 3600000 } });
   // the 40 m rule gets an OFF button; a second rule listens to slice B only
   await ruleRow(page, '40-m').locator('button', { hasText: 'Edit' }).click();
@@ -557,9 +592,9 @@ test('listener: two programs on one radio (multiFLEX): both slices with their st
   try {
     page.on('dialog', (d) => d.accept());
     await login(page, 'admin', 'geheim123');
-    await page.click('#tabs button[data-tab="flex"]');
+    await openTab(page, 'flex');
     await saveRadios(page, (list, port) => [...list, { ...list[0], id: 'multi', name: 'MULTI', host: '127.0.0.1', port, simulated: false, rulesEnabled: false, pos: null }], radio.port);
-    await page.click('#tabs button[data-tab="listener"]');
+    await openTab(page, 'listener');
     const box = page.locator('#lsnRadios .lsnradio[data-radio="multi"]');
     await expect(box.locator('tr[data-slice="A"]')).toHaveCount(2);
     await expect(box).toContainText('Laptop 2');
@@ -590,7 +625,7 @@ test('listener: contest logger heard over UDP, added, rule for radio 2 while run
     const port = await freeUdpPort();
     const send = (nr, hz, running) => socket.send(radioInfo({ station: 'CONTEST-PC1', nr, hz, running }), port, '127.0.0.1');
     await login(page, 'admin', 'geheim123');
-    await page.click('#tabs button[data-tab="listener"]');
+    await openTab(page, 'listener');
     await expect(page.locator('#logLink')).toHaveText('not listening');
     await page.click('#logSetup');
     await page.check('#lgOn');
@@ -777,7 +812,7 @@ test('API tokens: admin creates and sees a token, /execute fires the button; dis
 
 test('connection watch + webhook: REMOTIUS goes offline (badge, toast, log, webhook) and comes back', async ({ page, request }) => {
   await login(page, 'admin', 'geheim123');
-  await page.click('#tabs button[data-tab="settings"]');
+  await openTab(page, 'settings');
   // webhook to the simulator's web service
   await page.click('#whAdd');
   await page.fill('#whName', 'Shack chat');
@@ -806,7 +841,7 @@ test('connection watch + webhook: REMOTIUS goes offline (badge, toast, log, webh
   const events = calls.map((c) => JSON.parse(c.body).event);
   expect(events).toEqual(['test', 'device-offline', 'device-online']);
   expect(JSON.parse(calls[1].body).text).toMatch(/^REMOTIUS is offline/);
-  await page.click('#tabs button[data-tab="log"]');
+  await openTab(page, 'log');
   await expect(page.locator('#logRows tr', { hasText: 'device offline' }).first()).toBeVisible();
   await expect(page.locator('#logRows tr', { hasText: 'device back online' }).first()).toContainText(/was offline \d+ s/);
 });
@@ -831,6 +866,6 @@ test('backup: download, delete the token, restore the file: token back, everybod
   await login(page, 'admin', 'geheim123');
   await page.goto('/#settings');
   await expect(page.locator('#tokRows tr[data-token="StreamDeck"]')).toHaveCount(1);
-  await page.click('#tabs button[data-tab="log"]');
+  await openTab(page, 'log');
   await expect(page.locator('#logRows')).toContainText('backup restored');
 });

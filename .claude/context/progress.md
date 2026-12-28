@@ -465,3 +465,12 @@ Plan: `plan-ssa2.md`. Phase 0 done (../station-sim, tag v0.1.0).
 - Own choices in phase 3 (tell the user, revert on request): bank view refuses a click on a device that a running
   live chain switches ("busy"); after "Load" of a snapshot the UI jumps to the dashboard run panel; snapshot load
   sends every stored bank (also unchanged ones); the Test button of a snapshot is a dry run.
+
+## Station server
+- Notes (address, login, update, data) are in `station-server.local.md`: git-ignored, never commit them (public repository).
+
+## Folding header (user decision 2026-12-28)
+- public/js/header.js HeaderMenu: mouse outside = small logo + badges only; inside = tabs too (200 ms delay). Unfolded it lies over
+  the page (negative margin, nothing moves under the pointer); STOP / user / Log out never unfold it. No mouse = always whole.
+- UI specs open tabs with web-tests/tabs.js openTab() (folded tabs cannot be clicked directly).
+- Installed on the station server 2026-12-28 (update = git archive over /opt/ssa2/app, node_modules stays).

@@ -145,6 +145,7 @@ class Shell {
   constructor() {
     this.user = null;
     Help.decorate(document); // "?" icons of the static page parts (data-help-at)
+    this.header = new HeaderMenu(document.querySelector('header'));
     this.live = new Live();
     this.pwDialog = new PasswordDialog();
     this.usersCard = new UsersCard(this, this.pwDialog);

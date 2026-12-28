@@ -218,12 +218,13 @@ Types and public methods per header, line counts, constants and UI functions. Op
 
 ### web-tests/
 
-- **demo.spec.js (587)**
+- **demo.spec.js (588)**
 - **logger-packets.js (17)**
-- **manual.spec.js (391)**
+- **manual.spec.js (392)**
 - **serve-demo.js (17)**
 - **serve.js (48)**
-- **ui.spec.js (836)**
+- **tabs.js (11)**
+- **ui.spec.js (871)**
 
 ### tools/
 
@@ -235,13 +236,13 @@ Types and public methods per header, line counts, constants and UI functions. Op
 
 ### public/
 
-- **index.html (376)**
+- **index.html (377)**
 - **recovery.html (44)**
-- style.css (398)
+- style.css (403)
 
 ### public/js/
 
-- **app.js (326)**
+- **app.js (327)**
   classes: `LoginView, PasswordDialog, UsersCard, Shell`
 - **core.js (196)**
   classes: `ApiError`
@@ -255,6 +256,8 @@ Types and public methods per header, line counts, constants and UI functions. Op
   classes: `ButtonEditor`
 - **flex.js (164)**
   classes: `FlexView`
+- **header.js (75)**
+  classes: `HeaderMenu`
 - **help.js (439)**
 - **listener.js (540)**
   classes: `ListenerView`

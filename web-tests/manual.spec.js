@@ -1,6 +1,7 @@
 'use strict';
 const path = require('node:path');
 const { test, expect } = require('@playwright/test');
+const { openTab } = require('./tabs');
 const dgram = require('node:dgram');
 const { freeUdpPort, radioInfo } = require('./logger-packets');
 
@@ -42,7 +43,7 @@ test('getting started: first admin and the demo offer', async ({ page }) => {
 
 test('simulator: card, simulated device form, simulator page', async ({ page }) => {
   await login(page);
-  await page.click('#tabs button[data-tab="settings"]');
+  await openTab(page, 'settings');
   await expect(page.locator('#simState')).toContainText('Running');
   await shot(page.locator('#simCard'), 'simulator-card');
   await page.click('#devAdd');
@@ -60,7 +61,7 @@ test('simulator: card, simulated device form, simulator page', async ({ page }) 
 
 test('connection watch: device states, watch settings with an offline chain, a webhook', async ({ page }) => {
   await login(page);
-  await page.click('#tabs button[data-tab="settings"]');
+  await openTab(page, 'settings');
   await expect(page.locator('#devRows tr[data-device="demo-amp"] td').nth(6).locator('.b')).toHaveText(/^online · \d+ ms$/, { timeout: 15000 });
   await shot(page.locator('.card', { has: page.locator('#devRows') }), 'device-states');
   // DC3 API version (phase 13): a board that reports an API major SSA² does not know; off/on makes SSA² ask again
@@ -89,7 +90,7 @@ test('connection watch: device states, watch settings with an offline chain, a w
 
 test('backups and moving data: backup card, import dialog, clone, reset, audit log, recovery page', async ({ page }, testInfo) => {
   await login(page);
-  await page.click('#tabs button[data-tab="settings"]');
+  await openTab(page, 'settings');
   // an import makes an automatic backup and an audit entry
   const [download] = await Promise.all([
     page.waitForEvent('download'), page.locator('#btnRows tr[data-button="demo-20m"] button', { hasText: 'Export' }).click(),
@@ -151,7 +152,7 @@ test('backups and moving data: backup card, import dialog, clone, reset, audit l
 test('overview, emergency stop, snapshot preview, token rights, make real', async ({ page }) => {
   await login(page);
   // overview: the first tab after a plain start
-  await page.click('#tabs button[data-tab="overview"]');
+  await openTab(page, 'overview');
   for (const id of ['demo-ant', 'demo-bpf', 'demo-amp']) {
     await expect(page.locator(`#ovSvg g[data-device="${id}"]`)).toHaveAttribute('data-state', 'ok', { timeout: 15000 });
   }
@@ -162,7 +163,7 @@ test('overview, emergency stop, snapshot preview, token rights, make real', asyn
   // emergency stop: a run waits for TX, STOP cancels it
   const ptt = (pressed) => page.request.post('http://127.0.0.1:16900/api/dc3/demo-amp', { data: { ptt: { index: 0, pressed } } });
   await ptt(true);
-  await page.click('#tabs button[data-tab="dashboard"]');
+  await openTab(page, 'dashboard');
   await page.click('#runsClear');
   await page.locator('#groups .bw[data-button="demo-amp-on"] .mbtn').click();
   await expect(page.locator('#queue')).toHaveText('1 waiting for TX');
@@ -174,15 +175,15 @@ test('overview, emergency stop, snapshot preview, token rights, make real', asyn
   await ptt(false);
 
   // snapshot preview: save, change the station, Load shows what changes
-  await page.click('#tabs button[data-tab="snapshots"]');
+  await openTab(page, 'snapshots');
   await page.fill('#snapName', 'evening');
   await page.click('#snapForm button');
   await expect(page.locator('#snapRows tr[data-snapshot="evening"]')).toHaveCount(1);
-  await page.click('#tabs button[data-tab="dashboard"]');
+  await openTab(page, 'dashboard');
   await page.click('#runsClear');
   await page.locator('#groups .bw[data-button="demo-40m"] .mbtn').click();
   await expect(page.locator('#runList details.run').first().locator('.rs')).toHaveText('done');
-  await page.click('#tabs button[data-tab="snapshots"]');
+  await openTab(page, 'snapshots');
   await page.locator('#snapRows tr[data-snapshot="evening"] button', { hasText: 'Load' }).click();
   await expect(page.locator('#snapPreview .snapb.chg').first()).toBeVisible();
   await shot(page.locator('#snapPreview'), 'snapshot-preview');
@@ -190,7 +191,7 @@ test('overview, emergency stop, snapshot preview, token rights, make real', asyn
   await shot(page.locator('.card', { has: page.locator('#snapFromFile') }), 'snapshot-list');
 
   // API tokens with rights, example URLs
-  await page.click('#tabs button[data-tab="settings"]');
+  await openTab(page, 'settings');
   await page.click('#tokAdd');
   await page.click('dialog[open] .wizplain'); // phase 12: the plain form behind the wizard
   await page.fill('#tName', 'StreamDeck');
@@ -213,7 +214,7 @@ test('wizards and help: help popover, device, radio, button and check wizards', 
   await login(page);
   const cfg = (await (await page.request.get('/api/config')).json()).config;
   const ant = cfg.devices.find((d) => d.id === 'demo-ant');
-  await page.click('#tabs button[data-tab="settings"]');
+  await openTab(page, 'settings');
   await page.evaluate(() => document.querySelectorAll('.toast').forEach((t) => t.remove()));
   await page.locator('h2[data-help-at="devices"]').scrollIntoViewIfNeeded();
   await page.click('h2[data-help-at="devices"] .hlp');
@@ -268,7 +269,7 @@ test('wizards and help: help popover, device, radio, button and check wizards', 
   await page.click('#btnEditor button:has-text("Close")');
 
   // radio wizard: band rules
-  await page.click('#tabs button[data-tab="flex"]');
+  await openTab(page, 'flex');
   await page.click('#flexAdd');
   await page.click('#flexWizard [data-choice="sim"]');
   await page.click('#flexWizardNext');
@@ -300,7 +301,7 @@ test('phase 14: chains, bank view, FlexRadio, settings, log and the Help tab', a
   await shot(page.locator('#runs'), 'run-queued');
   await ptt(false);
   await expect(page.locator('#queue')).toBeHidden({ timeout: 15000 });
-  await page.click('#tabs button[data-tab="settings"]');
+  await openTab(page, 'settings');
   await shot(page.locator('.card', { has: page.locator('#btnRows') }), 'buttons-card');
   await page.click('#btnRows tr[data-button="demo-amp-on"] button:has-text("Edit")');
   await expect(page.locator('#btnEditor')).toBeVisible();
@@ -308,23 +309,23 @@ test('phase 14: chains, bank view, FlexRadio, settings, log and the Help tab', a
   await page.click('#btnEditor button:has-text("Close")');
 
   // devices: bank view and the plain device form
-  await page.click('#tabs button[data-tab="devices"]');
+  await openTab(page, 'devices');
   await expect(page.locator('#bankList .devblock').first()).toBeVisible();
   await page.waitForTimeout(500);
   await clean();
   await shot(page.locator('#bankList .devblock').first(), 'bank-view');
-  await page.click('#tabs button[data-tab="settings"]');
+  await openTab(page, 'settings');
   await page.click('#devRows tr[data-device="demo-ant"] button:has-text("Edit")');
   await shot(page.locator('dialog[open]'), 'device-form');
   await page.click('dialog[open] button:has-text("Cancel")');
 
   // FlexRadio: radio card; listener: radios, rule list, rule form
-  await page.click('#tabs button[data-tab="flex"]');
+  await openTab(page, 'flex');
   const radio = page.locator('#flexList .devblock').first();
   await expect(radio).toContainText('online', { timeout: 15000 });
   await clean();
   await shot(radio, 'flex-radio');
-  await page.click('#tabs button[data-tab="listener"]');
+  await openTab(page, 'listener');
   await expect(page.locator('#lsnRadios tr[data-slice="A"]')).toBeVisible();
   await expect(page.locator('#fireRows tr').first()).toBeVisible();
   await clean();
@@ -371,12 +372,12 @@ test('phase 14: chains, bank view, FlexRadio, settings, log and the Help tab', a
   socket.close();
 
   // settings: users, network; log tab
-  await page.click('#tabs button[data-tab="settings"]');
+  await openTab(page, 'settings');
   await page.fill('#uName', 'operator1');
   await shot(page.locator('.card', { has: page.locator('#userForm') }), 'users-card');
   await page.fill('#uName', '');
   await shot(page.locator('#netCard'), 'network-card');
-  await page.click('#tabs button[data-tab="log"]');
+  await openTab(page, 'log');
   await expect(page.locator('#logRows tr').first()).toBeVisible();
   await clean();
   await shot(page, 'log-tab');
