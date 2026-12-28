@@ -507,4 +507,7 @@ Plan: `plan-ssa2.md`. Phase 0 done (../station-sim, tag v0.1.0).
 - Lit button = relays are as its chain leaves them (state, not "last pressed"; no strand field, user chose this 2026-12-28).
 - Runs card: bottom of the dashboard, folded even with runs in it, at most 5 (active ones always); own choice: the heading says
   "1 running" / "1 waiting for TX". UI specs open it with web-tests/tabs.js runsOpen().
+- 80 m SSB / 80 m CW / 160 m buttons (user request 2026-12-28): one antenna on 2x10 pin 3, tuned by DK3BK bank 3 pin 9 / 11 / 8 (the
+  board keeps 8-11 exclusive; pin 10 "40" is not used by any button). Own choice: the tuning relay stays on when the antenna is given
+  back (nobody is connected to it; switching it off would make every button depend on the 2x10 being online).
 - Playwright: every call starts all three web servers, so never run the projects as separate parallel calls: one call with --workers=3.

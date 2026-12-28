@@ -146,7 +146,9 @@ every band button in this order:
 5. Connect your radio to the amplifier, then the amplifier to the antenna.
 
 If one band of both amplifiers goes to a second antenna switch, the button switches the relay there too: check first that the
-other amplifier does not have this antenna, and give your own relay back when you leave the band.
+other amplifier does not have this antenna, and give your own relay back when you leave the band. If this antenna has a tuning
+relay for several bands (for example 80 m SSB, 80 m CW and 160 m), make one button per band and switch the tuning relay after
+that check, before you connect the antenna.
 
 If the band or the amplifier is in use, the run fails at the check, SSA² switches back, and both radios stay where they were.
 Never switch the other amplifier's antenna off without a condition: that is how one station loses its band.

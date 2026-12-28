@@ -72,7 +72,7 @@ test('texts and validation of onlyIf and "off"', () => {
 // ---- two radios, every state they can reach x every button ----
 
 const RADIOS = { r1: { a: 0, b: 6, ptt: 2 }, r2: { a: 2, b: 8, ptt: 1 } };
-const GROUPS = { a: { 1: [63, 4032], 2: [15, 960], 3: [6] }, s: { 0: [64543, 992], 1: [65535] } };
+const GROUPS = { a: { 1: [63, 4032], 2: [15, 960], 3: [6, 3840] }, s: { 0: [64543, 992], 1: [65535] } };
 /**
  * The boards' own rules (BankModel::applyPin): ANY command for a relay of a group switches the others of the group off,
  * "off" for a relay that is off already too. Refused: inner lock (board a, 0-6 ... 5-11 of bank 1), slot lock (board s,
@@ -97,7 +97,7 @@ function route(v, r) {
   if (!amp) return 'free';
   const ant = v[1] & (amp === 'a' ? 63 : 4032);
   const warc = ant & (1 << 3 | 1 << 9) ? `:warc${v[3] & 1}` : '';
-  const port = ant & (1 << 4 | 1 << 11) ? `:port${v[amp === 'a' ? 4 : 5]}` : '';
+  const port = ant & (1 << 4 | 1 << 11) ? `:port${v[amp === 'a' ? 4 : 5]}${v[amp === 'a' ? 4 : 5] & 8 ? `/tune${v[3] & 3840}` : ''}` : '';
   return `${amp}:${Math.log2(ant)}${warc}${port}${amp === 'b' ? `:ptt${v[3] & 6}` : ''}`;
 }
 
@@ -109,6 +109,10 @@ function twoBoards() {
     buttons.push({ id, btn: btn(`${id}-free`, b.free(r)) });
   }
   const h = engineHarness([dev('a', { banks: 4, txSource: 'none' }), dev('s', { txSource: 'none' })], buttons.map((x) => x.btn));
+  // thousands of runs: one frozen configuration instead of a copy for every question
+  const freeze = (o) => { Object.values(o).forEach((x) => { if (x && typeof x === 'object') freeze(x); }); return Object.freeze(o); };
+  const cfg = freeze(structuredClone(h.cfg));
+  h.engine.config = { get: () => cfg };
   for (const id of ['a', 's']) {
     const c = h.conns[id];
     c.switch = async (cmd) => {
@@ -147,14 +151,14 @@ test('two radios: from every state no button changes what the other radio uses; 
       const [otherAmp, otherAnt, otherPort] = route(start, other).split(':');
       const band = BANDS[x.band];
       const port = band && band.port !== undefined ? `port${1 << band.port}` : '';
-      const busy = x.amp && (otherAmp === x.amp || (otherAnt === String(band[x.amp === 'a' ? 'b' : 'a']) && (!port || otherPort === port)));
+      const busy = x.amp && (otherAmp === x.amp || (otherAnt === String(band[x.amp === 'a' ? 'b' : 'a']) && (!port || otherPort.split('/')[0] === port)));
       assert.strictEqual(run.state, busy ? 'failed' : 'done', what);
       assert.strictEqual(Boolean(gray), Boolean(busy), `gray exactly when the chain is refused: ${what}, forecast ${JSON.stringify(gray)}`);
       if (busy) {
         refused += 1;
         assert.deepStrictEqual(end, start, what);
       } else if (x.amp) {
-        const extra = x.band === 'WARC' ? ':warc1' : port && `:${port}`;
+        const extra = x.band === 'WARC' ? ':warc1' : port && `:${port}${band.tune === undefined ? '' : `/tune${1 << band.tune}`}`;
         assert.strictEqual(route(end, RADIOS[x.id]), `${x.amp}:${BANDS[x.band][x.amp]}${extra}${x.amp === 'b' ? `:ptt${1 << RADIOS[x.id].ptt}` : ''}`, what);
       } else assert.strictEqual(route(end, RADIOS[x.id]), 'free', what);
       // lit = exactly the button of what each radio uses now
@@ -164,7 +168,9 @@ test('two radios: from every state no button changes what the other radio uses; 
         if (own) assert.deepStrictEqual(lit, own, `lit after ${what}`);
         else assert.strictEqual(lit.length, 1, `lit of ${id} (${route(end, r)}): ${lit} after ${what}`);
       }
-      if (!seen.has(String(end))) seen.set(String(end), end);
+      // the tuning relays mean nothing while nobody has the 80/160 m antenna: such states count as one
+      const key = String((end[4] | end[5]) & 8 ? end : end.map((v, i) => (i === 3 ? v & ~3840 : v)));
+      if (!seen.has(key)) seen.set(key, end);
     }
   }
   assert.ok(seen.size > 50 && refused > 100, `${seen.size} states, ${refused} refused`);
