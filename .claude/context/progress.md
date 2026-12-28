@@ -478,7 +478,7 @@ Plan: `plan-ssa2.md`. Phase 0 done (../station-sim, tag v0.1.0).
 
 ## Updates over the web folder + folded settings (user decisions 2026-12-28)
 - Source https://dm5xx.hamradioland.de/ssa2/ (public) for the Windows app and Linux servers; Docker stays on GitHub releases.
-  `npm run publish:web -- patch` after every finished change that also goes to the station server (no extra question).
+  `npm run publish:web -- patch` ONLY when the user explicitly asks for a release (2026-12-28: too slow for every upload).
 - Linux: "Install" in Settings > Update; signed package, root helper deploy/linux (architecture.md). JSON data is never in a package;
   new attributes come only through a schema migration with defaults (test: keepsValues in backup.test.js).
 - Settings cards start folded, the browser remembers open ones (public/js/fold.js).
