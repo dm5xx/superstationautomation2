@@ -472,5 +472,6 @@ Plan: `plan-ssa2.md`. Phase 0 done (../station-sim, tag v0.1.0).
 ## Folding header (user decision 2026-12-28)
 - public/js/header.js HeaderMenu: mouse outside = small logo + badges only; inside = tabs too (200 ms delay). Unfolded it lies over
   the page (negative margin, nothing moves under the pointer); STOP / user / Log out never unfold it. No mouse = always whole.
+- Badge row: every item 24 px high, device badges quiet while online (user decision 2026-12-28).
 - UI specs open tabs with web-tests/tabs.js openTab() (folded tabs cannot be clicked directly).
 - Installed on the station server 2026-12-28 (update = git archive over /opt/ssa2/app, node_modules stays).

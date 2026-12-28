@@ -53,6 +53,9 @@ test('header: folds without the mouse, unfolds over the page, STOP stays put', a
   const low = await height();
   const top = await mainTop();
   const stop = await page.locator('#estop').boundingBox();
+  // STOP, link state, user and Log out have the same height
+  const heights = await page.locator('#estop, #live, #who, #logout').evaluateAll((n) => n.map((x) => x.getBoundingClientRect().height));
+  expect(heights).toEqual([24, 24, 24, 24]);
   // resting on STOP does not unfold the header
   await page.mouse.move(stop.x + 5, stop.y + 5);
   await page.waitForTimeout(500);

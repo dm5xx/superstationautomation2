@@ -224,7 +224,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
 - **serve-demo.js (17)**
 - **serve.js (48)**
 - **tabs.js (11)**
-- **ui.spec.js (871)**
+- **ui.spec.js (874)**
 
 ### tools/
 
@@ -238,7 +238,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
 
 - **index.html (377)**
 - **recovery.html (44)**
-- style.css (403)
+- style.css (411)
 
 ### public/js/
 
