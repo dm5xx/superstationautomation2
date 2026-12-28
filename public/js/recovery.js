@@ -44,7 +44,7 @@ class RecoveryPage {
     try {
       const p = await Api.post('/api/recovery/preview', { name });
       $('recSummary').textContent = `SSA² ${p.app ? p.app.version : '?'}: ${p.devices} devices, ${p.flexRadios} Flex radios, `
-        + `${p.buttons} buttons, ${p.groups} groups, ${p.users} users, ${p.tokens} tokens, ${p.snapshots.length} snapshots.`;
+        + `${p.buttons} buttons, ${p.groups} groups, ${p.users} users, ${p.snapshots.length} snapshots.`;
       $('recBtn').disabled = false;
     } catch (e) {
       $('recSummary').textContent = `This backup cannot be restored: ${e.message}`;

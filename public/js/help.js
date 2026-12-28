@@ -98,14 +98,20 @@
     },
     users: {
       title: 'Users',
-      text: ['Admin: may change everything. Operator: may press buttons, switch relays, save and load snapshots, switch Flex rules on and off, use the override and the emergency stop and move the overview boxes, but not change the setup, users, tokens or backups.'],
+      text: ['Admin: may change everything. Operator: may press buttons, switch relays, save and load snapshots, switch Flex rules on and off, use the override and the emergency stop and move the overview boxes, but not change the setup, users, remote access or backups.'],
       manual: 'settings.md#users-and-roles',
     },
-    tokens: {
-      title: 'API tokens',
-      text: ['A token lets a StreamDeck, a script or a home automation start things in SSA² with one web address (GET /execute), without a login.',
-        'Each token has its own rights, can be switched off, limited to a date range or to times of the week. Anybody who knows the token can use it, so give each tool its own token.'],
-      manual: 'remote-control.md#api-tokens',
+    remote: {
+      title: 'Remote access',
+      text: ['SSA² opens a line to a Caesar Portal on the internet. You then reach it in any browser under the name the portal gives it, without port forwarding or VPN.',
+        'After the first save, enter the id and the key at the portal. The key is shown only once; "New key" makes another one.'],
+      manual: 'remote-control.md#remote-access-over-the-caesar-portal',
+    },
+    execute: {
+      title: 'StreamDeck and scripts',
+      text: ['A StreamDeck, a script or a home automation starts things in SSA² with one web address (GET /execute). In your own network no login is needed, so everybody there can use it.',
+        'From outside it works over the portal, with the user and password of the portal.'],
+      manual: 'remote-control.md#streamdeck-and-scripts',
     },
     webhooks: {
       title: 'Notifications (webhooks)',
@@ -115,7 +121,7 @@
     },
     backup: {
       title: 'Backup',
-      text: ['A backup is one file with the whole station: devices, radios, buttons, groups, snapshots, users and tokens. Keep it somewhere safe.',
+      text: ['A backup is one file with the whole station: devices, radios, buttons, groups, snapshots and users. Keep it somewhere safe.',
         'Restore replaces everything with the content of the file and logs everybody out. The run log is not part of a backup.'],
       manual: 'backup-and-data.md#backups',
     },
@@ -132,7 +138,7 @@
     },
     clone: {
       title: 'Clone',
-      text: ['Copies the WHOLE station from or to another SSA² over the network. You need the address of the other SSA² and a token with the "Clone" right from there.',
+      text: ['Copies the WHOLE station from or to another SSA² over the network. You need the address of the other SSA² and the name and password of an admin there; they are not stored.',
         'You see a preview first; the station that receives is backed up before it is replaced. Network settings are not copied.'],
       manual: 'backup-and-data.md#cloning-a-whole-station',
     },
@@ -143,7 +149,7 @@
     },
     audit: {
       title: 'Audit log',
-      text: ['Who changed what and when: setup changes, users, tokens, imports, restores, resets. One list per month, kept for 12 months. Values such as addresses are not written here.'],
+      text: ['Who changed what and when: setup changes, users, remote access, imports, restores, resets. One list per month, kept for 12 months. Values such as addresses are not written here.'],
       manual: 'backup-and-data.md#audit-log-who-changed-what',
     },
     network: {
@@ -331,23 +337,6 @@
       manual: 'wizards.md#checks',
     },
 
-    // ---------- tokens ----------
-    'token.rights': {
-      title: 'Token rights',
-      text: ['What this token may do over /execute: fire buttons, load snapshots, switch Flex rules on/off, switch a single relay or bank, emergency stop. Give each token only what its tool needs.'],
-      manual: 'remote-control.md#api-tokens',
-    },
-    'token.clone': {
-      title: 'Clone right',
-      text: ['Only for "Clone to or from another SSA²": a token with this right can read and replace the WHOLE station, users included. Keep it secret and switch it off when the clone is done.'],
-      manual: 'backup-and-data.md#cloning-a-whole-station',
-    },
-    'token.limits': {
-      title: 'Validity and usage times',
-      text: ['Valid from/until limits the token to a date range. Time windows limit it to days of the week and hours (server time), e.g. Mon-Fri 08:00-20:00. A window whose end is before its start runs over midnight. No window = any time.'],
-      manual: 'remote-control.md#api-tokens',
-    },
-
     // ---------- wizards ----------
     'wizard.chain': {
       title: 'Chain templates',
@@ -364,11 +353,6 @@
       title: 'Check templates',
       text: ['Pick what the chain should wait for. "Wait up to" 0 checks once; a longer time checks every half second until the condition is met or the time is up.'],
       manual: 'wizards.md#checks',
-    },
-    'wizard.tokenUse': {
-      title: 'What is the token for?',
-      text: ['The choice ticks the rights a typical tool needs. You can change the ticks on the next page.'],
-      manual: 'remote-control.md#api-tokens',
     },
     'wizard.firstStart': {
       title: 'How to start',

@@ -89,13 +89,13 @@ for (const configFile of ['config-v1.json', 'config-v2.json', 'config-v3.json', 
     const backups = new BackupStore({ store, clock });
     const res = await new DataUpgrade({ store, backups, clock, app: APP }).run();
     assert.strictEqual(res.from, '0.1.2');
-    assert.deepStrictEqual(res.migrated, ['config.json', 'tokens.json']);
-    assert.deepStrictEqual(readJson(dir, 'tokens.json').tokens.map((x) => [x.name, x.clone]), [['StreamDeck', false]], 'tokens v1 -> v3: no clone right');
-    assert.deepStrictEqual(readJson(dir, 'tokens.json').tokens[0].rights, ['fire'], 'tokens v2 -> v3: only "fire buttons"');
+    assert.deepStrictEqual(res.migrated, ['config.json']);
+    assert.strictEqual(fs.existsSync(path.join(dir, 'tokens.json')), false, 'the API tokens of older versions are deleted');
     assert.match(res.backup, /^pre-update-0\.1\.2-0\.2\.0-20261215-100000-000\.json$/);
     const saved = readJson(dir, `backups/${res.backup}`);
     assert.deepStrictEqual(saved.config, before, 'the backup holds the file as it was');
     assert.strictEqual(saved.kind, 'pre-update');
+    assert.strictEqual(saved.tokens, undefined);
     assert.strictEqual(saved.app.version, '0.1.2');
     assert.strictEqual(saved.snapshots.length, 1);
     const now = readJson(dir, 'config.json');
@@ -140,11 +140,8 @@ test('data upgrade refuses newer, invalid and unreadable data and changes nothin
   const cases = [
     ['config.json', { ...validConfig(), schemaVersion: CONFIG_VERSION + 1 }, 'newer'],
     ['users.json', { schemaVersion: 2, users: [] }, 'newer'],
-    ['tokens.json', { schemaVersion: 4, tokens: [] }, 'newer'],
-    ['tokens.json', { schemaVersion: 99, tokens: [] }, 'newer'],
     ['snapshots/x.json', { schemaVersion: 7, name: 'x' }, 'newer'],
     ['config.json', { ...validConfig(), devices: [{ id: 'broken' }] }, 'invalid'],
-    ['tokens.json', { schemaVersion: 1, tokens: [{ id: 1 }] }, 'invalid'],
     ['users.json', { schemaVersion: 1, users: 'x' }, 'invalid'],
     ['users.json', { schemaVersion: 1, users: [{ name: 7, role: 'admin', hash: 'h' }] }, 'invalid'],
     ['config.json', { schemaVersion: 'x' }, 'invalid'],
@@ -162,16 +159,16 @@ test('data upgrade refuses newer, invalid and unreadable data and changes nothin
     assert.deepStrictEqual(backupFiles(dir), [], `${file}: no backup written`);
   }
   const dir = oldData(t);
-  fs.writeFileSync(path.join(dir, 'tokens.json'), '{broken');
+  fs.writeFileSync(path.join(dir, 'users.json'), '{broken');
   const store = new JsonFileStore(dir);
   await assert.rejects(new DataUpgrade({ store, backups: new BackupStore({ store, clock: fakeClock() }), clock: fakeClock(), app: APP }).run(),
-    (e) => e.reason === 'unreadable' && e.part === 'tokens.json' && /cannot be read/.test(e.message));
+    (e) => e.reason === 'unreadable' && e.part === 'users.json' && /cannot be read/.test(e.message));
   // a broken snapshot file never stopped a start
   const ok = oldData(t, { configFile: 'config-v4.json' });
   fs.writeFileSync(path.join(ok, 'snapshots', 'bad.json'), 'nope');
   const s2 = new JsonFileStore(ok);
   const r = await new DataUpgrade({ store: s2, backups: new BackupStore({ store: s2, clock: fakeClock() }), clock: fakeClock(), app: APP }).run();
-  assert.deepStrictEqual(r.migrated, ['config.json', 'tokens.json']);
+  assert.deepStrictEqual(r.migrated, ['config.json']);
 });
 
 test('recovery service: matching pre-update backup on a downgrade, restore only for an admin, pre-restore backup', async (t) => {
@@ -280,18 +277,4 @@ test('replaceSnapshots: a name that differs only in case survives on a case-inse
   };
   await replaceSnapshots(store, [{ name: 'cqww' }, { name: 'new' }]);
   assert.deepStrictEqual([...files.values()].sort(), ['cqww.json', 'new.json']);
-});
-
-test('tokens v2 -> v3: clone flag stays, rights ["fire"]; a v3 document is left as it is', () => {
-  const { tokensMigrations } = require('../src/core/model/Migrations');
-  const { TokenService } = require('../src/core/auth/TokenService');
-  const { doc, migrated } = tokensMigrations.run(fixture('tokens-v2.json'));
-  assert.ok(migrated);
-  assert.deepStrictEqual(doc.tokens.map((x) => [x.name, x.clone, x.rights]), [['StreamDeck', false, ['fire']], ['Clone', true, ['fire']]]);
-  assert.deepStrictEqual(TokenService.validateDoc(doc), []);
-  const v3 = structuredClone(doc);
-  v3.tokens[0].rights = ['snapshot', 'stop'];
-  const again = tokensMigrations.run(v3);
-  assert.strictEqual(again.migrated, false);
-  assert.deepStrictEqual(again.doc.tokens[0].rights, ['snapshot', 'stop']);
 });

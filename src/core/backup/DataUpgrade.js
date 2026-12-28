@@ -1,6 +1,5 @@
 'use strict';
-const { configMigrations, usersMigrations, tokensMigrations, snapshotMigrations } = require('../model/Migrations');
-const { TokenService } = require('../auth/TokenService');
+const { configMigrations, usersMigrations, snapshotMigrations } = require('../model/Migrations');
 const { UserService } = require('../auth/UserService');
 const { envelope, prepareConfig, readRaw, usableSnapshots } = require('./BackupFormat');
 
@@ -23,7 +22,8 @@ class StartupError extends Error {
  * 2. anything newer than this software, unreadable or invalid -> StartupError, nothing on disk is changed;
  * 3. a version change or a pending migration -> full backup of the old files first
  *    (backups/pre-update-<old>-<new>-<stamp>.json, the last 5 are kept), then the migrated files are written;
- * 4. meta.json records the software version that last ran on this data.
+ * 4. tokens.json of older versions (API tokens in plain text, removed 2026-12-28) is deleted;
+ * 5. meta.json records the software version that last ran on this data.
  */
 class DataUpgrade {
   /** @param {{store, backups:import('./BackupStore').BackupStore, clock, app:{name:string, version:string}}} deps */
@@ -42,18 +42,19 @@ class DataUpgrade {
       throw new StartupError(`${e.file} cannot be read: ${e.message}`, { reason: 'unreadable', part: e.file });
     }
     const out = { from, backup: null, migrated: [] };
-    const fresh = raw.config === null && raw.users === null && raw.tokens === null && raw.snapshots.length === 0;
+    const fresh = raw.config === null && raw.users === null && raw.snapshots.length === 0;
     if (!fresh) {
       const writes = this.#migrate(raw, out.migrated);
       if (out.migrated.length || from !== this.app.version) {
         const doc = envelope({
           kind: 'pre-update', app: { name: this.app.name, version: from || 'unknown' }, clock: this.clock,
-          config: raw.config, users: raw.users, tokens: raw.tokens, snapshots: usableSnapshots(raw.snapshots),
+          config: raw.config, users: raw.users, snapshots: usableSnapshots(raw.snapshots),
         });
         out.backup = await this.backups.save('pre-update', doc, `${from || 'unknown'}-${this.app.version}`);
       }
       for (const [name, doc] of writes) await this.store.write(name, doc);
     }
+    await this.store.remove('tokens.json');
     await this.store.write(META, {
       schemaVersion: META_VERSION, appVersion: this.app.version, startedAt: new Date(this.clock.now()).toISOString(),
     });
@@ -90,12 +91,6 @@ class DataUpgrade {
       step('users.json', usersMigrations, raw.users, (doc) => {
         const issues = UserService.validateDoc(doc);
         if (issues.length) throw new StartupError('users.json is not valid', { reason: 'invalid', part: 'users.json', issues });
-      });
-    }
-    if (raw.tokens !== null) {
-      step('tokens.json', tokensMigrations, raw.tokens, (doc) => {
-        const issues = TokenService.validateDoc(doc);
-        if (issues.length) throw new StartupError('tokens.json is not valid', { reason: 'invalid', part: 'tokens.json', issues });
       });
     }
     for (const { file, doc } of raw.snapshotFiles) {

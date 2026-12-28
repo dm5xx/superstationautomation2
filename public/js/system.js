@@ -1,10 +1,8 @@
 'use strict';
-// Settings, phase 5: "Find devices" (discovery scan), API tokens for /execute (admin), backup/restore (admin) and
+// Settings, phase 5: "Find devices" (discovery scan), remote access (admin), examples for /execute, backup/restore (admin) and
 // the update notice (state from /live "update", switch in config.settings.updateCheck); phase 6: Network card
 // (config.settings.network {lan, port}, applied at the next start of SSA²).
 
-const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-const DAY_NUM = [1, 2, 3, 4, 5, 6, 0]; // JS getDay(): 0 = Sunday
 
 /** One scan (~5 s) on request; results can be added as device / radio with the normal forms. */
 class DiscoveryDialog {
@@ -81,169 +79,83 @@ class DiscoveryDialog {
   }
 }
 
-const isoToLocal = (iso) => {
-  if (!iso) return '';
-  const d = new Date(iso);
-  const p = (n) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
-};
-const localToIso = (v) => (v ? new Date(v).toISOString() : null);
-const windowText = (w) => `${DAY_NUM.filter((d) => w.days.includes(d)).map((d) => DAYS[DAY_NUM.indexOf(d)]).join(' ')} ${w.from}-${w.to}`;
-
-/** Admin page "API tokens": name, token (plain text, copy), on/off, validity period, weekly usage windows. */
-/** /execute rights of a token (phase 11, server TOKEN_RIGHTS) with the example call shown in the card. */
-const TOKEN_RIGHTS = [
-  { key: 'fire', text: 'Fire buttons', query: ['command=<button title or id>'] },
-  { key: 'snapshot', text: 'Load snapshots', query: ['snapshot=<name>', 'snapshot=<name>&reachable=1'], note: 'reachable=1: switch only the reachable devices' },
-  { key: 'flex', text: 'Switch Flex rules on/off', query: ['flex=<radio name or id>&rules=on'] },
-  { key: 'switch', text: 'Switch relays and banks', query: ['device=<name or id>&bank=0&pin=3&on=1', 'device=<name or id>&bank=0&value=8'], note: 'one relay, or the whole bank' },
-  { key: 'stop', text: 'Emergency stop', query: ['stop=all'] },
+/** Settings > StreamDeck and scripts: an example address for every action of /execute. */
+const EXECUTE_CALLS = [
+  { text: 'Press a button', query: ['command=<button title or id>'] },
+  { text: 'Load a snapshot', query: ['snapshot=<name>', 'snapshot=<name>&reachable=1'], note: 'reachable=1: switch only the reachable devices' },
+  { text: 'Switch Flex rules on/off', query: ['flex=<radio name or id>&rules=on'] },
+  { text: 'Switch relays and banks', query: ['device=<name or id>&bank=0&pin=3&on=1', 'device=<name or id>&bank=0&value=8'], note: 'one relay, or the whole bank' },
+  { text: 'Emergency stop', query: ['stop=all'] },
 ];
-
-/** Weekly usage windows of a token: day chips + from/to; @returns {{node:HTMLElement, read:() => object[]}} */
-function windowsEditor(windows) {
-  const list = el('div', { id: 'tWindows' });
-  const addWin = el('button', { className: 'x mini', type: 'button', id: 'tAddWin', textContent: 'Add time window' });
-  const renderWin = (w) => {
-    const days = DAYS.map((d, i) => el('button', { type: 'button', className: `chip ${w.days.includes(DAY_NUM[i]) ? 'on' : ''}`, textContent: d }));
-    days.forEach((b) => b.addEventListener('click', () => b.classList.toggle('on')));
-    const a = el('input', { type: 'time', value: w.from, required: true, className: 'tfrom' });
-    const b = el('input', { type: 'time', value: w.to, required: true, className: 'tto' });
-    const rm = el('button', { className: 'x d mini', type: 'button', textContent: 'Remove' });
-    const row = el('div', { className: 'row twin' }, el('div', { className: 'chips' }, ...days), a, el('span', { textContent: 'to' }), b, rm);
-    row.read = () => ({ days: DAY_NUM.filter((_, i) => days[i].classList.contains('on')), from: a.value, to: b.value });
-    rm.addEventListener('click', () => row.remove());
-    list.append(row);
-  };
-  windows.forEach(renderWin);
-  addWin.addEventListener('click', () => renderWin({ days: [1, 2, 3, 4, 5], from: '08:00', to: '20:00' }));
-  return {
-    node: el('div', {}, list, addWin, el('p', { className: 'l', textContent: 'No time window = any time. A window whose end is before its start runs over midnight.' })),
-    read: () => [...list.querySelectorAll('.twin')].map((r) => r.read()),
-  };
+function showExecuteCalls() {
+  $('exUrls').replaceChildren(...EXECUTE_CALLS.map((r) => el('li', {}, `${r.text}${r.note ? ` (${r.note})` : ''}:`,
+    ...r.query.map((q) => el('div', { className: 'pv br', textContent: `${location.origin}/execute?${q}` })))));
+  $('statusUrl').textContent = `${location.origin}/api/status`;
 }
 
-class TokensCard {
-  constructor(shell) {
-    this.shell = shell;
-    this.tokens = [];
-    this.server = null;
-    $('tokAdd').addEventListener('click', () => TokenWizard.open(this));
+/** Settings > Remote access: the line to the Caesar Portal (admin). A new key is shown once, right after it was made. */
+class RemoteCard {
+  constructor() {
+    this.state = null;
+    this.timer = null;
+    $('rmSave').addEventListener('click', () => this.#save(false));
+    $('rmNew').addEventListener('click', () => {
+      if (confirm('Make a new key? The portal refuses this SSA² until you have entered the new key there.')) this.#save(true);
+    });
+    $('rmCopyKey').addEventListener('click', () => copyText($('rmPairKey').textContent, $('rmCopyKey'), $('rmPairKey')));
+    $('rmCopyCmd').addEventListener('click', () => copyText($('rmCmd').textContent, $('rmCopyCmd'), $('rmCmd')));
   }
 
+  /** Settings opened: fills the form, then follows the state while the page shows it. */
   async load() {
+    $('rmPair').hidden = true;
+    if (await this.#refresh()) this.#fill();
+  }
+
+  async #refresh() {
+    clearTimeout(this.timer);
     try {
-      const r = await Api.get('/api/tokens');
-      this.tokens = r.tokens;
-      this.server = r.server;
-      this.render();
+      this.state = await Api.get('/api/relay');
     } catch (e) {
-      Toast.show(e.message, 'err');
+      $('rmState').textContent = e.message;
+      return false;
     }
+    this.#show();
+    return true;
   }
 
-  render() {
-    $('tokUrls').replaceChildren(...TOKEN_RIGHTS.map((r) => el('li', {}, `${r.text}${r.note ? ` (${r.note})` : ''}:`,
-      ...r.query.map((q) => el('div', { className: 'pv br', textContent: `${location.origin}/execute?${q}&token=<token>` })))));
-    $('statusUrl').textContent = `${location.origin}/api/status`;
-    if (this.server) {
-      const off = this.server.offsetMin;
-      const tz = `UTC${off >= 0 ? '+' : '-'}${String(Math.floor(Math.abs(off) / 60)).padStart(2, '0')}:${String(Math.abs(off) % 60).padStart(2, '0')}`;
-      $('tokTz').textContent = `Usage times are in the server's time: ${this.server.timeZone} (${tz}).`;
-    }
-    $('tokEmpty').hidden = this.tokens.length > 0;
-    $('tokRows').replaceChildren(...this.tokens.map((t) => {
-      const copy = el('button', { className: 'x mini', type: 'button', textContent: 'Copy' });
-      copy.addEventListener('click', () => copyText(t.token, copy, copy.parentElement.querySelector('.tok')));
-      const onoff = el('button', { className: `x mini ${t.enabled ? '' : 'p'}`, type: 'button', textContent: t.enabled ? 'Disable' : 'Enable' });
-      onoff.addEventListener('click', () => this.#save(t.id, { enabled: !t.enabled }, `${t.name} ${t.enabled ? 'disabled' : 'enabled'}.`));
-      const edit = el('button', { className: 'x', type: 'button', textContent: 'Edit' });
-      edit.addEventListener('click', () => this.edit(t));
-      const del = el('button', { className: 'x d', type: 'button', textContent: 'Delete' });
-      del.addEventListener('click', () => this.remove(t));
-      const period = [t.validFrom ? `from ${new Date(t.validFrom).toLocaleString()}` : '', t.validUntil ? `until ${new Date(t.validUntil).toLocaleString()}` : ''].filter(Boolean).join(' ');
-      const times = [period, ...t.windows.map(windowText)].filter(Boolean).join('; ') || 'any time';
-      const rights = TOKEN_RIGHTS.filter((r) => t.rights.includes(r.key)).map((r) => r.text.toLowerCase()).join(', ') || 'no /execute right';
-      const row = el('tr', {}, el('td', {}, t.name, t.clone ? el('span', { className: 'b clone', textContent: 'clone', title: 'May read and replace the whole station' }) : null,
-        el('div', { className: 'l tokrights', textContent: rights })),
-        el('td', {}, el('span', { className: 'pv br tok', textContent: t.token }), ' ', copy),
-        el('td', {}, el('span', { className: `b ${t.enabled ? 'connected' : 'disconnected'}`, textContent: t.enabled ? 'on' : 'off' }), ' ', onoff),
-        el('td', { className: 'l', textContent: times }),
-        el('td', { className: 'l', textContent: t.lastUsedAt ? `${new Date(t.lastUsedAt).toLocaleString()}${t.lastUsedIp ? ` (${t.lastUsedIp})` : ''}` : 'never' }),
-        el('td', { className: 'w1' }, edit), el('td', { className: 'w1' }, del));
-      row.dataset.token = t.name;
-      return row;
-    }));
+  #fill() {
+    $('rmOn').checked = this.state.enabled;
+    $('rmUrl').value = this.state.url;
   }
 
-  async #save(id, body, text) {
+  #show() {
+    const s = this.state;
+    const text = { off: 'Off.', connecting: 'Connecting ...', connected: 'Connected to the portal.', waiting: 'Not connected, trying again.' }[s.state];
+    $('rmState').textContent = s.error ? `${text} Last problem: ${s.error}.` : text;
+    $('rmState').className = `l ${s.state === 'waiting' ? 'warn' : ''}`;
+    $('rmId').value = s.id;
+    $('rmNew').hidden = !s.tokenSet;
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => { if ($('rmState').offsetParent) this.#refresh(); }, 3000);
+  }
+
+  async #save(newToken) {
+    const enabled = $('rmOn').checked;
+    const remote = location.protocol === 'https:';
+    if (remote && (!enabled || newToken) && !confirm('You may be connected over the portal right now. This ends the connection. Continue?')) return;
     try {
-      await Api.put(`/api/tokens/${encodeURIComponent(id)}`, body);
-      Toast.show(text);
-      await this.load();
-    } catch (e) {
-      Toast.show(e.message, 'err', 7000);
-    }
-  }
-
-  /** Creates a token (wizard); @returns {Promise<object>} the new token */
-  async create(body) {
-    const t = await Api.post('/api/tokens', body);
-    Toast.show(`Token ${body.name} saved.`);
-    await this.load();
-    return t;
-  }
-
-  /** `preset` (new token only): values from the token wizard ("Use the plain form"). */
-  edit(token, preset = null) {
-    const t = token ? clone(token) : { name: '', enabled: true, clone: false, rights: ['fire'], validFrom: null, validUntil: null, windows: [], ...(preset || {}) };
-    const rightBoxes = TOKEN_RIGHTS.map((r) => {
-      const box = el('input', { type: 'checkbox', checked: t.rights.includes(r.key) });
-      box.dataset.right = r.key;
-      return el('label', { className: 'chk' }, box, r.text);
-    });
-    const name = el('input', { id: 'tName', value: t.name, required: true, maxLength: 40, placeholder: 'e.g. StreamDeck' });
-    const enabled = el('input', { type: 'checkbox', id: 'tEnabled', checked: t.enabled });
-    const cloneRight = el('input', { type: 'checkbox', id: 'tClone', checked: Boolean(t.clone) });
-    const from = el('input', { type: 'datetime-local', id: 'tFrom', value: isoToLocal(t.validFrom) });
-    const until = el('input', { type: 'datetime-local', id: 'tUntil', value: isoToLocal(t.validUntil) });
-    const wins = windowsEditor(t.windows);
-    const regen = el('input', { type: 'checkbox', id: 'tRegen' });
-    const tz = this.server ? ` (${this.server.timeZone})` : '';
-    formDialog({
-      title: token ? `Token ${token.name}` : 'New API token',
-      wide: true,
-      rows: [...field('Name', name), el('span'), el('label', { className: 'chk' }, enabled, 'enabled'),
-        el('label', {}, 'May', Help.icon('token.rights')), el('div', { className: 'evts', id: 'tRights' }, ...rightBoxes),
-        el('span'), el('label', { className: 'chk', title: 'Only for "Clone to or from another SSA²"' }, cloneRight,
-          'Clone: may read and replace the WHOLE station (for another SSA²; keep this token secret)', Help.icon('token.clone')),
-        ...field('Valid from', from), ...field('Valid until', until),
-        el('label', {}, `Usage times${tz}`, Help.icon('token.limits')), wins.node,
-        ...(token ? [el('span'), el('label', { className: 'chk' }, regen, 'issue a new token (the old one stops working)')] : [])],
-      onOk: async () => {
-        const body = {
-          name: name.value.trim(), enabled: enabled.checked, clone: cloneRight.checked, validFrom: localToIso(from.value), validUntil: localToIso(until.value),
-          rights: rightBoxes.map((l) => l.firstChild).filter((b) => b.checked).map((b) => b.dataset.right),
-          windows: wins.read(),
-        };
-        if (token) {
-          if (regen.checked) body.regenerate = true;
-          await Api.put(`/api/tokens/${encodeURIComponent(token.id)}`, body);
-        } else {
-          await Api.post('/api/tokens', body);
-        }
-        Toast.show(`Token ${body.name} saved.`);
-        await this.load();
-      },
-    });
-  }
-
-  async remove(t) {
-    if (!confirm(`Delete token ${t.name}? Callers using it get "unknown token".`)) return;
-    try {
-      await Api.del(`/api/tokens/${encodeURIComponent(t.id)}`);
-      Toast.show(`Token ${t.name} deleted.`);
-      await this.load();
+      const r = await Api.post('/api/relay', { enabled, url: $('rmUrl').value.trim(), newToken });
+      this.state = r;
+      this.#fill();
+      this.#show();
+      if (r.token) {
+        $('rmPairId').textContent = r.id;
+        $('rmPairKey').textContent = r.token;
+        $('rmCmd').textContent = `relay-admin adddevice ${r.id} ${r.token} <name> <portal user>`;
+      }
+      $('rmPair').hidden = !r.token;
+      Toast.show('Remote access saved.');
     } catch (e) {
       Toast.show(e.message, 'err', 7000);
     }

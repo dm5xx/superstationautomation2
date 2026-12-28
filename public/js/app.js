@@ -163,7 +163,8 @@ class Shell {
     this.flexView = new FlexView(this, this.live);
     this.listenerView = new ListenerView(this, this.live);
     this.discovery = new DiscoveryDialog(this.devicesCard, this.flexView);
-    this.tokensCard = new TokensCard(this);
+    this.remoteCard = new RemoteCard();
+    showExecuteCalls();
     this.backupCard = new BackupCard(this);
     this.updateCard = new UpdateCard(this, this.live);
     this.networkCard = new NetworkCard(this.live);
@@ -302,7 +303,7 @@ class Shell {
     document.querySelectorAll('main > section').forEach((s) => s.classList.toggle('on', s.id === `tab-${tab}`));
     if (tab === 'dashboard') this.dashboard.render();
     if (tab === 'settings' && this.can('users.manage')) this.usersCard.load();
-    if (tab === 'settings' && this.can('tokens.manage')) this.tokensCard.load();
+    if (tab === 'settings' && this.can('relay.manage')) this.remoteCard.load();
     if (tab === 'settings' && this.can('config.write')) this.networkCard.load();
     if (tab === 'settings' && this.can('config.write')) this.restartCard.load();
     if (tab === 'settings' && this.can('config.write')) this.notifyCard.load();

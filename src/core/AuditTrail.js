@@ -46,7 +46,7 @@ function describeConfigChange(prev, next) {
 }
 
 /**
- * Config audit log (plan phase 10, user decision 2026-12-15): who changed what in configuration, users, tokens,
+ * Config audit log (plan phase 10, user decision 2026-12-15): who changed what in configuration, users, remote access,
  * restores, imports, resets, clones. Own log files (audit/YYYY-MM.jsonl, 12 months), admin view in Settings.
  * Entry: {t, user, action, text, lines?}. Writing never throws (errors go to onLogError).
  */

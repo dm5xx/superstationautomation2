@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { HttpError } = require('./Router');
 const { can } = require('../core/auth/Roles');
+const { TUNNEL_HEADERS } = require('../core/relay/RelayService');
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
@@ -21,16 +22,18 @@ const SECURITY_HEADERS = {
 /**
  * HTTP front: the REST API under /api (routes from ApiRoutes) and the static UI from public/ plus the few core
  * files shared with the browser (`sharedFiles`, URL -> file) and whole folders (`sharedDirs`, URL prefix ending in
- * "/" -> folder, e.g. the manual under /manual/); nothing else is served. GET /execute (API token) goes
- * through the router as well. Routes may set `maxBody` (default 1 MiB) and `cors` (Access-Control-Allow-Origin: *). Resolves the session
+ * "/" -> folder, e.g. the manual under /manual/); nothing else is served. GET /execute goes through the router as
+ * well. Requests with the `tunnelKey` of this process came over the Caesar Portal: ctx.ip is the browser there and
+ * ctx.portalUser the login at the portal (else null). Routes may set `maxBody` (default 1 MiB) and `cors` (Access-Control-Allow-Origin: *). Resolves the session
  * cookie to a user before a route runs and enforces its permission.
  */
 class HttpServer {
   /**
    * @param {{router: import('./Router').Router, publicDir: string, sessions: object, users: object,
-   *          sharedFiles?: Object<string,string>, sharedDirs?: Object<string,string>, log?: (msg:string) => void}} deps
+   *          sharedFiles?: Object<string,string>, sharedDirs?: Object<string,string>, tunnelKey?: string|null, log?: (msg:string) => void}} deps
    */
-  constructor({ router, publicDir, sessions, users, sharedFiles = {}, sharedDirs = {}, log = (m) => console.error(m) }) {
+  constructor({ router, publicDir, sessions, users, sharedFiles = {}, sharedDirs = {}, tunnelKey = null, log = (m) => console.error(m) }) {
+    this.tunnelKey = tunnelKey;
     this.router = router;
     this.publicDir = path.resolve(publicDir);
     this.sharedFiles = sharedFiles;
@@ -68,14 +71,14 @@ class HttpServer {
     try {
       const ctx = {
         req, res, params, query: url.searchParams, user, sid: user ? sid : null,
-        ip: req.socket.remoteAddress || '',
+        ...this.#caller(req),
         can: (perm) => Boolean(user) && can(user.role, perm),
         body: null,
         auth: null,
         setSession: (id, maxAgeMs) => this.#setCookie(res, id, maxAgeMs),
         status: null, // a handler may set e.g. 202
       };
-      // public routes with their own credentials (API token) check them BEFORE the body is read
+      // public routes with their own credentials (clone: admin login) check them BEFORE the body is read
       if (route.opts.auth) ctx.auth = await route.opts.auth(ctx);
       ctx.body = await this.#body(req, route.opts.maxBody || MAX_BODY);
       const result = await route.handler(ctx);
@@ -87,7 +90,7 @@ class HttpServer {
       if (e.issues) body.issues = e.issues;
       if (e.extra) Object.assign(body, e.extra);
       if (e.headers) for (const [k, v] of Object.entries(e.headers)) res.setHeader(k, v);
-      if (!req.readableEnded) req.resume(); // body refused (token) or too large: discard the rest unread, no memory
+      if (!req.readableEnded) req.resume(); // body refused (login) or too large: discard the rest unread, no memory
       this.#json(res, status, body);
     }
   }
@@ -98,6 +101,15 @@ class HttpServer {
     const name = sid ? this.sessions.touch(sid) : null;
     const record = name ? this.users.find(name) : null;
     return record ? { sid, user: { name: record.name, role: record.role } } : { sid: null, user: null };
+  }
+
+  /** Where a request comes from: {ip, portalUser}. */
+  #caller(req) {
+    const h = req.headers;
+    if (this.tunnelKey && h[TUNNEL_HEADERS.key] === this.tunnelKey) {
+      return { ip: h[TUNNEL_HEADERS.ip] || '', portalUser: h[TUNNEL_HEADERS.user] || '' };
+    }
+    return { ip: req.socket.remoteAddress || '', portalUser: null };
   }
 
   #statusOf(e) {

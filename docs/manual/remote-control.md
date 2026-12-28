@@ -1,49 +1,70 @@
-# Remote control: StreamDeck, scripts, status displays
+# Remote control: from anywhere, StreamDeck, scripts, status displays
 
-Other programs can control SSA² with one simple web address (an HTTP GET): a StreamDeck button, a home automation
-system, a script. They need an **API token**. To only **show** the station state (for example on a second screen),
-no token is needed.
+This chapter has three parts:
 
-## API tokens
+- open SSA² in a browser **from anywhere**, over a [Caesar Portal](#remote-access-over-the-caesar-portal),
+- let a **StreamDeck, a home automation or a script** [press buttons](#streamdeck-and-scripts),
+- only **show** the [station state](#station-status-for-displays), for example on a second screen.
 
-Admins create tokens under **Settings > API tokens > New token**. The wizard first asks what will use the token
-(StreamDeck, home automation, emergency stop key, another SSA²) and ticks the matching rights for you; see
-[Wizards and help](wizards.md#api-tokens). **Use the plain form** (or **Edit** later) shows all fields at once:
+## Remote access over the Caesar Portal
 
-![A new token that may fire buttons, load snapshots and press the emergency stop](img/token-rights.png)
+A Caesar Portal is a small server on the internet, the same one the DeviceClass3 / caesar boards use. SSA² connects
+**out** to the portal and keeps that line open. You need no port forwarding, no VPN and no fixed IP address at home.
 
-- **Name**: so you know later which device uses it (for example "StreamDeck").
-- **May**: what this token is allowed to do. Tick only what the program needs:
-  - **Fire buttons**: start a chain, like a click on the dashboard.
-  - **Load snapshots**: load a [snapshot](snapshots.md).
-  - **Switch Flex rules on/off**: the automatic frequency rules of a FlexRadio.
-  - **Switch relays and banks**: one relay or a whole bank, like a click in the bank view.
-  - **Emergency stop**: like the red STOP button (see [The overview and the emergency stop](overview.md)).
-- **Clone** is a different thing: it lets another SSA² copy or replace this whole station (see
-  [Backups](backup-and-data.md)). Do not tick it for a StreamDeck.
-- **Valid from / until** and **Usage times** limit when the token works, for example only on weekdays from 08:00 to
-  20:00.
+![The remote access card while SSA² is connected](img/remote-card.png)
 
-In the plain form a new token may fire buttons, nothing else, until you tick more.
+1. In SSA², open **Settings > Remote access**. Tick **Connect to the portal**, enter the **portal address** you got from
+   the person who runs the portal (it looks like `wss://relay.example.org/dev`) and click **Save**.
+2. SSA² shows its **id** and its **key**. Give both to the portal: on its admin page, or with the command SSA² shows
+   you. The key is shown **only this once**. If you lose it, click **New key ...** and enter the new one at the portal.
 
-![The token card with the example addresses](img/token-card.png)
+   ![The id and the key for the portal](img/remote-pairing.png)
 
-The card lists an example address for every right, ready to copy. Replace the parts in `<...>`, for example:
+3. Within half a minute the card says **Connected to the portal**. From now on you reach SSA² at
+   `https://<name>.relay.example.org/`. The portal gives it the name.
+
+You log in **twice**: first at the portal, then at SSA² with your normal user. Your role (admin or operator) is the
+same as at home. Choose good passwords for both.
+
+- If the card says **Not connected**, it also shows the last problem. SSA² keeps trying by itself.
+- "The portal does not know this id and key yet" is normal until step 2 is done.
+- The portal must be version 1.4.0 or newer.
+- The key is not part of a backup or a clone. After a factory reset, or on a new computer, pair again.
+
+## StreamDeck and scripts
+
+Other programs can control SSA² with one simple web address (an HTTP GET). The card **Settings > StreamDeck and
+scripts** lists an example address for every action. Replace the parts in `<...>`:
+
+![The card with the example addresses](img/execute-card.png)
 
 ```
-http://192.168.1.10:3000/execute?command=40 m&token=<token>
-http://192.168.1.10:3000/execute?snapshot=evening&token=<token>
-http://192.168.1.10:3000/execute?device=Antenna switch&bank=0&pin=3&on=1&token=<token>
-http://192.168.1.10:3000/execute?stop=all&token=<token>
+http://192.168.1.10:3000/execute?command=40 m
+http://192.168.1.10:3000/execute?snapshot=evening
+http://192.168.1.10:3000/execute?device=Antenna switch&bank=0&pin=3&on=1
+http://192.168.1.10:3000/execute?flex=Flex 6600&rules=on
+http://192.168.1.10:3000/execute?stop=all
 ```
 
+- **In your own network no login is needed.** So everybody in your network can use these addresses. If guests use
+  your network, give them a separate guest WLAN.
+- Calls from the internet are refused, and so are calls that a foreign web page makes in your browser when the browser
+  tells SSA² where they come from.
 - Buttons, devices and radios can be named by their name (upper/lower case does not matter) or their id.
 - `snapshot=<name>&reachable=1` loads the snapshot on the reachable devices only. Without it, SSA² refuses to load
   when a device of the snapshot is offline or missing.
-- Instead of `&token=...` a program may send the header `Authorization: Bearer <token>`.
+- Older versions of SSA² needed an API token here. Addresses that still end with `&token=...` keep working; the token is
+  ignored.
+
+**From outside** the same paths work over the portal. The program sends the user and password **of the portal** with
+the call (HTTP Basic). The portal checks them and does not hand the password on:
+
+```
+curl -u <portal user>:<password> "https://<name>.relay.example.org/execute?command=40%20m"
+```
 
 The same safety rules apply as on the dashboard: SSA² never switches a relay while a device transmits. A chain waits in
-the TX queue; a single relay or bank is refused while its device transmits (a token cannot say "switch anyway").
+the TX queue; a single relay or bank is refused while its device transmits (there is no "switch anyway" here).
 
 What the program gets back:
 
@@ -52,21 +73,19 @@ What the program gets back:
 | 202 | The chain or snapshot has started (follow it on the dashboard). |
 | 200 | Done (Flex rules, relay or bank switched, emergency stop). |
 | 400 | The address is wrong, for example two actions at once or a missing value. |
-| 401 | No token, or an unknown token. |
-| 403 | The token has no right for this, is switched off, or is outside its valid time. |
+| 401 | Over the portal only: portal user or password missing or wrong. |
+| 403 | The call comes from the internet or from a foreign web page. |
 | 404 | No button, snapshot, device or radio with this name. |
 | 409 | Not possible now, for example the device transmits, is offline, or a chain is switching it. |
-| 429 | Too many wrong tokens from this computer: wait a moment. |
-
-Tokens are stored in plain text. Anybody who knows a token can do what it allows: give each program its own token,
-and delete a token you no longer use.
+| 429 | Over the portal only: too many wrong passwords, wait 15 minutes. |
+| 502 | Over the portal only: SSA² is not connected to the portal. |
 
 ## Station status for displays
 
 `http://<address of SSA²>/api/status` returns the current state of the station as JSON: devices (online, latency, bank
 values, TX state, API version of the firmware), Flex radios (frequency, mode, TX, interlock), running and last runs, uptime, version and the
-counters of the [overview](overview.md). The address is shown on the token card.
+counters of the [overview](overview.md). The address is shown on the card **StreamDeck and scripts**.
 
-- No login and no token needed: everybody in your network can read it. It contains no addresses, passwords, tokens
+- No login needed: everybody in your network can read it. It contains no addresses, passwords
   or user names (a run shows only where it came from: ui, execute, flex-rule ...).
 - Web pages on other computers may read it too (CORS is open), so you can build your own status page.

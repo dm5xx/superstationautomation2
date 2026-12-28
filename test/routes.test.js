@@ -6,7 +6,7 @@ const { can } = require('../src/core/auth/Roles');
 const { client } = require('./fixtures');
 const { appHarness } = require('./harness');
 
-// routes without a login (own credentials: login, API token, nothing secret) and routes for every logged-in user
+// routes without a login (own checks: login, clone admin, /execute in the LAN, nothing secret) and routes for every logged-in user
 const PUBLIC = [
   'GET /api/health', 'GET /api/auth/state', 'POST /api/auth/setup', 'POST /api/auth/login', 'GET /api/status',
   'GET /execute', 'GET /api/clone/info', 'GET /api/clone/backup', 'POST /api/clone/restore',

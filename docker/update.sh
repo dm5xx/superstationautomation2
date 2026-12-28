@@ -25,7 +25,7 @@ current=$(sed -n 's/^SSA_VERSION=//p' .env | tail -n 1)
 if ! grep -q '^TZ=' .env; then
   tz=$( (cat /etc/timezone 2>/dev/null || readlink /etc/localtime 2>/dev/null | sed 's|.*/zoneinfo/||') | head -n 1)
   echo "TZ=${tz:-UTC}" >> .env
-  echo "Time zone for the API token windows: ${tz:-UTC} (change TZ in .env if wrong)"
+  echo "Time zone of the log and the daily counters: ${tz:-UTC} (change TZ in .env if wrong)"
 fi
 grep -v '^SSA_VERSION=' .env > .env.tmp || true
 echo "SSA_VERSION=$tag" >> .env.tmp

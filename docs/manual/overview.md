@@ -48,8 +48,7 @@ What STOP does:
 
 ![After STOP: the run shows "stopped", the warning names the user](img/estop-done.png)
 
-Admins and operators may press STOP. A StreamDeck or a script can press it too, with an API token that has the
-"Emergency stop" right: see [Remote control](remote-control.md).
+Admins and operators may press STOP. A StreamDeck or a script can press it too, see [Remote control](remote-control.md#streamdeck-and-scripts).
 
 Good to know: STOP never switches a relay while a device transmits. The rollback goes through the same TX rules as
 every other switching step. If a rollback already waits (for example for a device that transmits), pressing STOP

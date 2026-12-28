@@ -9,7 +9,8 @@ Only admins see the **Settings** tab. It holds everything that sets up your stat
 | Buttons, Groups | make and arrange the buttons | [Buttons and chains](chains.md) |
 | Devices | relay boards | [Devices and the bank view](devices.md) |
 | Users | who may log in and what they may do | below |
-| API tokens | StreamDeck, scripts | [Remote control](remote-control.md) |
+| Remote access | SSA² from anywhere over the Caesar Portal | [Remote control](remote-control.md#remote-access-over-the-caesar-portal) |
+| StreamDeck and scripts | Addresses for other programs | [Remote control](remote-control.md#streamdeck-and-scripts) |
 | Notifications | messages to Slack, Discord, Home Assistant | [When a device goes offline](connection-watch.md) |
 | Backup, Export and import, Clone, Reset, Audit log | keep and move your data | [Backups](backup-and-data.md) |
 | Network | access from other computers | below |
@@ -29,7 +30,7 @@ There are two **roles**:
 - **Admin** may do everything.
 - **Operator** may run the station: press buttons, switch relays, save and load snapshots, switch the Flex rules on
   and off, answer the TX question, use the emergency stop and move the boxes of the overview. An operator cannot
-  change the setup, users, tokens or backups.
+  change the setup, users, remote access or backups.
 
 To add a user, type a name and a password (at least 8 characters), pick the role and click **Create**. In the list
 you can change the role, set a new **Password** or **Delete** the user. There is always at least one admin.

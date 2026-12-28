@@ -21,6 +21,8 @@ Types and public methods per header, line counts, constants and UI functions. Op
   classes: `JsonlRunLog`
 - **LoggerUdpReceiver.js (74)**
   classes: `LoggerUdpReceiver`
+- **RelayTunnel.js (275)**
+  classes: `RelayTunnel`
 - **ScryptHasher.js (37)**
   classes: `ScryptHasher`
 - **SimProcess.js (72)**
@@ -32,14 +34,14 @@ Types and public methods per header, line counts, constants and UI functions. Op
 
 ### src/app/
 
-- **App.js (242)**
+- **App.js (252)**
 - **RecoveryApp.js (77)**
 
 ### src/core/
 
 - **AuditTrail.js (81)**
   classes: `AuditTrail`
-- **BackupService.js (85)**
+- **BackupService.js (84)**
   classes: `BackupService`
 - **ConfigService.js (113)**
   classes: `ConflictError, ConfigService`
@@ -58,26 +60,24 @@ Types and public methods per header, line counts, constants and UI functions. Op
   classes: `UpdateChecker`
 - **WebhookNotifier.js (134)**
   classes: `WebhookNotifier`
-- **ports.js (112)**
+- **ports.js (117)**
 
 ### src/core/auth/
 
 - **Roles.js (25)**
 - **SessionManager.js (169)**
   classes: `SessionManager, LoginThrottle`
-- **TokenService.js (234)**
-  classes: `TokenError, TokenService`
 - **UserService.js (187)**
   classes: `AuthError, UserService`
 
 ### src/core/backup/
 
-- **BackupFormat.js (146)**
+- **BackupFormat.js (141)**
 - **BackupStore.js (104)**
   classes: `BackupNotFound, BackupStore`
-- **CloneService.js (95)**
+- **CloneService.js (97)**
   classes: `CloneError, CloneService`
-- **DataUpgrade.js (109)**
+- **DataUpgrade.js (104)**
   classes: `StartupError, DataUpgrade`
 - **RecoveryService.js (90)**
   classes: `RecoveryAuthError, RecoveryService`
@@ -143,10 +143,20 @@ Types and public methods per header, line counts, constants and UI functions. Op
 - **Issues.js (106)**
   classes: `NotFoundError, ValidationError, Issues`
 - **Limits.js (25)**
-- **Migrations.js (119)**
+- **Migrations.js (110)**
   classes: `Migrations`
 - **SnapshotValidator.js (39)**
   classes: `SnapshotValidator`
+
+### src/core/net/
+
+- **LanAccess.js (69)**
+  classes: `AccessError, LanAccess`
+
+### src/core/relay/
+
+- **RelayService.js (120)**
+  classes: `RelayService`
 
 ### src/core/shared/
 
@@ -177,10 +187,10 @@ Types and public methods per header, line counts, constants and UI functions. Op
 ### src/server/
 
 - **ApiRoutes.js (94)**
-- **DataRoutes.js (128)**
+- **DataRoutes.js (121)**
 - **ExecRoutes.js (52)**
 - **FlexRoutes.js (33)**
-- **HttpServer.js (204)**
+- **HttpServer.js (216)**
   classes: `HttpServer`
 - **LiveHub.js (165)**
   classes: `LiveHub`
@@ -188,11 +198,12 @@ Types and public methods per header, line counts, constants and UI functions. Op
 - **NotifyRoutes.js (28)**
 - **OverviewRoutes.js (21)**
 - **RecoveryRoutes.js (33)**
+- **RelayRoutes.js (19)**
 - **Router.js (56)**
   classes: `HttpError, Router`
 - **SimulatorRoutes.js (25)**
 - **StationRoutes.js (61)**
-- **SystemRoutes.js (169)**
+- **SystemRoutes.js (119)**
 
 ### electron/
 
@@ -202,8 +213,8 @@ Types and public methods per header, line counts, constants and UI functions. Op
 ### test/
 
 - **api.test.js (187)**
-- **audit.test.js (128)**
-- **backup.test.js (297)**
+- **audit.test.js (125)**
+- **backup.test.js (280)**
 - **contract.test.js (200)**
 - **dc3-link.test.js (200)**
 - **dc3-sim.test.js (123)**
@@ -224,17 +235,18 @@ Types and public methods per header, line counts, constants and UI functions. Op
 - **logger.test.js (574)**
 - **manual.test.js (99)**
 - **model.test.js (244)**
-- **overview.test.js (276)**
+- **overview.test.js (234)**
+- **relay.test.js (271)**
 - **restart.test.js (83)**
 - **routes.test.js (38)**
 - **sim.test.js (252)**
 - **station.test.js (212)**
 - **store-auth.test.js (249)**
-- **system.test.js (404)**
+- **system.test.js (338)**
 - **templates.test.js (104)**
-- **transfer.test.js (357)**
+- **transfer.test.js (356)**
 - **two-stations.test.js (190)**
-- **ui-constants.test.js (22)**
+- **ui-constants.test.js (19)**
 - **update.test.js (226)**
 - **watch.test.js (238)**
 
@@ -244,13 +256,13 @@ Types and public methods per header, line counts, constants and UI functions. Op
 
 ### web-tests/
 
-- **demo.spec.js (627)**
+- **demo.spec.js (597)**
 - **logger-packets.js (17)**
-- **manual.spec.js (414)**
+- **manual.spec.js (411)**
 - **serve-demo.js (18)**
 - **serve.js (48)**
 - **tabs.js (16)**
-- **ui.spec.js (1031)**
+- **ui.spec.js (1021)**
 
 ### tools/
 
@@ -263,19 +275,19 @@ Types and public methods per header, line counts, constants and UI functions. Op
 
 ### public/
 
-- **index.html (386)**
+- **index.html (399)**
 - **recovery.html (44)**
-- style.css (435)
+- style.css (431)
 
 ### public/js/
 
-- **app.js (331)**
+- **app.js (332)**
   classes: `LoginView, PasswordDialog, UsersCard, Shell`
 - **core.js (204)**
   classes: `ApiError`
 - **dashboard.js (224)**
   classes: `Dashboard`
-- **data.js (320)**
+- **data.js (319)**
   classes: `BackupList, TransferCard, CloneCard, ResetCard, AuditCard`
 - **devices.js (120)**
   classes: `BankView`
@@ -288,7 +300,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
 - **header.js (75)**
   classes: `HeaderMenu`
 - **heard.js (67)**
-- **help.js (451)**
+- **help.js (435)**
 - **listener.js (540)**
   classes: `ListenerView`
 - **live.js (251)**
@@ -309,7 +321,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
   classes: `DevicesCard, GroupsCard, ButtonsCard`
 - **snapshots.js (233)**
   classes: `SnapshotView`
-- **system.js (592)**
-  classes: `DiscoveryDialog, TokensCard, BackupCard, UpdateCard, NetworkCard, RestartCard, SimulatorCard`
-- **wizard.js (776)**
+- **system.js (504)**
+  classes: `DiscoveryDialog, RemoteCard, BackupCard, UpdateCard, NetworkCard, RestartCard, SimulatorCard`
+- **wizard.js (692)**
   classes: `Wizard`

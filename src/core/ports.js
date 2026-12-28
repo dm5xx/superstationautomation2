@@ -78,6 +78,11 @@
  * @property {(ready:boolean) => Promise<void>} setInterlockReady  own ANT interlock; rejects on refusal
  * events: 'online' (bool), 'state' (slice or interlock status changed), 'interlock' (id: own interlock created, ready)
  *
+ * @typedef {object} IRelayTunnel  outbound line to the Caesar Portal
+ * @property {(cfg:{enabled:boolean, url:string, id:string, token:string}) => void} configure  (re)connects or hangs up
+ * @property {() => {state:'off'|'connecting'|'connected'|'waiting', error:string|null}} state
+ * @property {() => Promise<void>} close
+ *
  * @typedef {object} IHttpClient
  * @property {(req:{method:string, url:string, body?:string, headers?:object, timeoutMs:number,
  *   signal?:AbortSignal, maxText?:number}) => Promise<{status:number, text:string, ms:number}>} request

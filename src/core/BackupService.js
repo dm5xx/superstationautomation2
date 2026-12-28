@@ -3,7 +3,7 @@ const { envelope, prepareBackup, summarize, usableSnapshots, replaceSnapshots, S
 
 /**
  * Complete backup in one JSON document (user decision 2026-12-15, format in backup/BackupFormat.js): configuration,
- * users (password hashes), API tokens (plain), snapshots; no log.
+ * users (password hashes), snapshots; no log, no remote access (relay.json).
  * Restore checks every part first (older schema versions are migrated), keeps the current state as an automatic
  * pre-restore backup (data/backups), then replaces everything; the users service ends all sessions. Refused while
  * a live chain runs.
@@ -11,13 +11,13 @@ const { envelope, prepareBackup, summarize, usableSnapshots, replaceSnapshots, S
 class BackupService {
   /**
    * @param {{store:import('./ports').IStore, config:import('./ConfigService').ConfigService,
-   *          users:import('./auth/UserService').UserService, tokens:import('./auth/TokenService').TokenService,
+   *          users:import('./auth/UserService').UserService,
    *          engine:{busy:number}, clock:import('./ports').IClock, app:{name:string, version:string},
    *          backups?:import('./backup/BackupStore').BackupStore,
    *          log?:import('./ports').IRunLog, onLogError?:(e:Error)=>void}} deps
    */
-  constructor({ store, config, users, tokens, engine, clock, app, backups = null, log = null, audit = null, onLogError = () => {} }) {
-    Object.assign(this, { store, config, users, tokens, engine, clock, app, backups, log, audit, onLogError });
+  constructor({ store, config, users, engine, clock, app, backups = null, log = null, audit = null, onLogError = () => {} }) {
+    Object.assign(this, { store, config, users, engine, clock, app, backups, log, audit, onLogError });
   }
 
   async export({ user, kind = 'manual' } = {}) {
@@ -25,7 +25,7 @@ class BackupService {
     const docs = (await Promise.all(names.map((f) => this.store.read(`${SNAP_DIR}/${f}`).catch(() => null)))).filter(Boolean);
     return envelope({
       kind, app: this.app, clock: this.clock, user: user || null, config: this.config.get(),
-      users: await this.store.read('users.json'), tokens: await this.store.read('tokens.json'),
+      users: await this.store.read('users.json'),
       snapshots: usableSnapshots(docs),
     });
   }
@@ -42,7 +42,7 @@ class BackupService {
   }
 
   /**
-   * Replaces configuration, users, tokens and snapshots. Every session ends (users 'replaced').
+   * Replaces configuration, users and snapshots. Every session ends (users 'replaced').
    * `kind` names the automatic backup of the current state ('pre-restore', 'pre-clone'); null = none.
    * `keepNetwork`: the network setting of this instance stays (clone: user decision 2026-12-15).
    */
@@ -62,7 +62,7 @@ class BackupService {
     if (this.audit) {
       this.audit.record({
         user: user || null, action: 'restore',
-        text: `${title}: backup of ${backup.createdAt || 'unknown date'} restored (users, tokens, snapshots replaced)${saved ? `; previous state in backups/${saved}` : ''}`,
+        text: `${title}: backup of ${backup.createdAt || 'unknown date'} restored (users, snapshots replaced)${saved ? `; previous state in backups/${saved}` : ''}`,
       });
     }
     if (this.log) {
@@ -74,10 +74,9 @@ class BackupService {
     return { ...summarize(backup, p), backup: saved };
   }
 
-  /** Writes prepared parts through the services (snapshots, tokens, config); users are left to the caller. */
+  /** Writes prepared parts through the services (snapshots, config); users are left to the caller. */
   async replaceAll(p, meta = {}) {
     await replaceSnapshots(this.store, p.snapshots);
-    await this.tokens.replace(p.tokens);
     await this.config.replace(p.config, meta);
   }
 }

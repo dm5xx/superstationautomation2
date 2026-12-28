@@ -1,15 +1,16 @@
 'use strict';
 const { HttpError } = require('./Router');
+const { loginKeys } = require('../core/auth/SessionManager');
 
 const MAX_FILE = 32 * 1024 * 1024;
 
 /**
  * Phase 10: automatic backups (data/backups), export / import, reset, clone and the config audit log.
  * Admin parts need backup.manage (backups, reset, clone) or audit.read; export / import need config.write.
- * The clone API for the OTHER side (/api/clone/info|backup|restore) is public and checked with an API token that
- * has the clone right (Bearer), with its own throttle per IP.
+ * The clone API for the OTHER side (/api/clone/info|backup|restore) takes name and password of an admin with every
+ * call (HTTP Basic), throttled like the login.
  */
-function addDataRoutes(r, { backups, backup, transfer, reset, clone, tokens, throttle, audit }) {
+function addDataRoutes(r, { backups, backup, transfer, reset, clone, users, throttle, audit }) {
   const body = (ctx, ...keys) => {
     if (!ctx.body || typeof ctx.body !== 'object') throw new HttpError(400, 'JSON body required');
     for (const k of keys) if (!(k in ctx.body)) throw new HttpError(400, `"${k}" is required`);
@@ -68,50 +69,42 @@ function addDataRoutes(r, { backups, backup, transfer, reset, clone, tokens, thr
 
   // clone, this side (admin): preview / apply pull or push
   r.post('/api/clone/pull', { perm: 'backup.manage' }, async (ctx) => {
-    const b = body(ctx, 'url', 'token');
-    if (b.apply !== true) return clone.pullPreview(b.url, b.token);
-    const res = await clone.pull(b.url, b.token, { user: ctx.user.name });
+    const b = body(ctx, 'url', 'name', 'password');
+    if (b.apply !== true) return clone.pullPreview(b.url, { name: b.name, password: b.password });
+    const res = await clone.pull(b.url, { name: b.name, password: b.password }, { user: ctx.user.name });
     ctx.setSession(null); // the users were replaced
     return res;
   });
   r.post('/api/clone/push', { perm: 'backup.manage' }, async (ctx) => {
-    const b = body(ctx, 'url', 'token');
-    return b.apply === true ? clone.push(b.url, b.token, { user: ctx.user.name }) : clone.pushPreview(b.url, b.token);
+    const b = body(ctx, 'url', 'name', 'password');
+    return b.apply === true ? clone.push(b.url, { name: b.name, password: b.password }, { user: ctx.user.name }) : clone.pushPreview(b.url, { name: b.name, password: b.password });
   });
 
-  // clone, the other side: API token with the clone right
-  const cloneToken = async (ctx) => {
-    const wait = throttle.retryAfter(ctx.ip);
-    if (wait > 0) {
-      const e = new HttpError(429, `too many wrong tokens, try again in ${Math.ceil(wait / 1000)} s`);
-      e.headers = { 'Retry-After': String(Math.ceil(wait / 1000)) };
-      throw e;
-    }
-    const m = /^Bearer\s+(\S+)$/i.exec(ctx.req.headers.authorization || '');
-    if (!m) throw new HttpError(401, 'API token required (Authorization: Bearer ...)');
-    try {
-      const t = await tokens.use(m[1], ctx.ip, { clone: true });
-      throttle.success(ctx.ip);
-      return t;
-    } catch (e) {
-      if (e.status === 401) throttle.fail(ctx.ip);
-      throw e;
-    }
+  // clone, the other side: an admin of this SSA² (HTTP Basic), checked before the body is read
+  const cloneAdmin = async (ctx) => {
+    const m = /^Basic\s+([A-Za-z0-9+/=]+)$/i.exec(ctx.req.headers.authorization || '');
+    if (!m) throw new HttpError(401, 'name and password of an admin required (HTTP Basic)');
+    const text = Buffer.from(m[1], 'base64').toString('utf8');
+    const at = text.indexOf(':');
+    const name = at < 0 ? text : text.slice(0, at);
+    const keys = loginKeys(ctx.ip, name);
+    const user = await throttle.attempt(keys, () => users.authenticate(name, at < 0 ? '' : text.slice(at + 1)), { clear: [keys[1]] });
+    if (!user) throw new HttpError(401, 'wrong name or password');
+    if (user.role !== 'admin') throw new HttpError(403, `"${user.name}" is not an admin`);
+    return user;
   };
-  r.get('/api/clone/info', { public: true, auth: cloneToken }, async () => {
+  r.get('/api/clone/info', { public: true, auth: cloneAdmin }, async () => {
     const doc = await backup.export({ kind: 'clone' });
     return { app: doc.app, station: backup.preview(doc) };
   });
-  r.get('/api/clone/backup', { public: true, auth: cloneToken }, async (ctx) => {
-    const t = ctx.auth;
-    audit.record({ user: `token "${t.name}"`, action: 'clone', text: `Whole station read by another SSA² (${ctx.ip})` });
-    return backup.export({ user: `token "${t.name}"`, kind: 'clone' });
+  r.get('/api/clone/backup', { public: true, auth: cloneAdmin }, async (ctx) => {
+    audit.record({ user: ctx.auth.name, action: 'clone', text: `Whole station read by another SSA² (${ctx.ip})` });
+    return backup.export({ user: ctx.auth.name, kind: 'clone' });
   });
-  r.post('/api/clone/restore', { public: true, auth: cloneToken, maxBody: MAX_FILE }, async (ctx) => {
-    const t = ctx.auth;
+  r.post('/api/clone/restore', { public: true, auth: cloneAdmin, maxBody: MAX_FILE }, async (ctx) => {
     const b = body(ctx, 'backup');
     const res = await backup.restore(b.backup, {
-      user: `token "${t.name}"`, kind: 'pre-clone', keepNetwork: true, title: `Clone pushed from ${ctx.ip}`,
+      user: ctx.auth.name, kind: 'pre-clone', keepNetwork: true, title: `Clone pushed from ${ctx.ip}`,
     });
     return res;
   });

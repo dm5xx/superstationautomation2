@@ -56,7 +56,7 @@ class RecoveryService {
     if (raw.config) {
       saved = await this.backups.save('pre-restore', envelope({
         kind: 'pre-restore', app: this.app, clock: this.clock, user, config: raw.config, users: raw.users,
-        tokens: raw.tokens, snapshots: usableSnapshots(raw.snapshots),
+        snapshots: usableSnapshots(raw.snapshots),
       }));
     }
     await writeParts(this.store, p);

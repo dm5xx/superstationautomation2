@@ -4,24 +4,19 @@ const { HttpError } = require('./Router');
 const MAX_BACKUP = 32 * 1024 * 1024;
 
 /**
- * Phase 5: GET /execute (API token, StreamDeck & co), token management, backup / restore, device discovery and the
- * update notice. Token texts are stored and shown in plain text (user decision 2026-12-15).
+ * Phase 5: GET /execute (StreamDeck & co), backup / restore, device discovery and the update notice. /execute needs no
+ * login in the local network; over the Caesar Portal the portal has checked its own login (user decisions 2026-12-28).
  */
-function addSystemRoutes(r, { tokens, engine, throttle, backup, discovery, updates, installer, restarter, clock, network, audit, snapshots, switcher, rules, config }) {
-  const tokenOf = (ctx) => {
-    const auth = ctx.req.headers.authorization || '';
-    const m = /^Bearer\s+(\S+)$/i.exec(auth);
-    return m ? m[1] : ctx.query.get('token');
-  };
-
-  // StreamDeck & co (phase 5, extended in phase 11). Exactly one action per call, each needs its token right:
-  //   ?command=<button title|id>                         fire       202 + run (TX rules, queue, conflict apply)
-  //   ?snapshot=<name>[&reachable=1]                     snapshot   202 + run; missing/offline device -> 409 unless reachable=1
-  //   ?flex=<radio name|id>&rules=on|off                 flex       200
-  //   ?device=<name|id>&bank=<n>&pin=<0-15>&on=1|0       switch     200 when done, 409 + code (tx/hold/unknown/busy/offline)
-  //   ?device=<name|id>&bank=<n>&value=<0-65535>         switch     (like a bank view click: never queued, no override)
-  //   ?stop=all                                          stop       emergency stop: every run cancelled + rolled back
-  const ACTIONS = { command: 'fire', snapshot: 'snapshot', flex: 'flex', device: 'switch', stop: 'stop' };
+function addSystemRoutes(r, { access, engine, backup, discovery, updates, installer, restarter, network, audit, snapshots, switcher, rules, config }) {
+  // StreamDeck & co (phase 5, extended in phase 11). Exactly one action per call:
+  //   ?command=<button title|id>                         202 + run (TX rules, queue, conflict apply)
+  //   ?snapshot=<name>[&reachable=1]                     202 + run; missing/offline device -> 409 unless reachable=1
+  //   ?flex=<radio name|id>&rules=on|off                 200
+  //   ?device=<name|id>&bank=<n>&pin=<0-15>&on=1|0       200 when done, 409 + code (tx/hold/unknown/busy/offline)
+  //   ?device=<name|id>&bank=<n>&value=<0-65535>         (like a bank view click: never queued, no override)
+  //   ?stop=all                                          emergency stop: every run cancelled + rolled back
+  // A "token" parameter of older StreamDeck keys is ignored.
+  const ACTIONS = ['command', 'snapshot', 'flex', 'device', 'stop'];
   const intOf = (q, key) => {
     const v = q.get(key);
     if (v === null || !/^\d{1,6}$/.test(v)) throw new HttpError(400, `"${key}" must be a whole number`);
@@ -34,27 +29,12 @@ function addSystemRoutes(r, { tokens, engine, throttle, backup, discovery, updat
     return hit;
   };
   r.get('/execute', { public: true }, async (ctx) => {
-    const wait = throttle.retryAfter(ctx.ip);
-    if (wait > 0) {
-      const e = new HttpError(429, `too many wrong tokens, try again in ${Math.ceil(wait / 1000)} s`);
-      e.headers = { 'Retry-After': String(Math.ceil(wait / 1000)) };
-      throw e;
-    }
-    const text = tokenOf(ctx);
-    if (!text) throw new HttpError(401, 'token required (?token=... or Authorization: Bearer ...)');
+    if (ctx.portalUser === null) access.check({ ip: ctx.ip, headers: ctx.req.headers });
     const q = ctx.query;
-    const given = Object.keys(ACTIONS).filter((k) => q.has(k));
+    const given = ACTIONS.filter((k) => q.has(k));
     if (given.length !== 1) throw new HttpError(400, 'give exactly one of "command", "snapshot", "flex", "device" or "stop"');
     const action = given[0];
-    let token;
-    try {
-      token = await tokens.use(text, ctx.ip, { right: ACTIONS[action] });
-    } catch (e) {
-      if (e.status === 401) throttle.fail(ctx.ip);
-      throw e;
-    }
-    throttle.success(ctx.ip);
-    const user = `token "${token.name}"`;
+    const user = ctx.portalUser !== null ? `portal "${ctx.portalUser}"` : `LAN ${ctx.ip.replace(/^::ffff:/, '')}`;
     const value = q.get(action);
     if (action !== 'stop' && !value) throw new HttpError(400, `"${action}" needs a value`);
     if (action === 'command') {
@@ -89,36 +69,6 @@ function addSystemRoutes(r, { tokens, engine, throttle, backup, discovery, updat
     }
     if (value !== 'all') throw new HttpError(400, 'use stop=all');
     return engine.stopAll({ user, source: 'execute' });
-  });
-
-  const serverTime = () => {
-    const now = new Date(clock.now());
-    return { now: now.toISOString(), timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, offsetMin: -now.getTimezoneOffset() };
-  };
-
-  r.get('/api/tokens', { perm: 'tokens.manage' }, () => ({ tokens: tokens.list(), server: serverTime() }));
-  r.post('/api/tokens', { perm: 'tokens.manage' }, async (ctx) => {
-    const t = await tokens.create(ctx.body || {});
-    audit.record({ user: ctx.user.name, action: 'tokens', text: `API token "${t.name}" added` });
-    return t;
-  });
-  r.put('/api/tokens/:id', { perm: 'tokens.manage' }, async (ctx) => {
-    const before = tokens.list().find((x) => x.id === ctx.params.id);
-    const t = await tokens.update(ctx.params.id, ctx.body || {});
-    const what = [];
-    if (before && before.name !== t.name) what.push(`renamed from "${before.name}"`);
-    if (before && before.enabled !== t.enabled) what.push(t.enabled ? 'switched on' : 'switched off');
-    if (ctx.body && ctx.body.regenerate === true) what.push('new token text');
-    if (before && (before.validFrom !== t.validFrom || before.validUntil !== t.validUntil)) what.push('validity');
-    if (before && JSON.stringify(before.windows) !== JSON.stringify(t.windows)) what.push('usage times');
-    if (before && before.clone !== t.clone) what.push(t.clone ? 'clone right on' : 'clone right off');
-    audit.record({ user: ctx.user.name, action: 'tokens', text: `API token "${t.name}" changed${what.length ? `: ${what.join(', ')}` : ''}` });
-    return t;
-  });
-  r.delete('/api/tokens/:id', { perm: 'tokens.manage' }, async (ctx) => {
-    const before = tokens.list().find((x) => x.id === ctx.params.id);
-    await tokens.remove(ctx.params.id);
-    audit.record({ user: ctx.user.name, action: 'tokens', text: `API token "${before ? before.name : ctx.params.id}" removed` });
   });
 
   r.get('/api/backup', { perm: 'backup.manage' }, async (ctx) => {

@@ -12,7 +12,7 @@ On the first visit SSA² asks you to create the first admin account.
 3. Start "SuperStationAutomation²" from the Start menu. The window shows the UI. If you close the window, the app
    and the server stop.
 
-- **Data:** `%APPDATA%\SuperStationAutomation2\data` holds the configuration, users, snapshots, tokens and logs.
+- **Data:** `%APPDATA%\SuperStationAutomation2\data` holds the configuration, users, snapshots and logs.
   To open the folder, use the menu SSA² > Open data folder. Uninstalling keeps this folder.
 - **LAN access:** by default only this computer can reach SSA². To let other PCs, a StreamDeck PC or a tablet use
   it, go to Settings > Network, tick "Allow access from other computers in the LAN", choose a port if needed
@@ -70,7 +70,7 @@ to `.env` as `TZ`. To update later, run `./update.sh` again. Your data stays in 
 - **URL:** `http://<host>:3000`. To use another port, set `SSA_PORT=8080` in `.env` and run `./update.sh`.
   The port and LAN access are fixed by the container, so the Network card in Settings shows
   "Set by the environment".
-- **Time zone:** API token time windows use the server's local time. If the time is wrong, set `TZ` in `.env` (for
+- **Time zone:** the log and the daily counters use the server's local time. If the time is wrong, set `TZ` in `.env` (for
   example `TZ=Europe/Berlin`) and run `docker compose up -d`.
 - **Update notice:** the UI shows "Version x available" when a newer release exists; Settings > Update then shows
   the command `./update.sh` (with a Copy button). The container cannot update itself.
@@ -85,13 +85,11 @@ to `.env` as `TZ`. To update later, run `./update.sh` again. Your data stays in 
 
 ## Fire buttons from a StreamDeck or a script
 
-1. As admin, open Settings > API tokens > New token. Give the token a name and, if you want, validity dates or
-   weekly time windows. Copy the token.
-2. Call
-   `http://<ssa-host>:<port>/execute?command=<button title or id>&token=<token>`.
-   You can also send the token in the header `Authorization: Bearer <token>`. SSA² answers `202` with the run id.
+1. Call `http://<ssa-host>:<port>/execute?command=<button title or id>` from a computer in your own network. No login is
+   needed there; calls from the internet are refused. SSA² answers `202` with the run id. Settings > StreamDeck and scripts
+   lists the addresses of all actions.
    The TX rules apply exactly as on the dashboard: a button that would switch while you transmit waits in the queue.
-3. **Elgato Stream Deck:** use the built-in "Website" action, enter the URL and tick "GET request in background".
+2. **Elgato Stream Deck:** use the built-in "Website" action, enter the URL and tick "GET request in background".
    With that box ticked, no browser window opens. Any program that can send an HTTP GET works the same way, for
    example Node-RED, curl or a home automation system.
 
@@ -120,3 +118,10 @@ npm run publish:web -- patch  # or minor / major
 It runs all tests, raises the version, builds the installer and the signed Linux package, commits, pushes and uploads them with
 `latest.json` / `latest.yml` (WinSCP). It needs `~/.ssh/ssa2-update.key` (signing key) and `~/.ssh/ssa2-publish.json`
 (`{"session": "<WinSCP session>", "path": "<remote folder>"}`).
+
+## Reach SSA² from outside (Caesar Portal)
+
+Settings > Remote access connects SSA² to a Caesar Portal (version 1.4.0 or newer): an outbound connection to TCP port 443,
+no port forwarding. Steps: [manual, Remote control](manual/remote-control.md#remote-access-over-the-caesar-portal).
+The pairing is stored in `relay.json` in the data folder; it is not part of a backup. Do not forward the port of SSA²
+in your router: the connection there is not encrypted.

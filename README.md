@@ -55,7 +55,7 @@ You do not need any hardware to learn it: SSA² has a **demo station** with pret
 | **FlexRadio** | A radio that SSA² can read over the network (frequency, mode, transmitting or not). |
 | **Band rule** | "When the radio is between 14.000 and 14.350 MHz, press the button 20 m." |
 | **Snapshot** | A saved state of the whole station under a name, to load again later. |
-| **API token** | A secret word that lets a StreamDeck or a script press buttons through a web address. |
+| **Caesar Portal** | A small server on the internet that lets you open SSA² from anywhere. |
 | **Simulated / SIM** | A pretend device or radio that only exists inside SSA² on your computer. |
 
 ## Try it in five minutes (no hardware needed)
@@ -178,16 +178,15 @@ While the device transmits, the click is refused. See [Devices and the bank view
 
 **Goal:** a key on a StreamDeck (or any program that can open a web address) presses **40 m**.
 
-1. **Settings** → **API tokens** → **New token** → **Use the plain form**. Name it `StreamDeck`. A new token may
-   *fire buttons* until you tick more. Save it with the green button.
-2. The card shows the token and a ready-made address for every right:
+1. **Settings** → **StreamDeck and scripts** shows a ready-made address for every action. In your own network no login
+   is needed:
 
-   ![The token card with the example addresses](docs/manual/img/token-card.png)
+   ![The card with the example addresses](docs/manual/img/execute-card.png)
 
-3. Open this address (replace `<token>` with yours, `%20` is a space):
+2. Open this address (`%20` is a space):
 
    ```bash
-   curl "http://127.0.0.1:3000/execute?command=40%20m&token=<token>"
+   curl "http://127.0.0.1:3000/execute?command=40%20m"
    ```
 
    Answers from a real try with the demo:
@@ -195,15 +194,12 @@ While the device transmits, the click is refused. See [Devices and the bank view
    ```text
    202 {"run":"rmxv13eac2","button":"demo-40m","title":"40 m","state":"running"}     the run has started
    404 {"error":"button \"80 m\" does not exist"}                                   command=80 m: no such button
-   401 {"error":"unknown token"}                                                     a wrong token
    ```
 
-4. On the dashboard the run shows who started it: `token "StreamDeck"` (the run below it was started by the band
+3. On the dashboard the run shows who started it: `LAN` and the address of the computer (the run below it was started by the band
    rule of the radio):
 
-   ![A run started by the StreamDeck token](docs/img/remote-run.png)
-
-A display that only shows the station needs no token: `http://127.0.0.1:3000/api/status` answers with JSON, for
+A display that only shows the station opens `http://127.0.0.1:3000/api/status`: it answers with JSON, for
 example (shortened):
 
 ```json
@@ -234,7 +230,7 @@ them. See [The simulator](docs/manual/simulator.md).
 - **Windows:** installer from the [latest release](https://github.com/dm5xx/superstationautomation2/releases/latest),
   updates itself.
 - **Docker (Linux):** `compose.yml` + `update.sh` from [docker/](docker/).
-- StreamDeck / scripts: `http://<host>:<port>/execute?command=<button>&token=<token>`.
+- StreamDeck / scripts: `http://<host>:<port>/execute?command=<button>` in the LAN; from outside over the Caesar Portal.
 
 Details: [docs/INSTALL.md](docs/INSTALL.md). User manual: [docs/manual/](docs/manual/README.md).
 

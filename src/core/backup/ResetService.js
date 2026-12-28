@@ -1,12 +1,12 @@
 'use strict';
 const { ValidationError } = require('../model/Issues');
-const { emptyConfig, LOGGER_DEFAULTS, USERS_VERSION, TOKENS_VERSION } = require('../model/Migrations');
+const { emptyConfig, LOGGER_DEFAULTS, USERS_VERSION } = require('../model/Migrations');
 
 const SNAP_DIR = 'snapshots';
 const AREAS = Object.freeze({
   chains: 'all chains (buttons, groups, Flex rules, offline/online chains)',
   devices: 'devices + network (devices, Flex radios, network setting; also all chains, groups and snapshots)',
-  factory: 'factory reset (everything: configuration, users, API tokens, snapshots)',
+  factory: 'factory reset (everything: configuration, users, remote access, snapshots)',
 });
 
 /**
@@ -17,11 +17,11 @@ const AREAS = Object.freeze({
  */
 class ResetService {
   /**
-   * @param {{config, users, tokens, store, backup:import('../BackupService').BackupService, engine:{busy:number},
+   * @param {{config, users, relay:import('../relay/RelayService').RelayService, store, backup:import('../BackupService').BackupService, engine:{busy:number},
    *          audit?:import('../AuditTrail').AuditTrail}} deps
    */
-  constructor({ config, users, tokens, store, backup, engine, audit = null }) {
-    Object.assign(this, { config, users, tokens, store, backup, engine, audit });
+  constructor({ config, users, relay, store, backup, engine, audit = null }) {
+    Object.assign(this, { config, users, relay, store, backup, engine, audit });
   }
 
   /** @returns {Promise<{area:string, backup:string}>} */
@@ -46,7 +46,7 @@ class ResetService {
       cfg = emptyConfig();
     }
     if (area !== 'chains') for (const f of await this.store.list(SNAP_DIR)) await this.store.remove(`${SNAP_DIR}/${f}`);
-    if (area === 'factory') await this.tokens.replace({ schemaVersion: TOKENS_VERSION, tokens: [] });
+    if (area === 'factory') await this.relay.clear();
     await this.config.replace(cfg, { user, action: 'reset' });
     if (this.audit) await this.audit.record({ user, action: 'reset', text: `Reset: ${AREAS[area]}; previous state in backups/${saved}` });
     if (area === 'factory') await this.users.replace({ schemaVersion: USERS_VERSION, users: [] }); // ends every session

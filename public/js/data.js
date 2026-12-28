@@ -17,11 +17,10 @@ function confirmRestore({ title, source, p, okText = 'Restore everything', warn,
       ...line2('Written', `${p.createdAt ? new Date(p.createdAt).toLocaleString() : '?'}${p.createdBy ? ` by ${p.createdBy}` : ''}${p.app ? ` (SSA² ${p.app.version})` : ''}`),
       ...line2('Configuration', `${p.devices} devices, ${p.flexRadios} FlexRadios, ${p.loggers} loggers, ${p.buttons} buttons, ${p.groups} groups`),
       ...line2('Users', Array.isArray(p.users) ? p.users.map((u) => `${u.name} (${u.role})`).join(', ') : String(p.users)),
-      ...line2('API tokens', String(p.tokens)),
       ...line2('Snapshots', p.snapshots.join(', ') || 'none'),
       el('span'), el('p', {
         className: 'l warn',
-        textContent: warn || 'Replaces the configuration, all users, tokens and snapshots. The current state is saved as an automatic backup first. Everybody is logged out; log in with a user from the backup.',
+        textContent: warn || 'Replaces the configuration, all users and snapshots. The current state is saved as an automatic backup first. Everybody is logged out; log in with a user from the backup.',
       }),
     ],
     onOk: apply,
@@ -197,7 +196,7 @@ class TransferCard {
   }
 }
 
-/** Settings > Clone: pull from / push to another SSA² with one of its API tokens (clone right). */
+/** Settings > Clone: pull from / push to another SSA² with name and password of an admin there. */
 class CloneCard {
   constructor(shell) {
     this.shell = shell;
@@ -206,7 +205,7 @@ class CloneCard {
   }
 
   #target() {
-    return { url: $('clUrl').value.trim(), token: $('clToken').value.trim() };
+    return { url: $('clUrl').value.trim(), name: $('clName').value.trim(), password: $('clPass').value };
   }
 
   async #pull() {
@@ -220,7 +219,7 @@ class CloneCard {
     }
     confirmRestore({
       title: 'Pull the whole station', source: p.from, p, okText: 'Replace this station',
-      warn: 'This station is replaced by the other one (configuration, users, API tokens, snapshots). Your network setting stays. The current state is saved as an automatic backup first. Everybody here is logged out; log in with a user of the other SSA².',
+      warn: 'This station is replaced by the other one (configuration, users, snapshots). Your network setting stays. The current state is saved as an automatic backup first. Everybody here is logged out; log in with a user of the other SSA².',
       apply: async () => {
         await Api.post('/api/clone/pull', { ...t, apply: true });
         Toast.show('Station cloned. Please log in again.', 'ok', 8000);
@@ -238,7 +237,7 @@ class CloneCard {
       Toast.show(e.message, 'err', 10000);
       return;
     }
-    const sum = (s) => `${s.devices} devices, ${s.flexRadios} FlexRadios, ${s.loggers ?? 0} loggers, ${s.buttons} buttons, ${s.groups} groups, ${Array.isArray(s.users) ? s.users.length : s.users} users, ${s.tokens} tokens, ${s.snapshots.length} snapshots`;
+    const sum = (s) => `${s.devices} devices, ${s.flexRadios} FlexRadios, ${s.loggers ?? 0} loggers, ${s.buttons} buttons, ${s.groups} groups, ${Array.isArray(s.users) ? s.users.length : s.users} users, ${s.snapshots.length} snapshots`;
     formDialog({
       title: 'Push the whole station', okText: 'Replace the other station',
       rows: [
@@ -261,11 +260,11 @@ class ResetCard {
   constructor(shell) {
     this.shell = shell;
     $('rsChains').addEventListener('click', () => this.#ask('chains', 'Reset all chains',
-      'Deletes every button, group and Flex frequency rule, and the offline/online chains of the devices. Devices, users, tokens and snapshots stay.'));
+      'Deletes every button, group and Flex frequency rule, and the offline/online chains of the devices. Devices, users and snapshots stay.'));
     $('rsDevices').addEventListener('click', () => this.#ask('devices', 'Reset devices + network',
-      'Deletes every device and Flex radio and the network setting. Because chains, groups and snapshots need the devices, they are deleted too. Users and tokens stay.'));
+      'Deletes every device and Flex radio and the network setting. Because chains, groups and snapshots need the devices, they are deleted too. Users stay.'));
     $('rsFactory').addEventListener('click', () => this.#ask('factory', 'Factory reset',
-      'Deletes EVERYTHING: configuration, all users, API tokens and snapshots. Afterwards SSA² starts like new and asks for a first admin. The log and the automatic backups stay.', true));
+      'Deletes EVERYTHING: configuration, all users, the remote access and snapshots. Afterwards SSA² starts like new and asks for a first admin. The log and the automatic backups stay.', true));
   }
 
   #ask(area, title, text, typed = false) {

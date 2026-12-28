@@ -42,7 +42,7 @@
 - Flex tests: test/flex.test.js + test/listener.test.js (fakeRadio + flexHarness in test/flex-harness.js, fake clock), test/flex-sim.test.js (real station-sim radio).
   UI: POST <control>/api/flex/1 {slice:{index,hz}, ptt}; ui-sim.json has flex ports. Sim interlocks survive a
   disconnect (FlexConnection removes the old one after reconnect).
-- Phase 5 tests: test/system.test.js (tokens with an injected localParts = UTC, /execute, backup, update checker with
+- Phase 5 tests: test/system.test.js (/execute, backup, update checker with
   fakeHttp + fakeTimer, discovery with a fake scanner, UdpDiscovery against station-sim beacon + Flex discovery on free
   UDP ports and a fake mDNS). serve.js: K9AY beacon + Flex discovery on free UDP ports, SSA_RELEASE_URL = sim test
   service route /release (v9.9.9). UI: the op password is `bediener2` after the password spec; the backup spec runs
@@ -95,4 +95,5 @@
 - Test helpers: test/harness.js `appHarness(t, opts)` = whole app on a free port + fake devices + admin; route x role
   table test in test/routes.test.js (a new route must be in the PUBLIC / ANY_USER lists or have a perm).
 - Real-socket timing tests: wait for a positive marker (`until(...)`), never count events in a fixed window.
-
+- Remote access: test/relay.test.js plays a small portal; the real counterpart is `../caesar/relay` (`npm test` there). Frame changes
+  need both repos. Portal server: `relay-server.local.md`.

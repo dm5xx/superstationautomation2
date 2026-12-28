@@ -272,8 +272,6 @@ dialog.ovr h2{color:var(--orange)}
 .b.dev.flex{font-family:monospace}
 .b.upd{color:var(--gold);text-decoration:none}
 .b.upd:hover{border-color:var(--orange)}
-.twin{margin-top:6px}
-.twin input[type=time]{width:110px}
 .tok{user-select:all}
 input.narrow{width:90px}
 /* phase 8: simulated devices/radios */
@@ -290,7 +288,6 @@ input[readonly]:not(.pv){opacity:.7}
 #recovery td .b{margin-left:8px}
 .b.match{color:var(--lime);border-color:var(--lime)}
 /* phase 10: data (backups, import, audit) */
-.b.clone{color:var(--orange);border-color:var(--orange);font-size:10px;font-weight:700;margin-left:8px}
 dialog.import h3.full{margin:12px 0 0}
 .aulines{margin:4px 0 0;padding-left:18px}
 #bkRows .pv{font-size:12px}
@@ -328,9 +325,8 @@ td.num,th.num{text-align:right}
 .snapbanks{display:flex;flex-wrap:wrap;gap:4px 10px;font-family:monospace;font-size:13px}
 .snapb{opacity:.7}
 .snapb.chg{opacity:1;color:var(--orange);font-weight:700}
-.tokurls{margin:4px 0 8px;padding-left:18px}
-.tokurls li{margin-bottom:4px}
-.tokrights{font-size:12px}
+.exurls{margin:4px 0 8px;padding-left:18px}
+.exurls li{margin-bottom:4px}
 /* phase 12: help icon ("?" cut out of a filled circle, neutral grey, colored on hover) + popover, wizards */
 .hlp{display:inline-block;flex:none;width:16px;height:16px;padding:0;margin:0 0 0 6px;border:0;border-radius:50%;background:var(--gray);cursor:help;vertical-align:-2px;-webkit-mask:url(help.svg) center/contain no-repeat;mask:url(help.svg) center/contain no-repeat;transition:background .15s}
 .hlp:hover,.hlp:focus-visible,.hlp.open{background:var(--orange);outline:none}

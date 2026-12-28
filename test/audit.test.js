@@ -74,7 +74,7 @@ test('JsonlRunLog month mode: YYYY-MM.jsonl, keeps 12 months, refuses other keys
   assert.ok(fs.readdirSync(dir).every((f) => /^\d{4}-\d{2}\.jsonl$/.test(f)));
 });
 
-test('audit API: config, users, tokens, restore are recorded with the user; admin only', async (t) => {
+test('audit API: config, users, remote access, restore are recorded with the user; admin only', async (t) => {
   const dir = tempDir(t);
   const app = await createApp({ dataDir: dir, log: () => {} });
   t.after(() => app.close());
@@ -86,9 +86,8 @@ test('audit API: config, users, tokens, restore are recorded with the user; admi
   await admin.call('POST', '/api/users', { name: 'op', password: 'bediener1', role: 'operator' });
   await admin.call('PUT', '/api/users/op', { role: 'admin' });
   await admin.call('PUT', '/api/users/op', { role: 'operator', password: 'bediener2' });
-  const tok = (await admin.call('POST', '/api/tokens', { name: 'Deck', enabled: true, validFrom: null, validUntil: null, windows: [] })).data;
-  await admin.call('PUT', `/api/tokens/${tok.id}`, { enabled: false, regenerate: true });
-  await admin.call('DELETE', `/api/tokens/${tok.id}`);
+  await admin.call('POST', '/api/relay', { enabled: false, url: 'wss://relay.example.org' });
+  await admin.call('POST', '/api/relay', { enabled: false });
   const op = client(base);
   await op.call('POST', '/api/auth/login', { name: 'op', password: 'bediener2' });
   await op.call('PUT', '/api/flex/flex/rules', { enabled: false });
@@ -105,16 +104,14 @@ test('audit API: config, users, tokens, restore are recorded with the user; admi
   assert.strictEqual(months.length, 1);
   const { entries } = (await again.call('GET', `/api/audit/${months[0]}`)).data;
   const rows = entries.map((e) => `${e.user} ${e.action}: ${e.text}`);
-  assert.deepStrictEqual(rows.slice(0, 11), [
+  assert.deepStrictEqual(rows.slice(0, 9), [
     'admin users: First admin "admin" created',
     'admin config: 8 changes',
     'admin users: User "op" added (operator)',
     'admin users: User "op": role admin',
     'admin users: User "op": role operator',
     'admin users: User "op": password changed',
-    'admin tokens: API token "Deck" added',
-    'admin tokens: API token "Deck" changed: switched off, new token text',
-    'admin tokens: API token "Deck" removed',
+    'admin relay: Remote access: portal address, new key',
     'op flex-rules: Flex radio "FLEX-6600" changed: rulesEnabled',
     'admin users: User "op" removed',
   ]);

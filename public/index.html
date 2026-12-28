@@ -217,7 +217,7 @@
     </div>
     <div class="card" data-perm="users.manage">
       <h2 data-help-at="users">Users</h2>
-      <p class="l">Admin: everything. Operator: runs the station (buttons, relays, snapshots, Flex rules on/off, TX question, emergency stop, overview places), but cannot change the setup, users, tokens or backups.</p>
+      <p class="l">Admin: everything. Operator: runs the station (buttons, relays, snapshots, Flex rules on/off, TX question, emergency stop, overview places), but cannot change the setup, users, remote access or backups.</p>
       <table>
         <thead><tr><th>Name</th><th>Role</th><th>Created</th><th class="w1"></th><th class="w1"></th></tr></thead>
         <tbody id="users"></tbody>
@@ -230,21 +230,33 @@
       </form>
       <div class="msg" id="userMsg"></div>
     </div>
-    <div class="card" data-perm="tokens.manage" id="tokCard">
-      <h2 data-help-at="tokens">API tokens <button class="x mini" id="tokAdd">New token</button></h2>
-      <p class="l">Control SSA² from a StreamDeck, a script or another program with one HTTP GET. Each token may do only
-        what is ticked in it. Instead of <span class="pv">&amp;token=</span> the header
-        <span class="pv">Authorization: Bearer &lt;token&gt;</span> works too. The TX rules apply as on the dashboard; relays
-        are never switched while a device transmits, and a token cannot override an unknown TX state.
-        Tokens are stored in plain text: anybody with a token can do what it allows.</p>
-      <ul class="l tokurls" id="tokUrls"></ul>
-      <p class="l">Read-only station status for dashboards (no token, open in the LAN): <span class="pv br" id="statusUrl"></span></p>
-      <p class="l" id="tokEmpty" hidden>No tokens yet.</p>
-      <table>
-        <thead><tr><th>Name</th><th>Token</th><th>State</th><th>Usage times</th><th>Last use</th><th></th><th></th></tr></thead>
-        <tbody id="tokRows"></tbody>
-      </table>
-      <p class="l" id="tokTz"></p>
+    <div class="card" data-perm="relay.manage" id="rmCard">
+      <h2 data-help-at="remote">Remote access</h2>
+      <p class="l">Opens this SSA² in a browser from anywhere, over a Caesar Portal: SSA² connects out to the portal, so no
+        port forwarding and no VPN is needed. You log in at the portal first, then here as usual.</p>
+      <label class="chk"><input type="checkbox" id="rmOn"> Connect to the portal</label>
+      <div class="form">
+        <label for="rmUrl">Portal address</label><input id="rmUrl" placeholder="wss://relay.example.org/dev" autocomplete="off" spellcheck="false">
+        <label for="rmId">Id of this SSA²</label><input id="rmId" readonly placeholder="made when you switch it on">
+      </div>
+      <div class="row"><button class="x p" id="rmSave">Save</button><button class="x" id="rmNew" hidden>New key ...</button></div>
+      <p class="l" id="rmState"></p>
+      <div id="rmPair" hidden>
+        <p class="l warn">Enter this at the portal now: the key is shown only this once.</p>
+        <p><span class="l">Id</span> <span class="pv br" id="rmPairId"></span> <span class="l">Key (token)</span>
+          <span class="pv br" id="rmPairKey"></span> <button class="x mini" type="button" id="rmCopyKey">Copy key</button></p>
+        <p class="l">Or on the server of the portal: <span class="pv br" id="rmCmd"></span>
+          <button class="x mini" type="button" id="rmCopyCmd">Copy</button></p>
+      </div>
+    </div>
+    <div class="card" data-perm="chain.fire" id="exCard">
+      <h2 data-help-at="execute">StreamDeck and scripts</h2>
+      <p class="l">Other programs control SSA² with one HTTP GET. In your own network no login is needed: everybody there can
+        use these addresses. The TX rules apply as on the dashboard; relays are never switched while a device transmits.</p>
+      <ul class="l exurls" id="exUrls"></ul>
+      <p class="l">From outside, the same paths work at the address of this SSA² in the portal; the program sends the user and
+        password of the portal (HTTP Basic).</p>
+      <p class="l">Read-only station status for dashboards (open in the LAN): <span class="pv br" id="statusUrl"></span></p>
     </div>
     <div class="card" data-perm="config.write" id="whCard">
       <h2 data-help-at="webhooks">Notifications <button class="x mini" id="whAdd">New webhook</button></h2>
@@ -258,7 +270,7 @@
     </div>
     <div class="card" data-perm="backup.manage" id="bkCard">
       <h2 data-help-at="backup">Backup</h2>
-      <p class="l">One file with the configuration, the users (password hashes), the API tokens (plain text) and the
+      <p class="l">One file with the configuration, the users (password hashes) and the
         snapshots; the log is not included. Keep the file safe. A restore replaces everything and logs everybody out.</p>
       <div class="row">
         <button class="x p" id="bkDownload">Download backup</button>
@@ -288,12 +300,13 @@
     </div>
     <div class="card" data-perm="backup.manage" id="clCard">
       <h2 data-help-at="clone">Clone to or from another SSA²</h2>
-      <p class="l">Copies the whole station (configuration, users, API tokens, snapshots) between two SSA² over the
-        network. On the other SSA², create an API token with "Clone" ticked and enter it here. The receiving side keeps
+      <p class="l">Copies the whole station (configuration, users, snapshots) between two SSA² over the
+        network. Enter the name and password of an admin of the other SSA²; they are not stored. The receiving side keeps
         its network setting and saves a backup first; everybody there is logged out.</p>
       <div class="form">
         <label for="clUrl">Other SSA²</label><input id="clUrl" placeholder="http://192.168.1.20:3000" autocomplete="off">
-        <label for="clToken">Its API token</label><input id="clToken" autocomplete="off" spellcheck="false">
+        <label for="clName">Admin there</label><input id="clName" autocomplete="off" spellcheck="false">
+        <label for="clPass">Password</label><input id="clPass" type="password" autocomplete="new-password">
       </div>
       <div class="row"><button class="x" id="clPull">Pull from there ...</button><button class="x" id="clPush">Push to there ...</button></div>
     </div>
@@ -309,7 +322,7 @@
     </div>
     <div class="card" data-perm="audit.read" id="auCard">
       <h2 data-help-at="audit">Audit log <select id="auMonth" class="gsel wide"></select><button class="x mini" id="auRefresh">Refresh</button></h2>
-      <p class="l">Who changed what: configuration, users, API tokens, restores, imports, resets and clones. Kept for
+      <p class="l">Who changed what: configuration, users, remote access, restores, imports, resets and clones. Kept for
         12 months.</p>
       <p class="l" id="auEmpty" hidden>Nothing recorded yet.</p>
       <table>

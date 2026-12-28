@@ -511,3 +511,10 @@ Plan: `plan-ssa2.md`. Phase 0 done (../station-sim, tag v0.1.0).
   board keeps 8-11 exclusive; pin 10 "40" is not used by any button). Own choice: the tuning relay stays on when the antenna is given
   back (nobody is connected to it; switching it off would make every button depend on the 2x10 being online).
 - Playwright: every call starts all three web servers, so never run the projects as separate parallel calls: one call with --workers=3.
+
+## API tokens removed, remote access over the Caesar Portal (user decisions 2026-12-28)
+- Tokens gone (service, UI, wizard, backups); /execute without login in the LAN and over the portal (HTTP Basic, portal login);
+  Clone with an admin login of the other side; both logins (portal, then SSA²); portal extended (caesar/relay 1.4.0, tunnel.js).
+- Own choices (tell the user, revert on request): /execute refuses internet addresses and foreign pages; tokens.json is deleted at
+  start; old `&token=` addresses keep working; no preset portal address (this repository is public); not switched on anywhere yet.
+- Residual risk, told the user: a foreign page that hides its origin can still trigger /execute from a browser in the LAN.

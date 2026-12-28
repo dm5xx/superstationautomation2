@@ -80,7 +80,7 @@ test('simulator card: running, page link, demo only for an empty station; a new 
   await page.click('dialog[open] button:has-text("Cancel")');
 });
 
-// ---- phase 11: overview, emergency stop, snapshot preview / file, token rights, make real ----
+// ---- phase 11: overview, emergency stop, snapshot preview / file, /execute, make real ----
 
 const SIM = 'http://127.0.0.1:15900';
 const devPos = async (page, id) => (await (await page.request.get('/api/config')).json()).config.devices.find((d) => d.id === id).pos;
@@ -200,23 +200,13 @@ test('make real: only host and port change; an unreachable real device -> snapsh
   await prev.locator('button', { hasText: 'Cancel' }).click();
 });
 
-test('token rights: snapshot + stop only; example URLs; /api/status is open with CORS', async ({ page, request }) => {
+test('/execute: example URLs, stop without a login; /api/status is open with CORS', async ({ page, request }) => {
   await login(page);
   await openTab(page, 'settings');
-  await expect(page.locator('#tokUrls')).toContainText('/execute?stop=all&token=<token>');
+  await expect(page.locator('#exUrls')).toContainText('/execute?stop=all');
   await expect(page.locator('#statusUrl')).toHaveText(/\/api\/status$/);
-  await page.click('#tokAdd');
-  await page.click('dialog[open] .wizplain'); // phase 12: the plain form behind the wizard
-  await page.fill('#tName', 'Deck');
-  await page.uncheck('#tRights input[data-right="fire"]');
-  await page.check('#tRights input[data-right="snapshot"]');
-  await page.check('#tRights input[data-right="stop"]');
-  await page.click('dialog[open] button.p');
-  const row = page.locator('#tokRows tr[data-token="Deck"]');
-  await expect(row.locator('.tokrights')).toHaveText('load snapshots, emergency stop');
-  const token = await row.locator('.tok').textContent();
-  expect((await request.get(`/execute?stop=all&token=${token}`)).status()).toBe(200);
-  expect((await request.get(`/execute?command=Amp%20on&token=${token}`)).status()).toBe(403);
+  expect((await request.get('/execute?stop=all')).status()).toBe(200);
+  expect((await request.get('/execute?stop=all', { headers: { Origin: 'http://evil.example' } })).status()).toBe(403);
   const st = await request.get('/api/status');
   expect(st.status()).toBe(200);
   expect(st.headers()['access-control-allow-origin']).toBe('*');
@@ -282,22 +272,15 @@ test('reset all chains, then restore the automatic backup made before it', async
   await expect(page.locator('#groups .bw')).toHaveCount(6);
 });
 
-test('clone: a token with the clone right; pull shows the other station first, then replaces this one', async ({ page, baseURL }) => {
+test('clone: with an admin login; pull shows the other station first, then replaces this one', async ({ page, baseURL }) => {
   await login(page);
   await openTab(page, 'settings');
-  await page.click('#tokAdd');
-  await page.click('dialog[open] .wizplain'); // phase 12: the plain form behind the wizard
-  await page.fill('#tName', 'Clone');
-  await page.check('#tClone');
-  await page.click('dialog[open] button.p');
-  const row = page.locator('#tokRows tr[data-token="Clone"]');
-  await expect(row.locator('.b.clone')).toHaveText('clone');
-  const token = await row.locator('.tok').textContent();
   await page.fill('#clUrl', baseURL); // this SSA² stands in for the other one
-  await page.fill('#clToken', 'wrong-token-0000000000');
+  await page.fill('#clName', 'admin');
+  await page.fill('#clPass', 'wrong');
   await page.click('#clPull');
-  await expect(page.locator('.toast.err').last()).toContainText('unknown token');
-  await page.fill('#clToken', token);
+  await expect(page.locator('.toast.err').last()).toContainText('wrong name or password');
+  await page.fill('#clPass', 'geheim123');
   await page.click('#clPush');
   await expect(page.locator('dialog[open] h2')).toHaveText('Push the whole station');
   await page.click('dialog[open] button:has-text("Cancel")');
@@ -520,22 +503,8 @@ test('button wizard: amp on/off makes two buttons; antenna select -> editor -> g
   expect(yagi.steps[1].checks[0]).toMatchObject({ mode: 'repeat', intervalMs: 500, timeoutMs: 5000 });
 });
 
-test('token wizard: "Emergency stop key" ticks only stop; Flex rule form fills a band and its button', async ({ page }) => {
+test('Flex rule form fills a band and its button', async ({ page }) => {
   await login(page);
-  await openTab(page, 'settings');
-  await page.click('#tokAdd');
-  await page.click('#tokWizard [data-choice="stop"]');
-  await page.click('#tokWizardNext');
-  await expect(page.locator('#wtName')).toHaveValue('Stop key');
-  await expect(page.locator('#tokWizard input[data-right="stop"]')).toBeChecked();
-  await expect(page.locator('#tokWizard input[data-right="fire"]')).not.toBeChecked();
-  await page.click('#tokWizardNext');
-  await page.click('#tokWizardNext');
-  await expect(page.locator('#tokWizard .wsum')).toContainText('emergency stop');
-  await expect(page.locator('#tokWizardNext')).toHaveText('Create token');
-  await page.click('#tokWizardNext');
-  await expect(page.locator('#tokRows tr[data-token="Stop key"] .tokrights')).toHaveText('emergency stop');
-
   await openTab(page, 'listener');
   await page.click('#ruleAdd');
   await page.selectOption('#rBand', { label: '20 m' });
@@ -610,8 +579,9 @@ test('restart button: asks, SSA² goes away and comes back, the login appears', 
     await expect(page.locator('#tabs button[data-tab="settings"]')).toBeAttached();
     if (await page.locator('#firstStart').isVisible()) await page.keyboard.press('Escape');
     await page.locator('#restartCard .cfold').click();
-    page.once('dialog', (d) => d.dismiss());
+    const dismissed = new Promise((res) => { page.once('dialog', (d) => d.dismiss().then(res)); });
     await page.click('#rstGo');
+    await dismissed; // the page asks the server first: the dialog opens after the click
     await expect(page.locator('#rstGo')).toBeEnabled();
     expect(again).toBeNull();
     page.once('dialog', (d) => { expect(d.message()).toContain('log in again'); d.accept(); });

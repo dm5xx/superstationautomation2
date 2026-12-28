@@ -247,7 +247,7 @@ test('reset per area with a backup first; factory reset ends with the setup; bus
   assert.match(r.data.backup, /^pre-factory-reset-/);
   assert.deepStrictEqual((await client(a.base).call('GET', '/api/auth/state')).data, { setupNeeded: true, user: null });
   assert.strictEqual((await op.call('GET', '/api/config')).status, 401, 'every session ended');
-  assert.deepStrictEqual(a.app.tokens.list(), []);
+  assert.deepStrictEqual([a.app.relay.state().enabled, a.app.relay.state().tokenSet], [false, false], 'pairing with the portal forgotten');
   // the new first admin sees the backups and can restore the state before the factory reset
   const fresh = client(a.base);
   await fresh.call('POST', '/api/auth/setup', { name: 'neu', password: 'geheim123' });
@@ -266,31 +266,30 @@ test('reset per area with a backup first; factory reset ends with the setup; bus
   assert.strictEqual((await again.call('GET', `/api/backups/${lst[0].name}`)).status, 404);
 });
 
-test('clone: pull and push between two instances with a clone token; network stays; token rights checked', async (t) => {
+test('clone: pull and push between two instances with an admin login; network stays; operators refused', async (t) => {
   const a = await station(t);
   const b = await station(t, otherConfig());
   const bcfg = b.app.config.get();
   bcfg.settings.network = { lan: true, port: 3999 };
   await b.app.config.save(bcfg, b.app.config.revision);
-  const tok = (await b.admin.call('POST', '/api/tokens', { name: 'Clone', enabled: true, clone: true, validFrom: null, validUntil: null, windows: [] })).data;
-  const plain = (await b.admin.call('POST', '/api/tokens', { name: 'Deck', enabled: true, validFrom: null, validUntil: null, windows: [] })).data;
-  assert.strictEqual(tok.clone, true);
-  assert.strictEqual(plain.clone, false);
+  await b.admin.call('POST', '/api/users', { name: 'op', password: 'bediener1', role: 'operator' });
+  const login = { name: 'admin', password: 'geheim123' };
+  const basic = (name, password) => ({ Authorization: `Basic ${Buffer.from(`${name}:${password}`).toString('base64')}` });
 
   // the remote API itself
   const anon = client(b.base);
   assert.strictEqual((await anon.call('GET', '/api/clone/info')).status, 401);
-  assert.strictEqual((await anon.call('GET', '/api/clone/info', undefined, { Authorization: `Bearer ${plain.token}` })).status, 403);
-  const info = await anon.call('GET', '/api/clone/info', undefined, { Authorization: `Bearer ${tok.token}` });
+  assert.strictEqual((await anon.call('GET', '/api/clone/info', undefined, basic('op', 'bediener1'))).status, 403);
+  const info = await anon.call('GET', '/api/clone/info', undefined, basic('admin', 'geheim123'));
   assert.strictEqual(info.status, 200);
   assert.deepStrictEqual([info.data.station.devices, info.data.station.buttons], [2, 1]);
 
   // pull b -> a: preview, then apply; a keeps its network setting (none), its sessions end
-  let r = await a.admin.call('POST', '/api/clone/pull', { url: `${b.base}/whatever`, token: tok.token });
+  let r = await a.admin.call('POST', '/api/clone/pull', { url: `${b.base}/whatever`, ...login });
   assert.strictEqual(r.status, 200, JSON.stringify(r.data));
   assert.strictEqual(r.data.from, b.base);
-  assert.deepStrictEqual([r.data.devices, r.data.flexRadios, r.data.tokens], [2, 1, 2]);
-  r = await a.admin.call('POST', '/api/clone/pull', { url: b.base, token: tok.token, apply: true });
+  assert.deepStrictEqual([r.data.devices, r.data.flexRadios, r.data.users.length], [2, 1, 2]);
+  r = await a.admin.call('POST', '/api/clone/pull', { url: b.base, ...login, apply: true });
   assert.strictEqual(r.status, 200, JSON.stringify(r.data));
   assert.match(r.data.backup, /^pre-clone-/);
   const acfg = a.app.config.get();
@@ -304,35 +303,36 @@ test('clone: pull and push between two instances with a clone token; network sta
   const c = a.app.config.get();
   c.buttons[0].title = 'Twenty';
   await a.app.config.save(c, a.app.config.revision);
-  r = await a2.call('POST', '/api/clone/push', { url: b.base, token: tok.token });
+  r = await a2.call('POST', '/api/clone/push', { url: b.base, ...login });
   assert.strictEqual(r.status, 200, JSON.stringify(r.data));
   assert.deepStrictEqual([r.data.remote.station.buttons, r.data.local.buttons], [1, 1]);
-  r = await a2.call('POST', '/api/clone/push', { url: b.base, token: tok.token, apply: true });
+  r = await a2.call('POST', '/api/clone/push', { url: b.base, ...login, apply: true });
   assert.strictEqual(r.status, 200, JSON.stringify(r.data));
   assert.strictEqual(b.app.config.get().buttons[0].title, 'Twenty');
   assert.deepStrictEqual(b.app.config.get().settings.network, { lan: true, port: 3999 }, 'b keeps its network');
   assert.ok((await b.app.backups.list()).some((x) => x.kind === 'pre-clone'));
 
-  // errors: wrong token, plain token, not an SSA², nobody there, bad URL, busy
+  // errors: wrong password, operator, not an SSA², nobody there, bad URL, busy
   const err = async (body, status, re) => {
     const res = await a2.call('POST', '/api/clone/pull', body);
     assert.strictEqual(res.status, status, JSON.stringify(res.data));
     assert.match(res.data.error + JSON.stringify(res.data.issues || ''), re);
   };
-  await err({ url: b.base, token: 'x'.repeat(30) }, 502, /HTTP 401.*unknown token/);
-  await err({ url: b.base, token: plain.token }, 502, /no clone right/);
-  await err({ url: 'http://127.0.0.1:1', token: tok.token }, 502, /not reachable/);
-  await err({ url: 'ftp://x', token: tok.token }, 400, /http/);
-  await err({ url: b.base, token: '' }, 400, /token/);
+  await err({ url: b.base, name: 'admin', password: 'wrong' }, 502, /HTTP 401.*wrong name or password/);
+  await err({ url: b.base, name: 'op', password: 'bediener1' }, 502, /not an admin/);
+  await err({ url: 'http://127.0.0.1:1', ...login }, 502, /not reachable/);
+  await err({ url: 'ftp://x', ...login }, 400, /http/);
+  await err({ url: b.base, name: '', password: 'x' }, 400, /admin/);
+  await err({ url: b.base, name: 'admin', password: '' }, 400, /password/);
   Object.defineProperty(b.app.engine, 'busy', { value: 1, configurable: true });
-  const busy = await a2.call('POST', '/api/clone/push', { url: b.base, token: tok.token, apply: true });
+  const busy = await a2.call('POST', '/api/clone/push', { url: b.base, ...login, apply: true });
   assert.strictEqual(busy.status, 409);
   assert.match(busy.data.error, /chain is running/);
   delete b.app.engine.busy;
   assert.strictEqual(CloneService.base('https://x.local:8443/a/b?c=1'), 'https://x.local:8443');
 });
 
-test('clone API: token checked before the body is read; wrong tokens throttled (429), also for the right token', async (t) => {
+test('clone API: admin login checked before the body is read; wrong passwords throttled (429), also for the right one', async (t) => {
   const clock = { t: Date.parse('2026-12-16T10:00:00Z'), now() { return this.t; } };
   const dir = tempDir(t);
   const app = await createApp({ dataDir: dir, log: () => {}, clock, createConnection: (d) => fakeConnection(d) });
@@ -340,18 +340,17 @@ test('clone API: token checked before the body is read; wrong tokens throttled (
   const base = `http://127.0.0.1:${await app.listen(0)}`;
   const admin = client(base);
   await admin.call('POST', '/api/auth/setup', { name: 'admin', password: 'geheim123' });
-  const tok = (await admin.call('POST', '/api/tokens', { name: 'Clone', enabled: true, clone: true, validFrom: null, validUntil: null, windows: [] })).data;
   const anon = client(base);
-  // no token: 401 for a big body without reading it, and no throttle count
+  // no login: 401 for a big body without reading it, and no throttle count
   const big = JSON.stringify({ backup: { pad: 'x'.repeat(4 * 1024 * 1024) } });
   for (let i = 0; i < 6; i++) assert.strictEqual((await anon.call('POST', '/api/clone/restore', big)).status, 401);
-  const bearer = (v) => ({ Authorization: `Bearer ${v}` });
-  assert.strictEqual((await anon.call('GET', '/api/clone/info', undefined, bearer(tok.token))).status, 200);
-  for (let i = 0; i < 5; i++) assert.strictEqual((await anon.call('GET', '/api/clone/info', undefined, bearer('w'.repeat(32)))).status, 401);
-  const locked = await anon.call('GET', '/api/clone/info', undefined, bearer(tok.token));
+  const basic = (password) => ({ Authorization: `Basic ${Buffer.from(`admin:${password}`).toString('base64')}` });
+  assert.strictEqual((await anon.call('GET', '/api/clone/info', undefined, basic('geheim123'))).status, 200);
+  for (let i = 0; i < 5; i++) assert.strictEqual((await anon.call('GET', '/api/clone/info', undefined, basic('wrong'))).status, 401);
+  const locked = await anon.call('GET', '/api/clone/info', undefined, basic('geheim123'));
   assert.strictEqual(locked.status, 429);
   assert.ok(Number(locked.headers.get('retry-after')) > 0);
-  assert.strictEqual((await anon.call('POST', '/api/clone/restore', big, bearer(tok.token))).status, 429, 'refused before the body');
+  assert.strictEqual((await anon.call('POST', '/api/clone/restore', big, basic('geheim123'))).status, 429, 'refused before the body');
   clock.t += 60000;
-  assert.strictEqual((await anon.call('GET', '/api/clone/info', undefined, bearer(tok.token))).status, 200);
+  assert.strictEqual((await anon.call('GET', '/api/clone/info', undefined, basic('geheim123'))).status, 200);
 });

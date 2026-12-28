@@ -14,7 +14,7 @@ const zero = () => ({ runs: 0, errors: 0, overrides: 0, reconnects: 0 });
  * Counters: runs = live runs started; errors = live runs that ended "failed"; overrides = confirmed overrides
  * (runs and bank view); reconnects = a device or radio that was online, lost its link and is online again
  * (a WebSocket loss covered by the HTTP fallback is no reconnect: the device stayed online).
- * No hosts, ports, tokens, webhook URLs or user lists.
+ * No hosts, ports, webhook URLs or user lists.
  */
 /** Run reasons may name the user who stopped or replaced a run; the public status keeps only what happened. */
 function publicReason(r) {

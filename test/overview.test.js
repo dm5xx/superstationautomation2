@@ -1,11 +1,10 @@
 'use strict';
-// Phase 11: emergency stop, status API + counters, Overview positions, token rights, /execute actions.
+// Phase 11: emergency stop, status API + counters, Overview positions, /execute actions.
 const test = require('node:test');
 const assert = require('node:assert');
 const { EventEmitter } = require('node:events');
 const { createApp } = require('../src/app/App');
 const { StatusService } = require('../src/core/StatusService');
-const { TokenService } = require('../src/core/auth/TokenService');
 const { validConfig, tempDir, fakeClock, client, fakeConnection } = require('./fixtures');
 const { dev, pin, btn, engineHarness } = require('./harness');
 
@@ -52,7 +51,7 @@ function statusDeps() {
     engine: { runs: () => [
       { id: 'r1', title: 'x', source: 'ui', user: 'op', state: 'running', phase: 'main', final: false, reason: '', waiting: null, startedAt: 0, endedAt: null, dryRun: false },
       { id: 'r0', title: 'y', source: 'ui', user: 'op', state: 'done', phase: 'end', final: true, reason: '', waiting: null, startedAt: 0, endedAt: 5, dryRun: false },
-      { id: 'rc', title: 'c', source: 'execute', user: 'token "Deck"', state: 'cancelled', phase: 'end', final: true, reason: 'stopped by op', waiting: null, startedAt: 0, endedAt: 4, dryRun: false },
+      { id: 'rc', title: 'c', source: 'execute', user: 'portal "Deck"', state: 'cancelled', phase: 'end', final: true, reason: 'stopped by op', waiting: null, startedAt: 0, endedAt: 4, dryRun: false },
       { id: 're', title: 'e', source: 'ui', user: 'op', state: 'cancelled', phase: 'end', final: true, reason: 'emergency stop by admin', waiting: null, startedAt: 0, endedAt: 3, dryRun: false },
       { id: 'rt', title: 'z', dryRun: true, startedAt: 0 }], queued: 0 },
     rules: { current: () => ({ fired: 'r20', pending: null }) },
@@ -93,7 +92,7 @@ test('status service: devices, Flex, runs, counters since start and today; no ho
   });
   assert.deepStrictEqual([st.runs.active.map((r) => r.id), st.runs.last.map((r) => r.id)], [['r1'], ['r0', 'rc', 're']], 'test runs are left out');
   const pub = JSON.stringify(st.runs);
-  assert.ok(!/"user"|"op"|Deck|admin/.test(pub), 'no login or token names in the public status');
+  assert.ok(!/"user"|"op"|Deck|admin/.test(pub), 'no login or portal names in the public status');
   assert.deepStrictEqual(st.runs.last.slice(1).map((r) => r.reason), ['stopped by a user', 'emergency stop']);
   assert.ok(!JSON.stringify(st).includes('secret.host') && !JSON.stringify(st).includes('10.9.8.7'), 'no hosts');
 
@@ -103,24 +102,6 @@ test('status service: devices, Flex, runs, counters since start and today; no ho
   assert.deepStrictEqual([s.status().counters.today.runs, s.status().counters.sinceStart.runs], [1, 2]);
   d.infos.a = undefined; // a device without a connection yet
   assert.deepStrictEqual([s.status().devices[0].reach, s.status().devices[0].banks], ['connecting', null]);
-});
-
-test('tokens v3: rights per token, checked on use; new tokens default to "fire"', async () => {
-  const docs = new Map();
-  const store = { async read(n) { return docs.get(n) ?? null; }, async write(n, d) { docs.set(n, structuredClone(d)); } };
-  let n = 0;
-  const svc = new TokenService(store, { token: () => `tokentokentoken${++n}` }, fakeClock());
-  const t = await svc.create({ name: 'Deck', enabled: true, windows: [] });
-  assert.deepStrictEqual(t.rights, ['fire']);
-  await svc.use(t.token, '', { right: 'fire' });
-  await assert.rejects(svc.use(t.token, '', { right: 'stop' }), { status: 403, message: 'token "Deck" may not press the emergency stop' });
-  const u = await svc.update(t.id, { rights: ['stop', 'switch'] });
-  assert.deepStrictEqual(u.rights, ['switch', 'stop'], 'kept in the fixed order');
-  await assert.rejects(svc.update(t.id, { rights: ['fly', 'stop', 'stop'] }), (e) => e.issues.map((i) => i.path).join() === 'rights[0],rights');
-  await assert.rejects(svc.update(t.id, { rights: 'all' }), (e) => e.issues[0].path === 'rights');
-  assert.deepStrictEqual(TokenService.validateDoc({ schemaVersion: 3, tokens: [{ ...u, rights: undefined }] }).map((i) => i.path), ['tokens[0].rights']);
-  const none = await svc.create({ name: 'None', enabled: true, windows: [], rights: [] });
-  await assert.rejects(svc.use(none.token, '', { right: 'fire' }), { status: 403 });
 });
 
 const offlineRadio = (radio) => Object.assign(new EventEmitter(), {
@@ -205,17 +186,12 @@ test('API: open status with CORS, emergency stop, Overview positions (operator),
   assert.strictEqual(r.status, 400);
 });
 
-test('/execute: one action per call, each needs its token right; relay sync, flex rules, snapshot, stop', async (t) => {
+test('/execute: one action per call, no login in the LAN; relay sync, flex rules, snapshot, stop', async (t) => {
   const { app, admin, anon, conns } = await station(t);
-  const tok = (await admin.call('POST', '/api/tokens', { name: 'Deck', enabled: true, validFrom: null, validUntil: null, windows: [] })).data;
-  const ex = (q) => anon.call('GET', `/execute?${q}&token=${tok.token}`);
-  let r = await ex('stop=all');
-  assert.deepStrictEqual([r.status, r.data.error], [403, 'token "Deck" may not press the emergency stop']);
-  r = await ex('device=wt32&bank=1&value=3');
-  assert.deepStrictEqual([r.status, r.data.error], [403, 'token "Deck" may not switch relays and banks']);
+  const ex = (q) => anon.call('GET', `/execute?${q}`);
+  let r;
   assert.strictEqual((await ex('command=b20&stop=all')).status, 400, 'two actions');
-  assert.strictEqual((await anon.call('GET', '/execute?token=x')).status, 400);
-  await admin.call('PUT', `/api/tokens/${tok.id}`, { rights: ['fire', 'snapshot', 'flex', 'switch', 'stop'] });
+  assert.strictEqual((await ex('token=x')).status, 400, 'no action');
 
   r = await ex('device=REMOTIUS&bank=0&pin=2&on=1');
   assert.deepStrictEqual([r.status, r.data], [200, { device: 'remotius', bank: 0, value: 4 }], 'by name, synchronous');
@@ -252,25 +228,7 @@ test('/execute: one action per call, each needs its token right; relay sync, fle
   assert.ok(r.data.stopped.some((x) => x.id === fired.data.run));
   await app.runLog.queue;
   const entries = await app.runLog.read((await app.runLog.days())[0]);
-  assert.ok(entries.some((e) => e.event === 'emergency-stop' && e.user === 'token "Deck"' && e.source === 'execute'));
-  assert.ok(entries.some((e) => e.event === 'bank' && e.user === 'token "Deck"'));
+  assert.ok(entries.some((e) => e.event === 'emergency-stop' && e.user === 'LAN 127.0.0.1' && e.source === 'execute'));
+  assert.ok(entries.some((e) => e.event === 'bank' && e.user === 'LAN 127.0.0.1'));
   assert.ok(entries.some((e) => e.event === 'start' && e.source === 'execute' && e.title === 'Snapshot s1'));
-});
-
-test('/execute rights matrix: every action refused without its right; clone-only and outside the window refuse all', async (t) => {
-  const { admin, anon } = await station(t);
-  const mk = async (name, extra) => (await admin.call('POST', '/api/tokens', { name, enabled: true, validFrom: null, validUntil: null, windows: [], ...extra })).data;
-  const fire = await mk('FireOnly', { rights: ['fire'] });
-  const snap = await mk('SnapOnly', { rights: ['snapshot'] });
-  const cloneOnly = await mk('CloneOnly', { rights: [], clone: true });
-  const later = await mk('Later', { rights: ['fire', 'snapshot', 'flex', 'switch', 'stop'], validFrom: '2099-01-01T00:00:00.000Z' });
-  const ex = (tk, q) => anon.call('GET', `/execute?${q}&token=${tk.token}`);
-  const actions = { fire: 'command=b20', snapshot: 'snapshot=s1', flex: 'flex=flex&rules=on', switch: 'device=wt32&bank=1&value=3', stop: 'stop=all' };
-  for (const [right, q] of Object.entries(actions)) {
-    if (right !== 'fire') assert.strictEqual((await ex(fire, q)).status, 403, `fire-only: ${q}`);
-    if (right !== 'snapshot') assert.strictEqual((await ex(snap, q)).status, 403, `snapshot-only: ${q}`);
-    assert.strictEqual((await ex(cloneOnly, q)).status, 403, `clone-only: ${q}`);
-    assert.strictEqual((await ex(later, q)).status, 403, `not valid yet: ${q}`);
-  }
-  assert.strictEqual((await ex(fire, actions.fire)).status, 202);
 });

@@ -9,7 +9,7 @@ All of this is under **Settings**. Only an admin sees these parts.
 
 ![The backup card with the automatic backups](img/backup-card.png)
 
-- **Download backup** saves one file with everything: configuration, users, API tokens and snapshots. Keep it in a
+- **Download backup** saves one file with everything: configuration, users and snapshots. Keep it in a
   safe place, for example on a USB stick.
 - **Restore from file ...** puts such a file back. SSA² first shows what is in the file, then asks once more.
   Everybody is logged out afterwards; log in with a user from the backup.
@@ -56,17 +56,12 @@ Before every import SSA² makes an automatic backup.
 Do you run SSA² on two computers (for example at home and at a contest site)? You can copy the whole station from
 one to the other over the network.
 
-1. On the **other** SSA², create an API token (Settings > API tokens > New token, choose **Another SSA² (clone)**) with the **Clone** right. This token is
-   very powerful: whoever has it can read and replace the whole station. Keep it secret and delete it when you are
-   done.
-
-   ![A new API token with the clone right](img/token-clone.png)
-
-2. On **this** SSA², enter the address of the other one and the token:
+1. On **this** SSA², open **Settings > Clone to or from another SSA²**. Enter the address of the other one and the name
+   and password of an **admin** there. SSA² does not store them.
 
    ![Clone to or from another SSA²](img/clone-card.png)
 
-3. **Pull from there ...** makes this SSA² a copy of the other one. **Push to there ...** makes the other one a copy
+2. **Pull from there ...** makes this SSA² a copy of the other one. **Push to there ...** makes the other one a copy
    of this one. Both show first what will be copied and ask again.
 
 The SSA² that receives the copy keeps its own network setting and makes an automatic backup first. Everybody on it
@@ -89,7 +84,7 @@ then restore the backup "before a factory reset".
 
 ![The audit log](img/audit-log.png)
 
-The audit log lists every change to the setup: who changed which button or device, who added a user or a token,
+The audit log lists every change to the setup: who changed which button or device, who added a user, who switched the remote access,
 and every restore, import, reset and clone. It keeps 12 months. It never shows passwords or addresses, only what
 was changed.
 

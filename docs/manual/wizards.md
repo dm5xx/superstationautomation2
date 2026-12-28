@@ -2,8 +2,8 @@
 
 SSA² helps you with three things: **wizards**, **help icons** and the **Help** tab.
 
-- A **wizard** asks you a few simple questions, one page at a time, and then builds the device, radio, button or
-  token for you. Every **New ...** button starts one.
+- A **wizard** asks you a few simple questions, one page at a time, and then builds the device, radio or button
+  for you. Every **New ...** button starts one.
 - Every grey **?** icon explains the part next to it. Click it to read the help; click it again, click somewhere
   else or press Esc to close it. **More in the manual** opens the matching part of this manual in the Help tab
   (from inside a form it opens in a new window, so your form stays as it is).
@@ -82,13 +82,6 @@ sub-chain, **Add check (guided) ...** adds one more check to it.
 Pick what to check, fill in the details and choose **Wait up to**: `0` checks once, a longer time checks every half
 second until the check is met or the time is over. If the check is not met, the run stops and SSA² switches back
 what it had switched.
-
-## API tokens
-
-**Settings > API tokens > New token** starts the token wizard. You say what will use the token (a StreamDeck, a home
-automation, an emergency stop key, another SSA²); the wizard ticks the rights that tool needs. Then you can limit
-the token to dates or times of the week. After **Create token** the token is in the list: copy it from there. More
-in [Remote control](remote-control.md).
 
 ## The Help tab
 

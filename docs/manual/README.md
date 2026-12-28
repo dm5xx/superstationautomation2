@@ -13,13 +13,13 @@ they always match what you see.
 3. [Devices and the bank view](devices.md): relay boards, banks and relays, switching single relays by hand.
 4. [FlexRadio](flex.md): what SSA² knows about your radio; the interlock.
 5. [The Listener](listener.md): rules by frequency; your radios and contest loggers switch the station to the right band.
-6. [Wizards and help](wizards.md): add devices, radios, buttons, checks and tokens step by step; the "?" icons;
+6. [Wizards and help](wizards.md): add devices, radios, buttons and checks step by step; the "?" icons;
    the Help tab.
 7. [The overview and the emergency stop](overview.md): your station on one picture, the red STOP button.
 8. [Snapshots](snapshots.md): store the state of the station, see what changes, load it again.
 9. [The simulator](simulator.md): try everything without real hardware, then make it real.
 10. [When a device goes offline](connection-watch.md): connection states, offline/online chains, messages (webhooks).
-11. [Remote control](remote-control.md): StreamDeck and scripts with API tokens, the status address for displays.
+11. [Remote control](remote-control.md): SSA² from anywhere over the Caesar Portal, StreamDeck and scripts, the status address for displays.
 12. [Settings, users and the log](settings.md): the Settings tab, users and roles, network, updates, the log.
 13. [Backups, moving and resetting your station](backup-and-data.md): backups, export/import, clone, reset, audit
     log, the recovery page.

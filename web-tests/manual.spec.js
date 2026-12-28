@@ -106,14 +106,9 @@ test('backups and moving data: backup card, import dialog, clone, reset, audit l
   await shot(page.locator('#bkCard'), 'backup-card');
   await shot(page.locator('#xferCard'), 'transfer-card');
   await page.fill('#clUrl', 'http://192.168.1.20:3000');
-  await page.fill('#clToken', 'k3V9xQ2mT7pL0aR5sW8yZ1cB4nD6fH0j');
+  await page.fill('#clName', 'admin');
+  await page.fill('#clPass', 'geheim123');
   await shot(page.locator('#clCard'), 'clone-card');
-  await page.click('#tokAdd');
-  await page.click('dialog[open] .wizplain'); // phase 12: the plain form behind the wizard
-  await page.fill('#tName', 'Clone');
-  await page.check('#tClone');
-  await shot(page.locator('dialog[open]'), 'token-clone');
-  await page.click('dialog[open] button:has-text("Cancel")');
   await page.click('#rsFactory');
   await page.fill('#rsConfirm', 'RESET');
   await shot(page.locator('dialog[open]'), 'reset-dialog');
@@ -149,7 +144,7 @@ test('backups and moving data: backup card, import dialog, clone, reset, audit l
   }
 });
 
-test('overview, emergency stop, snapshot preview, token rights, make real', async ({ page }) => {
+test('overview, emergency stop, snapshot preview, remote access, make real', async ({ page }) => {
   await runsOpen(page);
   await login(page);
   // overview: the first tab after a plain start
@@ -191,18 +186,20 @@ test('overview, emergency stop, snapshot preview, token rights, make real', asyn
   await page.locator('#snapPreview button', { hasText: 'Cancel' }).click();
   await shot(page.locator('.card', { has: page.locator('#snapFromFile') }), 'snapshot-list');
 
-  // API tokens with rights, example URLs
+  // remote access and the addresses for other programs (no real portal: the answers are played)
+  const relay = { enabled: true, url: 'wss://relay.example.org/dev', id: 'r-1a2b3c4d', tokenSet: true, state: 'connected', error: null };
+  await page.route('**/api/relay', (route) => route.fulfill({
+    json: route.request().method() === 'POST'
+      ? { ...relay, state: 'connecting', token: '0123456789abcdef0123456789abcdef' } : relay,
+  }));
   await openTab(page, 'settings');
-  await page.click('#tokAdd');
-  await page.click('dialog[open] .wizplain'); // phase 12: the plain form behind the wizard
-  await page.fill('#tName', 'StreamDeck');
-  await page.check('#tRights input[data-right="snapshot"]');
-  await page.check('#tRights input[data-right="stop"]');
-  await shot(page.locator('dialog[open]'), 'token-rights');
-  await page.click('dialog[open] button.p');
-  await expect(page.locator('#tokRows tr[data-token="StreamDeck"]')).toHaveCount(1);
+  await expect(page.locator('#rmState')).toHaveText('Connected to the portal.');
+  await shot(page.locator('#rmCard'), 'remote-card');
+  await page.click('#rmSave');
+  await expect(page.locator('#rmPairKey')).toHaveText(/^0123/);
   await page.evaluate(() => document.querySelectorAll('.toast').forEach((t) => t.remove()));
-  await shot(page.locator('.card', { has: page.locator('#tokUrls') }), 'token-card');
+  await shot(page.locator('#rmCard'), 'remote-pairing');
+  await shot(page.locator('#exCard'), 'execute-card');
 
   // make real (dialog only)
   await page.locator('#devRows tr[data-device="demo-amp"] .mkreal').click();

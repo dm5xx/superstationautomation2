@@ -39,9 +39,6 @@ const DEVICE_LINK_DEFAULTS = Object.freeze({
 });
 const USERS_VERSION = 1;
 const SNAPSHOT_VERSION = 1;
-const TOKENS_VERSION = 3;
-/** Actions of an API token at /execute (phase 11, user decision 2026-12-15); `clone` stays a flag of its own. */
-const TOKEN_RIGHTS = Object.freeze(['fire', 'snapshot', 'flex', 'switch', 'stop']);
 
 const configMigrations = new Migrations('config', CONFIG_VERSION, {
   // v2 (phase 4): automatic frequency rules can be switched off per radio; existing radios start with them off
@@ -99,12 +96,6 @@ const configMigrations = new Migrations('config', CONFIG_VERSION, {
 });
 const usersMigrations = new Migrations('users', USERS_VERSION);
 const snapshotMigrations = new Migrations('snapshot', SNAPSHOT_VERSION);
-const tokensMigrations = new Migrations('tokens', TOKENS_VERSION, {
-  // v2 (phase 10): a token may carry the clone right; existing tokens do not
-  1: (doc) => ({ ...doc, tokens: (doc.tokens || []).map((t) => ({ clone: false, ...t })) }),
-  // v3 (phase 11): rights per token; existing tokens keep what they could do: fire buttons
-  2: (doc) => ({ ...doc, tokens: (doc.tokens || []).map((t) => ({ rights: ['fire'], ...t })) }),
-});
 
 function emptyConfig() {
   return {
@@ -114,6 +105,6 @@ function emptyConfig() {
 }
 
 module.exports = {
-  Migrations, configMigrations, usersMigrations, snapshotMigrations, tokensMigrations, emptyConfig,
-  CONFIG_VERSION, DEVICE_LINK_DEFAULTS, LOGGER_DEFAULTS, USERS_VERSION, SIM_CONTROL_PORT, SNAPSHOT_VERSION, TOKENS_VERSION, TOKEN_RIGHTS,
+  Migrations, configMigrations, usersMigrations, snapshotMigrations, emptyConfig,
+  CONFIG_VERSION, DEVICE_LINK_DEFAULTS, LOGGER_DEFAULTS, USERS_VERSION, SIM_CONTROL_PORT, SNAPSHOT_VERSION,
 };

@@ -1,10 +1,9 @@
 'use strict';
-// Phase 5: API tokens + /execute, backup/restore, update notice, device discovery.
+// Phase 5: /execute, backup/restore, update notice, device discovery.
 const test = require('node:test');
 const assert = require('node:assert');
 const dgram = require('node:dgram');
 const { EventEmitter } = require('node:events');
-const { TokenService } = require('../src/core/auth/TokenService');
 const { UpdateChecker, parseVersion } = require('../src/core/UpdateChecker');
 const { DiscoveryService } = require('../src/core/DiscoveryService');
 const { UdpDiscovery, parseFlexPacket } = require('../src/adapters/UdpDiscovery');
@@ -22,55 +21,9 @@ function memStore() {
   };
 }
 
-let seq = 0;
-const random = { token: (bytes) => `tok${String(++seq).padStart(4, '0')}`.padEnd(Math.ceil((bytes * 4) / 3), 'x') };
-
-test('tokens: create (plain text), disabled, validity period, weekly windows incl. over midnight, regenerate', async () => {
-  const clock = fakeClock(Date.parse('2026-12-14T10:00:00Z')); // a Monday
-  // local time = UTC here, so the test does not depend on the machine's time zone
-  const localParts = (ms) => { const d = new Date(ms); return { day: d.getUTCDay(), minute: d.getUTCHours() * 60 + d.getUTCMinutes() }; };
-  const svc = new TokenService(memStore(), random, clock, { localParts });
-  const t = await svc.create({ name: 'StreamDeck', enabled: true, validFrom: null, validUntil: null, windows: [] });
-  assert.match(t.token, /^tok\d{4}x+$/);
-  assert.deepStrictEqual(await svc.use(t.token, '1.2.3.4'), { id: t.id, name: 'StreamDeck' });
-  assert.strictEqual(svc.list()[0].lastUsedIp, '1.2.3.4');
-  await assert.rejects(svc.use('tok9999xxxxxxxxxxxxxxxxxxxxxxxxxx'), { status: 401 });
-  await assert.rejects(svc.create({ name: 'streamdeck', enabled: true, windows: [] }), /used already/);
-  await assert.rejects(svc.create({ name: 'x', enabled: 'yes', windows: [{ days: [], from: '25:00', to: '10:00' }] }),
-    (e) => ['enabled', 'windows[0].days', 'windows[0].from'].every((p) => e.issues.some((i) => i.path === p)));
-
-  await svc.update(t.id, { enabled: false });
-  await assert.rejects(svc.use(t.token), { status: 403, message: 'token "StreamDeck" is disabled' });
-  await svc.update(t.id, { enabled: true, validFrom: '2026-12-15T00:00:00Z' });
-  await assert.rejects(svc.use(t.token), /is not valid before/);
-  await svc.update(t.id, { validFrom: null, validUntil: '2026-12-14T09:00:00Z' });
-  await assert.rejects(svc.use(t.token), /expired/);
-  await assert.rejects(svc.update(t.id, { validFrom: '2026-12-15T00:00:00Z', validUntil: '2026-12-14T00:00:00Z' }), /must be after/);
-
-  // Mon 10:00: window Mon-Fri 08:00-12:00 fits, Sat-Sun does not; 22:00-02:00 from Sunday covers Monday 01:00
-  await svc.update(t.id, { validUntil: null, windows: [{ days: [6, 0], from: '08:00', to: '12:00' }] });
-  await assert.rejects(svc.use(t.token), /may only be used Sun\/Sat 08:00-12:00/);
-  await svc.update(t.id, { windows: [{ days: [1, 2, 3, 4, 5], from: '08:00', to: '12:00' }] });
-  await svc.use(t.token);
-  await svc.update(t.id, { windows: [{ days: [0], from: '22:00', to: '02:00' }] });
-  await assert.rejects(svc.use(t.token), { status: 403 });
-  clock.t = Date.parse('2026-12-14T01:00:00Z');
-  await svc.use(t.token);
-  clock.t = Date.parse('2026-12-14T02:00:00Z');
-  await assert.rejects(svc.use(t.token), { status: 403 });
-
-  const old = t.token;
-  const fresh = await svc.update(t.id, { windows: [], regenerate: true });
-  assert.notStrictEqual(fresh.token, old);
-  await assert.rejects(svc.use(old), { status: 401 });
-  await svc.use(fresh.token);
-  await svc.remove(t.id);
-  assert.deepStrictEqual(svc.list(), []);
-});
-
 const startApp = (t, opts = {}) => appHarness(t, opts);
 
-test('/execute: fires a button by title or id with a token (query or Bearer), 202; refusals and throttle', async (t) => {
+test('/execute: fires a button by title or id without a login; old token parameters are ignored; foreign pages refused', async (t) => {
   const { app, base, admin } = await startApp(t);
   const cfg = validConfig();
   cfg.flexRadios = [];
@@ -78,51 +31,33 @@ test('/execute: fires a button by title or id with a token (query or Bearer), 20
   cfg.buttons[0].steps = [{ type: 'dc3', deviceId: 'remotius', action: 'pin', bank: 0, pin: 1, on: true, delayMs: 0 }];
   cfg.buttons[0].errorSteps = [];
   assert.strictEqual((await admin.call('PUT', '/api/config', { revision: 1, config: cfg })).status, 200);
-  await admin.call('POST', '/api/users', { name: 'op', password: 'bediener1', role: 'operator' });
-  const op = client(base);
-  await op.call('POST', '/api/auth/login', { name: 'op', password: 'bediener1' });
-  assert.strictEqual((await op.call('GET', '/api/tokens')).status, 403, 'tokens are admin only');
-
-  const created = await admin.call('POST', '/api/tokens', { name: 'StreamDeck', enabled: true, validFrom: null, validUntil: null, windows: [] });
-  assert.strictEqual(created.status, 200);
-  const tok = created.data.token;
-  const list = await admin.call('GET', '/api/tokens');
-  assert.strictEqual(list.data.tokens[0].token, tok, 'admin can read the token again');
-  assert.ok(list.data.server.timeZone);
-
   const anon = client(base);
   const title = encodeURIComponent(cfg.buttons[0].title);
-  let r = await anon.call('GET', `/execute?command=${title}&token=${tok}`);
-  assert.strictEqual(r.status, 202);
-  assert.strictEqual(r.data.button, cfg.buttons[0].id);
-  r = await anon.call('GET', `/execute?command=${cfg.buttons[0].id}`, undefined, { Authorization: `Bearer ${tok}` });
-  assert.strictEqual(r.status, 202);
-  assert.strictEqual((await anon.call('GET', `/execute?command=nope&token=${tok}`)).status, 404);
-  assert.strictEqual((await anon.call('GET', `/execute?token=${tok}`)).status, 400);
-  assert.strictEqual((await anon.call('GET', '/execute?command=x')).status, 401);
+  let r = await anon.call('GET', `/execute?command=${title}&token=${'x'.repeat(32)}`);
+  assert.deepStrictEqual([r.status, r.data.button], [202, cfg.buttons[0].id], 'a StreamDeck key made for a token keeps working');
+  assert.strictEqual((await anon.call('GET', `/execute?command=${cfg.buttons[0].id}`)).status, 202);
+  assert.strictEqual((await anon.call('GET', '/execute?command=nope')).status, 404);
+  assert.strictEqual((await anon.call('GET', '/execute')).status, 400);
   assert.strictEqual((await anon.call('POST', '/execute?command=x', {})).status, 405);
-
-  await admin.call('PUT', `/api/tokens/${created.data.id}`, { enabled: false });
-  r = await anon.call('GET', `/execute?command=${title}&token=${tok}`);
-  assert.deepStrictEqual([r.status, r.data.error], [403, 'token "StreamDeck" is disabled']);
-
-  for (let i = 0; i < 5; i++) assert.strictEqual((await anon.call('GET', '/execute?command=x&token=wrongwrongwrongwrong')).status, 401);
-  r = await anon.call('GET', `/execute?command=${title}&token=${tok}`);
-  assert.strictEqual(r.status, 429, 'locked after 5 wrong tokens');
+  r = await anon.call('GET', `/execute?command=${title}`, undefined, { Origin: 'http://evil.example' });
+  assert.strictEqual(r.status, 403);
+  // headers of the tunnel without its key are worth nothing
+  r = await anon.call('GET', `/execute?command=${title}`, undefined, { 'x-ssa-tunnel': 'guess', 'x-ssa-portal-user': 'mike', 'X-Forwarded-For': '203.0.113.5' });
+  assert.strictEqual(r.status, 403);
+  assert.match(r.data.error, /Caesar Portal/);
+  assert.strictEqual((await admin.call('GET', '/api/tokens')).status, 404, 'the token API is gone');
 
   await app.runLog.queue;
-  const day = (await app.runLog.days())[0];
-  const entries = await app.runLog.read(day);
-  assert.ok(entries.some((e) => e.event === 'start' && e.user === 'token "StreamDeck"' && e.source === 'execute'));
+  const entries = await app.runLog.read((await app.runLog.days())[0]);
+  assert.ok(entries.some((e) => e.event === 'start' && e.user === 'LAN 127.0.0.1' && e.source === 'execute'));
 });
 
-test('backup: export, preview, restore replaces config/users/tokens/snapshots and ends every session', async (t) => {
+test('backup: export, preview, restore replaces config/users/snapshots and ends every session', async (t) => {
   const { app, base, admin } = await startApp(t);
   const cfg = validConfig();
   Object.assign(cfg.flexRadios[0], { host: '127.0.0.1', port: 9 }); // nothing listens there
   assert.strictEqual((await admin.call('PUT', '/api/config', { revision: 1, config: cfg })).status, 200);
   await admin.call('POST', '/api/users', { name: 'op', password: 'bediener1', role: 'operator' });
-  await admin.call('POST', '/api/tokens', { name: 'Deck', enabled: true, validFrom: null, validUntil: null, windows: [] });
   const r0 = await admin.call('POST', '/api/snapshots', { name: 'keep', devices: ['remotius'] });
   assert.strictEqual(r0.status, 200, JSON.stringify(r0.data));
 
@@ -133,7 +68,7 @@ test('backup: export, preview, restore replaces config/users/tokens/snapshots an
   assert.strictEqual(backup.ssaBackup, 1);
   assert.deepStrictEqual(backup.users.users.map((u) => u.name), ['admin', 'op']);
   assert.ok(backup.users.users[0].hash.startsWith('scrypt$'));
-  assert.strictEqual(backup.tokens.tokens[0].name, 'Deck');
+  assert.strictEqual(backup.tokens, undefined);
   assert.deepStrictEqual(backup.snapshots.map((s) => s.name), ['keep']);
 
   // change everything, then restore
@@ -148,11 +83,12 @@ test('backup: export, preview, restore replaces config/users/tokens/snapshots an
   assert.strictEqual((await admin.call('POST', '/api/backup/preview', { backup: { ssaBackup: 9 } })).data.issues[0].message,
     'was written by a newer SSA²; update first');
   const old = structuredClone(backup);
+  old.tokens = { schemaVersion: 3, tokens: [{ id: 'x' }] }; // a backup from the time of the API tokens: ignored
   old.config.schemaVersion = 2;
   delete old.config.settings;
   const pre = await admin.call('POST', '/api/backup/preview', { backup: old });
   assert.strictEqual(pre.status, 200, 'an older config version is migrated');
-  assert.deepStrictEqual([pre.data.buttons, pre.data.tokens, pre.data.snapshots], [cfg.buttons.length, 1, ['keep']]);
+  assert.deepStrictEqual([pre.data.buttons, pre.data.tokens, pre.data.snapshots], [cfg.buttons.length, undefined, ['keep']]);
 
   const res = await admin.call('POST', '/api/backup/restore', { backup: old });
   assert.strictEqual(res.status, 200);
@@ -161,7 +97,6 @@ test('backup: export, preview, restore replaces config/users/tokens/snapshots an
   assert.strictEqual(app.config.get().buttons.length, cfg.buttons.length);
   assert.deepStrictEqual(app.config.get().settings, { updateCheck: true, logger: { enabled: false, port: 12060 }, simulator: { controlPort: 15900 }, notifications: { webhooks: [] } });
   assert.deepStrictEqual((await op2.call('GET', '/api/snapshots')).data.snapshots.map((s) => s.name), ['keep']);
-  assert.strictEqual(app.tokens.list()[0].token, backup.tokens.tokens[0].token);
 });
 
 test('backup restore is refused while a live chain runs (one waiting for TX); chains are refused while it runs', async (t) => {
@@ -206,7 +141,6 @@ test('backup preview refuses broken parts with their path', async (t) => {
   await bad((b) => { b.users.schemaVersion = 99; }, 'users', /newer/);
   await bad((b) => { delete b.config; }, 'config', /missing/);
   await bad((b) => { b.snapshots = [{ schemaVersion: 1, name: '../x', createdAt: 'x', devices: [] }]; }, 'snapshots');
-  await bad((b) => { b.tokens.tokens = [{ ...structuredClone(b.tokens.tokens[0] || {}), id: 't1', name: 'X', token: 'x'.repeat(32), enabled: true, clone: false, rights: ['launch'], validFrom: null, validUntil: null, windows: [], createdAt: '2026-01-01T00:00:00.000Z', lastUsedAt: null, lastUsedIp: null }]; }, 'tokens');
 });
 
 function fakeHttp(answers) {

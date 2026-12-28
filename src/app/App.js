@@ -1,5 +1,6 @@
 'use strict';
 const path = require('node:path');
+const os = require('node:os');
 const { Health } = require('../core/Health');
 const { ConfigService } = require('../core/ConfigService');
 const { UserService } = require('../core/auth/UserService');
@@ -18,7 +19,8 @@ const { RadioService } = require('../core/flex/RadioService');
 const { LoggerRegistry } = require('../core/logger/LoggerRegistry');
 const { FrequencyRuleEngine, flexMembership, SOURCES } = require('../core/flex/FrequencyRuleEngine');
 const { RuleOrder } = require('../core/flex/RuleSwitcher');
-const { TokenService } = require('../core/auth/TokenService');
+const { LanAccess } = require('../core/net/LanAccess');
+const { RelayService } = require('../core/relay/RelayService');
 const { BackupService } = require('../core/BackupService');
 const { DiscoveryService } = require('../core/DiscoveryService');
 const { UpdateChecker } = require('../core/UpdateChecker');
@@ -47,6 +49,7 @@ const { FetchHttpClient } = require('../adapters/FetchHttpClient');
 const { JsonlRunLog } = require('../adapters/JsonlRunLog');
 const { UdpDiscovery } = require('../adapters/UdpDiscovery');
 const { UpdateInbox } = require('../adapters/UpdateInbox');
+const { RelayTunnel } = require('../adapters/RelayTunnel');
 const { SimProcess } = require('../adapters/SimProcess');
 const { HttpServer } = require('../server/HttpServer');
 const { buildApiRoutes } = require('../server/ApiRoutes');
@@ -55,6 +58,7 @@ const { addStationRoutes } = require('../server/StationRoutes');
 const { addFlexRoutes } = require('../server/FlexRoutes');
 const { addLoggerRoutes } = require('../server/LoggerRoutes');
 const { addSystemRoutes } = require('../server/SystemRoutes');
+const { addRelayRoutes } = require('../server/RelayRoutes');
 const { addSimulatorRoutes } = require('../server/SimulatorRoutes');
 const { addNotifyRoutes } = require('../server/NotifyRoutes');
 const { ChainForecast } = require('../core/exec/ChainForecast');
@@ -86,6 +90,7 @@ const SHARED_DIRS = { '/manual/': path.join(__dirname, '..', '..', 'docs', 'manu
  * `selfUpdate`: a Linux server with the systemd units of deploy/linux; "Install update" hands over to them.
  * `restart`: ends this process so that its supervisor starts it again (null = none: Settings offers no restart).
  * `install`: 'docker' | 'app' | 'server' (update notice). `version`: software version (default package.json; tests use it to play updates and downgrades).
+ * `relayTimes`: waiting times of the portal connection (tests).
  * Data that cannot be used (newer schema, failed migration, broken file) -> recovery app instead (RecoveryApp.js).
  */
 const auditLog = (dataDir, clock) => new JsonlRunLog(path.join(dataDir, 'audit'), { period: 'month', keepDays: 12, clock });
@@ -118,19 +123,16 @@ async function createStation({
   log = (m) => console.error(m),
   createConnection = (device) => new Dc3Connection(device, { log }),
   createRadio = (radio) => new FlexConnection(radio, { log }),
-  loggerReceiver = new LoggerUdpReceiver({ log }), releaseUrl = null, scanner = new UdpDiscovery(), createSimProcess = null, install = 'server', selfUpdate = false, updateKey, restart = null,
+  loggerReceiver = new LoggerUdpReceiver({ log }), releaseUrl = null, scanner = new UdpDiscovery(), createSimProcess = null, install = 'server', selfUpdate = false, updateKey, restart = null, relayTimes = {},
 }) {
   const newSimProcess = createSimProcess || (() => new SimProcess({ dir: path.join(dataDir, 'sim') }));
   const config = new ConfigService(store);
   const users = new UserService(store, new ScryptHasher(), clock);
   await config.load();
   await users.load();
-  const tokens = new TokenService(store, cryptoRandom, clock);
-  await tokens.load();
   const sessions = new SessionManager(clock, cryptoRandom);
   users.onChange((event, name) => (event === 'replaced' ? sessions.destroyAll() : sessions.destroyUser(name)));
   const throttle = new LoginThrottle(clock);
-  const tokenThrottle = new LoginThrottle(clock); // wrong /execute tokens per IP
   const health = new Health(appInfo.name, appInfo.version, () => clock.now());
 
   // execution: registries (connections) -> guard (TX rules, interlock) -> executor (steps) -> engine (runs)
@@ -174,9 +176,16 @@ async function createStation({
     loggers.configure(cfg.loggers, cfg.settings.logger);
     loggerRules.configure(cfg.loggers.map((l) => ({ ...l, enabled: cfg.settings.logger.enabled, program: null })), cfg.rules);
   };
-  const backup = new BackupService({ store, config, users, tokens, engine, clock, app: appInfo, backups, log: eventLog, audit, onLogError });
+  const backup = new BackupService({ store, config, users, engine, clock, app: appInfo, backups, log: eventLog, audit, onLogError });
   const transfer = new TransferService({ config, store, backup, engine, clock, app: appInfo, audit });
-  const reset = new ResetService({ config, users, tokens, store, backup, engine, audit });
+  // address in use (set by start/listen); the Settings "Network" card compares it with the stored settings
+  const listening = { host: null, port: null, requestedPort: null, env: {} };
+  // remote access over the Caesar Portal: its requests come back in through the own web server, marked with this key
+  const tunnelKey = cryptoRandom.token(32);
+  const relay = new RelayService({ store, random: cryptoRandom, log, tunnel: new RelayTunnel({ target: () => listening, key: tunnelKey, log, times: relayTimes }) });
+  await relay.load();
+  const access = new LanAccess({ interfaces: () => os.networkInterfaces() });
+  const reset = new ResetService({ config, users, relay, store, backup, engine, audit });
   const clone = new CloneService({ http, backup, audit });
   const discovery = new DiscoveryService({ scanner, http, config });
   const updates = new UpdateChecker({ http, clock, timer, config, current: appInfo.version, url: releaseUrl, install, onError: log });
@@ -194,24 +203,24 @@ async function createStation({
   addStationRoutes(router, { switcher, engine, snapshots, transfer });
   addFlexRoutes(router, { radios, rules, radioService, programs });
   addLoggerRoutes(router, { loggers, loggerRules });
-  // address in use (set by start/listen); the Settings "Network" card compares it with the stored settings
-  const listening = { host: null, port: null, requestedPort: null, env: {} };
   const network = () => networkState(config.get().settings, listening);
-  addSystemRoutes(router, { tokens, engine, throttle: tokenThrottle, backup, discovery, updates, installer, restarter, clock, network, audit, snapshots, switcher, rules, config });
+  addSystemRoutes(router, { access, engine, backup, discovery, updates, installer, restarter, network, audit, snapshots, switcher, rules, config });
   addOverviewRoutes(router, { status, engine, layout });
+  addRelayRoutes(router, { relay, audit });
   addSimulatorRoutes(router, { simulator, config });
   addNotifyRoutes(router, { notifier, watch, devices });
-  addDataRoutes(router, { backups, backup, transfer, reset, clone, tokens, throttle: new LoginThrottle(clock), audit });
-  const server = new HttpServer({ router, publicDir, sessions, users, sharedFiles: SHARED_FILES, sharedDirs: SHARED_DIRS, log });
+  addDataRoutes(router, { backups, backup, transfer, reset, clone, users, throttle, audit });
+  const server = new HttpServer({ router, publicDir, sessions, users, sharedFiles: SHARED_FILES, sharedDirs: SHARED_DIRS, tunnelKey, log });
   const live = new LiveHub({ httpServer: server, devices, radios, programs, rules, loggers, loggerRules, guard, engine, config, updates, simulator, watch, buttonStates, log });
   users.onChange(() => live.recheckNow()); // after the sessions were ended (listener above): close their sockets now
   updates.start();
   return {
     config, users, sessions, server, router, devices, radios, interlocks, rules, loggers, loggerRules, guard, engine, runLog, switcher, snapshots,
-    tokens, backup, backups, audit, transfer, reset, clone, discovery, updates, simulator, watch, notifier, status, layout, upgrade, live, recovery: false,
+    relay, backup, backups, audit, transfer, reset, clone, discovery, updates, simulator, watch, notifier, status, layout, upgrade, live, recovery: false,
     async listen(port, host = '127.0.0.1', env = {}) {
       const actual = await server.listen(port, host);
       Object.assign(listening, { host, port: actual, requestedPort: port, env: { SSA_HOST: env.SSA_HOST, PORT: env.PORT } });
+      relay.start();
       return actual;
     },
     /** Listens where config.settings.network (or SSA_HOST / PORT in `env`) says. @returns {{host, port}} */
@@ -221,6 +230,7 @@ async function createStation({
     },
     async close() {
       // first nothing new: no requests (/execute, UI), no rule or device-watch triggers; the engine refuses starts
+      await relay.close();
       const httpClosed = server.close();
       updates.stop();
       live.close();

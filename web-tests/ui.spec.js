@@ -868,7 +868,7 @@ test('flex: editor step "FlexRadio command" tunes the radio', async ({ page }) =
   await expect(page.locator('#flexBadges .dev[data-radio="flex-sim"]')).toHaveText('FLEX-SIM 14.100 USB');
 });
 
-// ---- phase 5: update notice, find devices, API tokens + /execute, backup/restore ----
+// ---- phase 5: update notice, find devices, remote access + /execute, backup/restore ----
 
 test('update notice: header shows the newer release for everybody; the daily check can be switched off', async ({ page }) => {
   await login(page, 'op', 'bediener2');
@@ -926,48 +926,40 @@ test('find devices: the beacon of K9AY and the Flex packet are listed; Add opens
   await page.locator('dialog[open] button', { hasText: 'Cancel' }).click();
 });
 
-test('API tokens: admin creates and sees a token, /execute fires the button; disabled and outside its time 403', async ({ page, request }) => {
+test('/execute needs no login in the LAN; remote access: a new key is shown once, bad address refused, state shown', async ({ page, request }) => {
   await login(page, 'admin', 'geheim123');
   await openTab(page, 'settings');
-  await expect(page.locator('#tokEmpty')).toBeVisible();
-  await page.click('#tokAdd');
-  await page.click('dialog[open] .wizplain'); // phase 12: the plain form behind the wizard
-  await page.fill('#tName', 'StreamDeck');
-  await page.click('dialog[open] button.p');
-  const row = page.locator('#tokRows tr[data-token="StreamDeck"]');
-  await expect(row).toContainText('any time');
-  await expect(row).toContainText('never');
-  const token = await row.locator('.tok').textContent();
-  expect(token).toMatch(/^[A-Za-z0-9_-]{32}$/);
-  await row.locator('button', { hasText: 'Copy' }).click();
-  await expect(row.locator('button').first()).toHaveText(/Copied|Ctrl\+C/);
-
-  let r = await request.get(`/execute?command=${encodeURIComponent('Tune 20')}&token=${token}`);
+  await expect(page.locator('#exUrls')).toContainText('/execute?command=<button title or id>');
+  const r = await request.get(`/execute?command=${encodeURIComponent('Tune 20')}`);
   expect(r.status()).toBe(202);
   expect((await r.json()).title).toBe('Tune 20');
+
+  await expect(page.locator('#rmState')).toHaveText('Off.');
+  await expect(page.locator('#rmNew')).toBeHidden();
+  await page.check('#rmOn');
+  await page.fill('#rmUrl', 'http://relay.example.org');
+  await page.click('#rmSave');
+  await expect(page.locator('.toast.err').last()).toContainText('must start with wss://');
+  await expect(page.locator('#rmPair')).toBeHidden();
+  await page.fill('#rmUrl', 'ws://127.0.0.1:9/dev'); // nobody there
+  await page.click('#rmSave');
+  await expect(page.locator('#rmPairKey')).toHaveText(/^[0-9a-f]{32}$/);
+  const id = await page.locator('#rmPairId').textContent();
+  expect(id).toMatch(/^r-[0-9a-f]{8}$/);
+  await expect(page.locator('#rmCmd')).toContainText(`relay-admin adddevice ${id} `);
+  await expect(page.locator('#rmState')).toContainText('the portal refused the connection', { timeout: 10000 });
+  await expect(page.locator('#rmPair')).toBeVisible(); // the state refresh leaves the key on the page
+
   await page.reload();
-  await expect(row).not.toContainText('never');
-
-  await row.locator('button', { hasText: 'Disable' }).click();
-  await expect(row.locator('.b')).toHaveText('off');
-  r = await request.get(`/execute?command=Tune%2020&token=${token}`);
-  expect([r.status(), (await r.json()).error]).toEqual([403, 'token "StreamDeck" is disabled']);
-  await row.locator('button', { hasText: 'Enable' }).click();
-  await expect(row.locator('.b')).toHaveText('on');
-
-  // a window two hours from now: the token may not be used now
-  const at = (h) => { const d = new Date(Date.now() + h * 3600000); return `${String(d.getHours()).padStart(2, '0')}:00`; };
-  await row.locator('button', { hasText: 'Edit' }).click();
-  await page.click('#tAddWin');
-  const win = page.locator('#tWindows .twin').first();
-  for (const d of ['Sat', 'Sun']) await win.locator('.chip', { hasText: d }).click();
-  await win.locator('.tfrom').fill(at(2));
-  await win.locator('.tto').fill(at(3));
-  await page.click('dialog[open] button.p');
-  await expect(row).toContainText(`Mon Tue Wed Thu Fri Sat Sun ${at(2)}-${at(3)}`);
-  r = await request.get(`/execute?command=Tune%2020&token=${token}`);
-  expect(r.status()).toBe(403);
-  expect((await r.json()).error).toContain('may only be used');
+  await expect(page.locator('#rmId')).toHaveValue(id);
+  await expect(page.locator('#rmOn')).toBeChecked();
+  await expect(page.locator('#rmPair')).toBeHidden();
+  page.once('dialog', (d) => d.accept());
+  await page.click('#rmNew');
+  await expect(page.locator('#rmPairKey')).toHaveText(/^[0-9a-f]{32}$/);
+  await page.uncheck('#rmOn');
+  await page.click('#rmSave');
+  await expect(page.locator('#rmState')).toHaveText('Off.');
 });
 
 test('connection watch + webhook: REMOTIUS goes offline (badge, toast, log, webhook) and comes back', async ({ page, request }) => {
@@ -1006,16 +998,14 @@ test('connection watch + webhook: REMOTIUS goes offline (badge, toast, log, webh
   await expect(page.locator('#logRows tr', { hasText: 'device back online' }).first()).toContainText(/was offline \d+ s/);
 });
 
-test('backup: download, delete the token, restore the file: token back, everybody logged out', async ({ page }, testInfo) => {
+test('backup: download, delete a user, restore the file: user back, everybody logged out', async ({ page }, testInfo) => {
   await login(page, 'admin', 'geheim123');
   await openTab(page, 'settings');
   const [download] = await Promise.all([page.waitForEvent('download'), page.click('#bkDownload')]);
   expect(download.suggestedFilename()).toMatch(/^ssa2-backup-.+\.json$/);
   const file = testInfo.outputPath('backup.json');
   await download.saveAs(file);
-  page.once('dialog', (d) => d.accept());
-  await page.locator('#tokRows tr[data-token="StreamDeck"] button', { hasText: 'Delete' }).click();
-  await expect(page.locator('#tokEmpty')).toBeVisible();
+  expect((await page.request.delete('/api/users/op')).status()).toBe(204);
 
   await page.setInputFiles('#bkFile', file);
   const dlg = page.locator('dialog[open]');
@@ -1025,7 +1015,7 @@ test('backup: download, delete the token, restore the file: token back, everybod
   await expect(page.locator('#login')).toBeVisible();
   await login(page, 'admin', 'geheim123');
   await openTab(page, 'settings');
-  await expect(page.locator('#tokRows tr[data-token="StreamDeck"]')).toHaveCount(1);
+  await expect(page.locator('#users')).toContainText('op');
   await openTab(page, 'log');
   await expect(page.locator('#logRows')).toContainText('backup restored');
 });

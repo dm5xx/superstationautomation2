@@ -4,11 +4,11 @@
  * bank view, load and save snapshots, override the unknown TX state after a safety prompt,
  * switch the automatic Flex frequency rules on and off, press the emergency stop, arrange the Overview topology, and
  * read what is needed for that (plan-ssa2.md, Login/Rollen).
- * API tokens (/execute), backup/restore and the config audit log are admin only. */
+ * Remote access (Caesar Portal), backup/restore and the config audit log are admin only. */
 const PERMISSIONS = Object.freeze([
   'config.read', 'config.write', 'users.manage',
   'chain.fire', 'bank.switch', 'snapshot.load', 'snapshot.save', 'tx.override', 'flex.rules', 'log.read',
-  'emergency.stop', 'overview.arrange', 'tokens.manage', 'backup.manage', 'audit.read',
+  'emergency.stop', 'overview.arrange', 'relay.manage', 'backup.manage', 'audit.read',
 ]);
 
 const ROLES = Object.freeze({

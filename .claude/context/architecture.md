@@ -1,7 +1,7 @@
 # Architecture (hand-written, updated per phase)
 
 Target design and rules: `plan-ssa2.md` (binding). This file describes what exists. State: phases 1-10 done (see sections per phase below) (phase 3: bank view, snapshots, TX override; no legacy import; phase 4: FlexRadio; phase 5:
-discovery, backup/restore, API tokens + /execute, update notice).
+discovery, backup/restore, /execute, remote access, update notice).
 
 ## Layers (dependency inversion)
 ```
@@ -10,7 +10,7 @@ src/app/App.js createApp({dataDir, clock, publicDir, log})  = composition root, 
 src/core   pure logic, no fs/net: model/ (validators, Limits, Migrations), ConfigService, auth/ (Roles,
            UserService, SessionManager, LoginThrottle), Health, SnapshotService, exec/ (execution, below),
            flex/ (FlexRegistry, InterlockCoordinator, FrequencyRuleEngine + flexMembership), shared/StepText.js
-           (UMD, also served to the browser as /shared/StepText.js), auth/TokenService, BackupService, DiscoveryService,
+           (UMD, also served to the browser as /shared/StepText.js), net/LanAccess, relay/RelayService, BackupService, DiscoveryService,
            UpdateChecker, ports.js (IStore, IClock, ITimer,
            IPasswordHasher, IRandom, IDeviceConnection, IRadioConnection, IHttpClient, IRunLog)
 src/adapters JsonFileStore, ScryptHasher + cryptoRandom, Dc3Connection, FlexConnection, FetchHttpClient, JsonlRunLog,
@@ -38,9 +38,8 @@ Core never requires adapters or server. node:crypto is only used in adapters.
 - `users.json` {schemaVersion:1, users:[{name, role, hash, createdAt}]}; hash = `scrypt$N$r$p$salt$key`.
 - `snapshots/<name>.json` {schemaVersion:1, name, createdAt, createdBy, devices:[{deviceId, name, banks:[values]}]};
   names `[A-Za-z0-9_-]{1,60}`, unique case-insensitively (Windows). `log/*.jsonl` (phase 2).
-- `tokens.json` {schemaVersion:3, tokens:[{id, name, token (PLAIN, user decision), enabled, clone (v2), rights (v3) ⊂
-  fire|snapshot|flex|switch|stop (v2 -> v3: ['fire']), validFrom, validUntil (ISO|null),
-  windows:[{days 0-6 (0=Sun), from, to 'HH:MM'}], createdAt, lastUsedAt, lastUsedIp}]}. Owned by TokenService.
+- `relay.json` {schemaVersion:1, enabled, url, id 'r-'+8 hex, token 32 hex}: pairing with the Caesar Portal (RelayService). Secret:
+  not in backups / clones, removed by a factory reset. (`tokens.json` of versions before 2026-12-28 is deleted at start.)
 - `meta.json` {schemaVersion:1, appVersion, startedAt} (phase 10): the version that last ran on the data.
 - `backups/<kind>-[<label>-]<UTC stamp>.json` (phase 10): full backups made by SSA² itself; `audit/YYYY-MM.jsonl`.
 - JsonFileStore: names `a/b.json` (segments may contain dots, never start with one), temp file + fsync + rename, retry on Windows EPERM/EBUSY,
@@ -168,15 +167,14 @@ FlexConnection (TCP 4992) -> FlexRegistry (info: online, usable, interlock, ssaR
   Flex check sample {txHz, mode, tx}; needs a usable radio.
 
 ## Phase 5 (decisions 2026-12-15 in progress.md)
-- TokenService.use(text, ip): constant-time lookup over all tokens; 401 unknown, 403 disabled / before validFrom /
-  from validUntil / outside every window (server LOCAL time; from > to = over midnight, day = start day; Docker = UTC
-  unless TZ is set). Records lastUsedAt/Ip (file write per use).
-- GET /execute?command=<title|id>&token=.. (or Authorization: Bearer): public route, own LoginThrottle per IP (5 wrong
-  tokens -> 60 s, 429), engine.fire(command, {user:'token "<name>"', source:'execute'}), 202 {run, button, title, state}.
-- BackupService: export = {ssaBackup:1, app, createdAt, createdBy, config, users (users.json), tokens (tokens.json),
+- API tokens were removed 2026-12-28 (user decision): remote access goes over the Caesar Portal instead, see "Remote access".
+- GET /execute: public route, no login. LanAccess (core/net) refuses addresses outside the LAN (also in X-Forwarded-For) and calls
+  of foreign web pages (Origin, Referer, Sec-Fetch-Site); over the portal ctx.portalUser is set and the check is skipped. Log user:
+  'LAN <ip>' or 'portal "<user>"'. An old `token` parameter is ignored.
+- BackupService: export = {ssaBackup:1, app, createdAt, createdBy, config, users (users.json), 
   snapshots[]}; preview/restore validate everything first (migrations, ConfigValidator, UserService.validateDoc incl.
-  >= 1 admin, TokenService.validateDoc, SnapshotValidator, duplicate names); restore refused (409 busy) while a live
-  run is active; writes snapshots (removes others), tokens, config (ConfigService.replace, revision+1, onChange), log
+  >= 1 admin, SnapshotValidator, duplicate names); restore refused (409 busy) while a live
+  run is active; writes snapshots (removes others), config (ConfigService.replace, revision+1, onChange), log
   'restore', then users.replace -> 'replaced' -> sessions.destroyAll. Route body limit 32 MiB.
 - DiscoveryService.scan({flex}) (config.write, one at a time, 5 s): scanner results -> mDNS hits checked with GET /Get/
   (parseStatus; non-DC3 dropped), beacons (no port in the packet -> port 59, verified:false unless /Get/ answers;
@@ -265,24 +263,24 @@ createApp -> DataUpgrade.run() --ok--> createStation (as before)
 - core/AuditTrail: audit/YYYY-MM.jsonl (JsonlRunLog period 'month', keep 12). ConfigService.save/replace take
   meta {user, action}; listeners get (cfg, rev, {prev, user, action}); describeConfigChange = one line per item
   (added/removed/changed fields/renamed/order, settings keys; never values), cut at 30 lines. Routes record users,
-  tokens, backups deleted; services record restore, import, reset, clone. Permission audit.read (admin).
+  remote access, backups deleted; services record restore, import, reset, clone. Permission audit.read (admin).
 - core/backup/TransferService: export kinds chain|setup|devices|snapshot ({ssaExport:1, kind, schemaVersion, parts,
   refs}); preview(file, {mode}) -> refs with suggestions (same id, then same name, enough banks), conflicts
   (type:name lower), dropped; import(file, {mapping, decisions rename|replace, mode merge|replace, network}) builds +
   validates everything, then pre-import backup, then one config save (or snapshot write). Replace keeps the existing
   id; rename = "Name (2)" + free id. Old schema files are migrated as a config doc.
-- core/backup/ResetService: chains | devices (+ chains, groups, snapshots, network) | factory (emptyConfig, tokens,
+- core/backup/ResetService: chains | devices (+ chains, groups, snapshots, network) | factory (emptyConfig, relay pairing,
   snapshots, users -> setup). Always pre-reset / pre-factory-reset backup first; refused while busy.
-- core/backup/CloneService: pull/push with URL + remote API token (clone right, tokens v2). Remote API (public,
-  Bearer + throttle): GET /api/clone/info, GET /api/clone/backup, POST /api/clone/restore (pre-clone, keepNetwork).
+- core/backup/CloneService: pull/push with URL + name/password of an admin there (not stored). Remote API (public,
+  HTTP Basic + throttle): GET /api/clone/info, GET /api/clone/backup, POST /api/clone/restore (pre-clone, keepNetwork).
   FetchHttpClient maxText 32 MiB for it.
 - UpdateChecker.install ('docker' via SSA_DOCKER=1 in the image | 'app' Electron | 'server'): UI shows ./update.sh.
 - API (server/DataRoutes): GET /api/backups, GET /api/backups/:name, POST /api/backups/:name/preview|restore,
   DELETE /api/backups/:name (backup.manage); GET /api/export/:kind?id|name, POST /api/import/preview, POST /api/import
-  (config.write); POST /api/reset {area, confirm:true}; POST /api/clone/pull|push {url, token, apply?}
+  (config.write); POST /api/reset {area, confirm:true}; POST /api/clone/pull|push {url, name, password, apply?}
   (backup.manage); GET /api/audit, GET /api/audit/:month (audit.read).
 - UI: js/data.js (confirmRestore, BackupList, TransferCard + import dialog, CloneCard, ResetCard, AuditCard);
-  Export buttons in the button list and the snapshot list; token form "Clone" checkbox; core.js copyText().
+  Export buttons in the button list and the snapshot list; core.js copyText().
 
 ## Phase 11: overview, emergency stop, status API, /execute rights, snapshot preview, make real (decisions in progress.md)
 - core/StatusService: read-only status document for GET /api/status (public, CORS *, no hosts/ports/secrets): app,
@@ -295,11 +293,11 @@ createApp -> DataUpgrade.run() --ok--> createStation (as before)
 - SnapshotService.plan/preview/load({reachableOnly})/loadFile: preview = per device state ok|offline|missing and
   banks {now, stored, changed}; live load with an unreachable device -> 409 code 'unreachable' unless reachableOnly.
   File snapshots (TransferService.snapshotOf: export envelope or bare doc) match devices by id, then name; not saved.
-- Tokens v3 `rights`; /execute (SystemRoutes): command|snapshot(+reachable=1)|flex(+rules=on|off)|
-  device(+bank,+pin+on|+value)|stop=all, each needs its right (403), exactly one action (400).
+- /execute (SystemRoutes): command|snapshot(+reachable=1)|flex(+rules=on|off)|
+  device(+bank,+pin+on|+value)|stop=all, exactly one action (400).
 - UI: js/overview.js (OverviewView = FIRST and default tab: SVG topology, drag -> PUT /api/overview/positions,
   "Automatic layout"; emergencyStop() for header #estop), snapshots.js snapshotPreviewDialog (#snapPreview) +
-  "Load from file", system.js TOKEN_RIGHTS checkboxes + example URLs, MakeReal (host/port only, usage count) used by
+  "Load from file", system.js showExecuteCalls (addresses of all actions), MakeReal (host/port only, usage count) used by
   Devices rows, Flex tab and Settings > Simulator "Take over demo".
 
 ## Phase 12: wizards + help (decisions in progress.md)
@@ -317,17 +315,16 @@ createApp -> DataUpgrade.run() --ok--> createStation (as before)
   with the answers, optional extra button), W helpers, DeviceWizard (kind real/sim, name, address + Test connection,
   banks/TX, summary; watch defaults), FlexWizard (+ band rules -> rules with matching button), ChainWizard (templates,
   details, group, summary; "Open in the editor"), CheckWizard (editor: "Add a check (guided)" = new sub step, "Add
-  check (guided)" inside a sub-chain), TokenWizard (use -> rights, name, limits via windowsEditor), FirstStart (after
+  check (guided)" inside a sub-chain), FirstStart (after
   the first admin: demo / guided / empty; guided = network, then the device, Flex, button wizards in a row).
-- "New ..." buttons and Find devices "Add" open the wizards (DevicesCard.add/save, FlexView.addRadio/saveRadio,
-  TokensCard.create); Edit keeps the plain forms. Flex rule form: band preset select (bandButton picks "<n> m").
+- "New ..." buttons and Find devices "Add" open the wizards (DevicesCard.add/save, FlexView.addRadio/saveRadio); Edit keeps the plain forms. Flex rule form: band preset select (bandButton picks "<n> m").
 
 ## Auth
 - First run: no user -> UI shows setup form, POST /api/auth/setup creates the first admin (once, race-safe).
 - Session: random id in memory (restart = logout), cookie `ssa_sid` HttpOnly SameSite=Strict, sliding 14 days.
   Role looked up per request (role change applies at once); password change/removal ends the user's sessions.
 - Roles (core/auth/Roles.js): admin = all; operator = config.read, chain.fire, bank.switch, snapshot.load/save,
-  tx.override, flex.rules, log.read, emergency.stop, overview.arrange. Admin only: tokens.manage, backup.manage,
+  tx.override, flex.rules, log.read, emergency.stop, overview.arrange. Admin only: relay.manage, backup.manage,
   audit.read. Routes declare `{public}` or `{perm}`.
 - Login throttle: 5 failures per IP in 15 min -> 60 s lock (429 + Retry-After).
 - CSRF: SameSite=Strict + bodies must be application/json (415 otherwise). Body limit 1 MiB.
@@ -344,8 +341,7 @@ Phase 3: POST /api/devices/:id/switch {bank, pin, on | value, override?} (bank.s
 (snapshot.save), DELETE /api/snapshots/:name (snapshot.save), POST /api/snapshots/:name/load|test (snapshot.load).
 Phase 4: GET /api/flex (radios + rule {fired, pending, slices} + fires = last 10), PUT /api/flex/:id/rules {enabled} and
 /api/flex/:id/enabled {enabled} (flex.rules). PUT /api/config takes up to 32 MiB (many rules).
-Phase 5: GET /execute (token), GET/POST /api/tokens, PUT/DELETE /api/tokens/:id {.., regenerate?} (tokens.manage; GET
-also returns server {now, timeZone, offsetMin}), GET /api/backup (attachment), POST /api/backup/preview|restore {backup}
+Phase 5: GET /execute (LAN or portal), GET/POST /api/relay (relay.manage), GET /api/backup (attachment), POST /api/backup/preview|restore {backup}
 (backup.manage), POST /api/discovery/scan {flex} (config.write), GET /api/update (any user), POST /api/update/check
 (config.write).
 Phase 6: GET /api/network (config.write).
@@ -372,8 +368,7 @@ relay keys, 409 override -> dialog), js/flex.js (FlexView: radio state, radio fo
 js/loggers.js (LoggersCard: contest loggers, stations heard, port), js/listener.js (ListenerView: radios with both switches (flex.rules), filter in localStorage `ssa.ruleFilter`, rule table in
 blocks of 200, rule form, one rule per band), js/snapshots.js (SnapshotView: save form with device picks, list with values,
 test/load -> run in the dashboard panel, delete), js/system.js (DiscoveryDialog "Find devices" -> DevicesCard.edit /
-FlexView.editRadio with a preset; TokensCard (admin): token in plain text + Copy (clipboard, else select), on/off,
-validity (datetime-local <-> ISO), weekday chips + time windows; BackupCard: download via location.href, restore =
+FlexView.editRadio with a preset; RemoteCard (admin): portal pairing; BackupCard: download via location.href, restore =
 file -> preview dialog -> restore -> shell.start(); UpdateCard: settings.updateCheck via mutateConfig, header #updBadge), js/app.js (LoginView, PasswordDialog, UsersCard, Shell: header badges per device with
 TX dot (live.hasTx = PTT or Flex source), Flex badges (#flexBadges, TX frequency), queue badge, tabs). live.js: fmtMHz,
 radios, txSources, txSourceText. Every settings change is saved at once (no global draft); issues come from the server
@@ -421,7 +416,7 @@ style.css = caesar CSS + SSA² additions; logo.svg.
 - InterlockCoordinator: a held radio gets not_ready re-confirmed before every switch (after a reconnect).
 - Registries: a rename keeps the connection (name not in CONNECTION_KEYS; conn.device / conn.radio updated).
 - Reconnect backoff: Dc3 resets only after a link of 10 s, Flex only after "interlock create" worked.
-- HttpServer: route option `auth(ctx)` runs before the body is read (clone routes: token first); a body over the
+- HttpServer: route option `auth(ctx)` runs before the body is read (clone routes: admin login first); a body over the
   limit is answered 413 at once and the rest discarded; NUL in a static path = 400.
 - LoginThrottle.attempt(keys, check, {clear}): keys `ip:<addr>` + `name:<lower>`, a running check counts as pending
   (parallel tries cannot pass), success clears only the name; login, own password change, recovery restore.
@@ -455,3 +450,16 @@ style.css = caesar CSS + SSA² additions; logo.svg.
   createApp option `restart` once the answer is out. null = not offered. src/index.js: clean close, then exit 75; systemd
   (Restart=on-failure) / Docker (SSA_RESTART=1 in compose.yml) start it again. Electron: app.relaunch(), or quitAndInstall() when an
   update waits.
+
+## Remote access over the Caesar Portal (user decisions 2026-12-28; replaces the API tokens)
+- adapters/RelayTunnel: outbound WSS to `wss://<portal>/dev`, hello like a DC3 board plus `"v":2`. Protocol 2 (frames: header of
+  caesar/relay/tunnel.js, portal >= 1.4.0): every HTTP method, cookies, parallel requests, bodies in 8 KB pieces with a 1 MiB
+  window and acks both ways, browser WebSockets. DC3 boards keep protocol 1 (one GET/POST at a time, 48 KB).
+- Requests of the portal are replayed as HTTP to the own web server (loopback or the bound address) with TUNNEL_HEADERS; they count
+  only with the random key of this process. HttpServer then sets ctx.ip = browser address, ctx.portalUser. Login, roles and
+  throttles of SSA² apply as in the LAN (both logins, user decision). A DELETE body needs explicit chunked framing in Node.
+- Portal side: strips its own cookies, makes device cookies host-only + Secure, checks Origin / Sec-Fetch-Site, takes HTTP Basic with
+  the portal login for /execute only and does not pass the password on.
+- Retry: 1-60 s; key refused 20 x 30 s, then every 10 min; silence 45 s. Settings saved through the tunnel apply after 500 ms.
+- Clone: the other SSA² is called with name + password of one of its admins (HTTP Basic), not stored.
+- UI: RemoteCard, showExecuteCalls (system.js). GET/POST /api/relay (relay.manage); the key is only in the POST answer that made it.
