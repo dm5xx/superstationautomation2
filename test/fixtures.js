@@ -11,14 +11,14 @@ const listenerRule = (id, minHz, maxHz, onButtonId, extra = {}) => ({
 /** A complete, valid configuration that uses every step, check and condition type once. */
 function validConfig() {
   return {
-    schemaVersion: 7,
+    schemaVersion: 8,
     devices: [
       { id: 'remotius', name: 'REMOTIUS', kind: 'dc3', host: '127.0.0.1', port: 5901, transport: 'ws', banks: 5, txSource: 'ptt', holdMs: 1000, simulated: false, heartbeatMs: 5000, failLimit: 3, offlineAfterMs: 30000, offlineButtonId: null, onlineButtonId: null, pos: null },
       { id: 'wt32', name: 'WT32', kind: 'dc3', host: 'wt32.local', port: 5904, transport: 'http', banks: 2, txSource: 'none', holdMs: 0, simulated: false, heartbeatMs: 5000, failLimit: 3, offlineAfterMs: 30000, offlineButtonId: null, onlineButtonId: null, pos: null },
     ],
     flexRadios: [
       {
-        id: 'flex', name: 'FLEX-6600', host: '192.168.0.50', port: 4992, settleMs: 200, quietMs: 500, enabled: true, rulesEnabled: true, simulated: false, pos: null,
+        id: 'flex', name: 'FLEX-6600', host: '192.168.0.50', port: 4992, settleMs: 200, quietMs: 500, enabled: true, rulesEnabled: true, program: null, simulated: false, pos: null,
       },
     ],
     rules: [listenerRule('r20', 14000000, 14350000, 'b20', { name: '20 m', radioIds: ['flex'] })],

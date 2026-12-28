@@ -417,8 +417,9 @@ Plan: `plan-ssa2.md`. Phase 0 done (../station-sim, tag v0.1.0).
 - User decision after the review: rules off / out of service cancels a listener run that still waits (with rollback).
 - Review 2026-12-28 (crew) fixed: stale ON after a long OFF, rule order kept on re-import, one rule after a connect with
   several slices, interlock kept when taken out of service mid-run, click lost while tuning.
-- Open: test with a real FlexRadio (antenna names). multiFLEX: `client_handle` is ignored, so with two GUI clients the
-  slices of both count and the TX slice is the lowest index. Needed: a log of `sub slice all` with two clients.
+- multiFLEX (user decision 2026-12-28, after a recording with two AetherSDR on the real radio): "Rules follow" per radio,
+  default all programs; seen programs are remembered; with "all" every program switches on its own, last moved wins.
+- Open: listener against the real FlexRadio (antenna names, switching); no release yet.
 
 ## Decisions since the plan
 - 2026-12-15 (phase 3): NO legacy import of old SSA files (user: not backwards compatible) - drops plan item

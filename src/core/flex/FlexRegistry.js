@@ -4,7 +4,7 @@ const { EventEmitter } = require('node:events');
 // a rename does not recreate the connection (that would remove the interlock a run holds)
 const CONNECTION_KEYS = ['host', 'port', 'enabled'];
 
-const OUT_OF_SERVICE = Object.freeze({ online: false, interlock: null, tx: null, sliceList: Object.freeze([]) });
+const OUT_OF_SERVICE = Object.freeze({ online: false, interlock: null, tx: null, sliceList: Object.freeze([]), programs: Object.freeze([]) });
 
 // Interlock states in which the radio sends RF or may do so at once (Status-Responses "Interlock / PTT Status";
 // UNKEY_REQUESTED seen on a real radio, bumblebee). TX_FAULT, TIMEOUT and STUCK_INPUT count as TX to be safe.
@@ -110,7 +110,8 @@ class FlexRegistry extends EventEmitter {
 
   /**
    * usable = connected, interlock status known and own interlock created: only then the TX state is known.
-   * tx = the TX slice, slices = every open slice {index, letter, hz, mode, tx, rxAnt, txAnt}.
+   * tx = the TX slice, slices = every open slice {index, letter, hz, mode, tx, rxAnt, txAnt, owner, station},
+   * programs = connected operating programs, program = the one the rules follow (null = all).
    * @returns {{id, name, host, port, enabled, online, usable, interlock, ssaReady, tx, slices, transmitting, rulesEnabled}|null}
    */
   info(id) {
@@ -122,6 +123,7 @@ class FlexRegistry extends EventEmitter {
       id: r.id, name: r.name, host: r.host, port: r.port, enabled: r.enabled, online: conn.online,
       usable: Boolean(conn.online && conn.interlock && e.ssaReady !== null),
       interlock: conn.interlock, ssaReady: e.ssaReady, tx: conn.tx, slices: conn.sliceList, rulesEnabled: r.rulesEnabled,
+      program: r.program, programs: conn.programs,
     };
     info.transmitting = transmitting(info);
     return info;

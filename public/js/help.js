@@ -60,6 +60,12 @@
         'Switch "in service" off for a radio that is turned off: it then blocks no device. "rules automatic" stops only the rules of this radio.'],
       manual: 'listener.md#the-radios',
     },
+    'listener.program': {
+      title: 'Rules follow',
+      text: ['Two programs can operate one FlexRadio at the same time (multiFLEX). With "all programs" each of them switches on its own: where both need the same devices, the one that moved last wins.',
+        'Choose one program and the rules listen only to its slices. SSA² remembers every program it has seen, so you can also choose one that is not connected; until it connects, the rules of this radio do nothing.'],
+      manual: 'listener.md#two-programs-on-one-radio',
+    },
     'listener.rules': {
       title: 'Listener: rules',
       text: ['Each rule fires a button when a slice enters its frequency range. There is no limit on the number of rules. The list is also the priority: if two rules fit, the upper one wins.',

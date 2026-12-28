@@ -29,7 +29,7 @@ const until = async (fn, ms = 3000) => {
 };
 
 const radioOf = (s, extra = {}) => ({
-  id: 'flex1', name: 'FLEX-SIM', host: '127.0.0.1', port: s.flex(1).port, settleMs: 100, quietMs: 200, enabled: true, rulesEnabled: true, simulated: false, pos: null, ...extra,
+  id: 'flex1', name: 'FLEX-SIM', host: '127.0.0.1', port: s.flex(1).port, settleMs: 100, quietMs: 200, enabled: true, program: null, rulesEnabled: true, simulated: false, pos: null, ...extra,
 });
 
 function connect(t, radio) {
@@ -44,7 +44,7 @@ test('FlexConnection: greeting, subscriptions, TX slice, own ANT interlock, comm
   const sim = s.flex(1);
   const c = connect(t, radioOf(s));
   await until(() => c.online && c.interlock && c.interlockId !== null);
-  assert.deepStrictEqual(sim.commands.slice(0, 3), ['sub slice all', 'sub radio all', 'keepalive enable']);
+  assert.deepStrictEqual(sim.commands.slice(0, 4), ['sub client all', 'sub slice all', 'sub radio all', 'keepalive enable']);
   assert.deepStrictEqual(c.tx, { index: 0, letter: 'A', hz: 14200000, mode: 'USB' });
   assert.strictEqual(c.interlock, 'READY');
   const il = sim.snapshot().interlocks;
@@ -97,7 +97,7 @@ test('end to end: tuning the Flex into a rule switches the station with the inte
   t.after(() => app.close());
   const style = { accent: '#32cd32', bg: '#24272d', fg: '#ffffff' };
   await app.config.save({
-    schemaVersion: 7, devices: [remotius], groups: [], settings: { updateCheck: false, simulator: { controlPort: 15900 }, notifications: { webhooks: [] } },
+    schemaVersion: 8, devices: [remotius], groups: [], settings: { updateCheck: false, simulator: { controlPort: 15900 }, notifications: { webhooks: [] } },
     flexRadios: [radioOf(s)], rules: [listenerRule('r40', 7000000, 7200000, 'b40')],
     buttons: [{
       id: 'b40', title: '40 m', alt: '', style, errorSteps: [],

@@ -263,6 +263,111 @@ test('connect and rules on with slices in several rules: one ON; the rule that i
   assert.deepStrictEqual(h.fired().slice(4), ['on40'], 'rules on: the TX slice decides');
 });
 
+test('multiFLEX: every program switches on its own; OFF is left out while the other is in the rule; one program chosen', async () => {
+  const h = station([rule('r20', ...M20, 'on20', { offButtonId: 'off20' }), rule('r40', ...M40, 'on40', { offButtonId: 'off40' })]);
+  const f = h.rconns.flex;
+  const own = (index, owner, hz) => txSlice(hz, { index, owner, station: owner });
+  const at = async (a, b, ms = 2000) => { f.setSlices([own(0, 'pa', a), own(1, 'pb', b)]); await h.timer.advance(ms); return h.fired().splice(seen).map((x) => { seen += 1; return x; }); };
+  let seen = 0;
+  f.programs = [{ clientId: 'pa', name: 'pa' }, { clientId: 'pb', name: 'pb' }];
+  f.connect();
+  assert.deepStrictEqual((await at(14100000, 7100000)).sort(), ['on20', 'on40'], 'both slices "A" with tx=1 fire');
+  assert.strictEqual(h.rules.history()[0].slice, 'TX (pb)');
+  assert.deepStrictEqual(h.rules.current('flex').slices, { 0: { active: 'r20', pending: null }, 1: { active: 'r40', pending: null } });
+  assert.deepStrictEqual(await at(14100000, 14200000), ['off40', 'on20'], 'B moves: only what B switched on goes off');
+  assert.deepStrictEqual(await at(7100000, 14200000), ['on40'], 'A leaves 20 m, B is still there: no OFF');
+  // rules follow B only: A is ignored, also while B is away
+  await h.config.save({ ...h.config.get(), flexRadios: [radioCfg({ program: { clientId: 'pb', name: 'pb' } })] });
+  assert.deepStrictEqual(await at(14100000, 14200000), ['on20'], 'the station goes to the band of the chosen program');
+  assert.deepStrictEqual(await at(7100000, 7050000), ['off20', 'on40']);
+  f.programs = [{ clientId: 'pa', name: 'pa' }];
+  f.setSlices([own(0, 'pa', 14100000)]);
+  await h.timer.advance(2000);
+  assert.strictEqual(h.fired().length, seen);
+  f.programs.push({ clientId: 'pb', name: 'pb' });
+  assert.deepStrictEqual(await at(14100000, 7050000), ['on40'], 'the program is back: enters anew');
+});
+
+/** Two programs, pa on slice 0 and pb on slice 1. */
+function twoPrograms(rules, extra) {
+  const h = station(rules, extra);
+  const f = h.rconns.flex;
+  f.programs = ['pa', 'pb'].map((id) => ({ clientId: id, name: id }));
+  const warnings = [];
+  h.engine.on('warning', (w) => warnings.push(w));
+  return { h, f, warnings, set: (a, b) => f.setSlices([txSlice(a, { index: 0, owner: 'pa' }), txSlice(b, { index: 1, owner: 'pb' })]) };
+}
+
+test('multiFLEX: the OFF run of one program is not replaced by the other one; its ON still comes', async () => {
+  const M15 = [21000000, 21450000];
+  const rules = [rule('r20', ...M20, 'on20', { offButtonId: 'off20' }), rule('r40', ...M40, 'on40'), rule('r15', ...M15, 'on15'), rule('r10', 28e6, 29e6, 'other')];
+  const buttons = [btn('on20', [bankStep('ant', 0, 1)]), btn('on40', [bankStep('ant', 0, 2)]), btn('off20', [bankStep('ant', 0, 8, 300)]),
+    btn('on15', [bankStep('ant', 0, 3)]), btn('other', [bankStep('amp', 0, 1)])];
+  const devices = [quiet, dev('amp', { txSource: 'none', holdMs: 0 })];
+  const { h, f, set, warnings } = twoPrograms(rules, { buttons, devices });
+  f.connect();
+  set(14100000, 3600000);
+  await h.timer.advance(2000);
+  f.setState('TRANSMITTING');
+  set(7100000, 3600000);
+  await h.timer.advance(600); // off20 waits for the end of TX
+  set(7100000, 21100000);
+  await h.timer.advance(1000);
+  assert.deepStrictEqual(h.fired(), ['on20', 'off20'], 'pb waits: same device');
+  f.setState('READY');
+  await h.timer.advance(3000);
+  assert.deepStrictEqual(h.fired().slice(2).sort(), ['on15', 'on40']);
+  assert.ok(!warnings.some((w) => /did not work/.test(w)), warnings.join());
+  // a rule without a shared device does not wait
+  const g = twoPrograms(rules, { buttons, devices });
+  g.f.connect();
+  g.set(14100000, 3600000);
+  await g.h.timer.advance(2000);
+  g.set(7100000, 28100000);
+  await g.h.timer.advance(550);
+  assert.deepStrictEqual(g.h.fired(), ['on20', 'off20', 'other']);
+});
+
+test('multiFLEX: both leave a rule together: one OFF; a short hop of the other program keeps the rule', async () => {
+  const { h, f, set, warnings } = twoPrograms([rule('r20', ...M20, 'on20', { offButtonId: 'off20' }), rule('r40', ...M40, 'on40')]);
+  f.connect();
+  set(14100000, 14200000);
+  await h.timer.advance(2000);
+  const start = h.fired().length;
+  set(7100000, 14200000);
+  await h.timer.advance(300);
+  set(7100000, 7050000); // pa settles while pb is on the way
+  await h.timer.advance(3000);
+  assert.strictEqual(h.fired().slice(start).filter((x) => x === 'off20').length, 1);
+  assert.strictEqual(h.fired().at(-1), 'on40');
+  assert.deepStrictEqual(warnings.filter((w) => /did not work/.test(w)), []);
+  const g = twoPrograms([rule('r20', ...M20, 'on20', { offButtonId: 'off20' }), rule('r40', ...M40, 'on40')]);
+  g.f.connect();
+  g.set(14100000, 14200000);
+  await g.h.timer.advance(2000);
+  g.set(7100000, 14200000);
+  await g.h.timer.advance(300);
+  g.set(7100000, 7050000);
+  await g.h.timer.advance(250);
+  g.set(7100000, 14200000);
+  await g.h.timer.advance(2000);
+  assert.ok(!g.h.fired().includes('off20'));
+});
+
+test('multiFLEX: a TX frequency check in a rule button reads the program that fired it', async () => {
+  const check = { type: 'sub', checks: [{ source: { kind: 'flex', radioId: 'flex' }, mode: 'once', timeoutMs: 1000, intervalMs: 500, delayMs: 0,
+    conditions: [{ kind: 'txFreq', minHz: M20[0], maxHz: M20[1] }] }], delayMs: 0 };
+  const buttons = [btn('on20', [bankStep('ant', 0, 1, 500), check]), btn('manual', [check])];
+  const { h, f, set } = twoPrograms([rule('r20', ...M20, 'on20')], { buttons });
+  f.connect();
+  set(7100000, 14200000); // the first TX slice is the one of pa
+  await h.timer.advance(3000);
+  assert.strictEqual(h.rules.history()[0].result, 'done');
+  h.engine.fire('manual', { user: 'op' });
+  await h.timer.advance(2000);
+  assert.strictEqual([...h.finished.values()].at(-1).state, 'failed', 'a hand-pressed button reads the TX slice of the radio');
+});
+
 test('rules off or out of service: a run that still waits is cancelled, one that is switching ends', async () => {
   const off = {
     rules: (h) => h.rules.setEnabled('flex', false, { user: 'op' }),
@@ -434,6 +539,20 @@ test('migration 6 -> 7: rules of all radios in one list, ids unique, order kept,
     [['r20', '20', ['flex'], 'tx', 'b20'], ['r40', '40', ['flex'], 'tx', 'b20'], ['r20-2', '20 b', ['f2'], 'tx', 'b20']]);
   assert.deepStrictEqual(doc.flexRadios.map((x) => [x.enabled, x.rulesEnabled, x.rules]), [[true, true, undefined], [true, false, undefined]]);
   assert.deepStrictEqual(new ConfigValidator().validate(doc), []);
+});
+
+test('validation + migration: program of a radio', () => {
+  const v = new ConfigValidator();
+  const c = validConfig();
+  c.flexRadios[0].program = { clientId: 'x', name: 'Shack' };
+  assert.deepStrictEqual(v.validate(c), []);
+  for (const bad of [undefined, 'x', { clientId: '', name: 'a' }, { clientId: 'x' }]) {
+    c.flexRadios[0].program = bad;
+    assert.ok(v.validate(c).some((i) => i.path.startsWith('flexRadios[0].program')), JSON.stringify(bad));
+  }
+  const old = { ...validConfig(), schemaVersion: 7 };
+  delete old.flexRadios[0].program;
+  assert.strictEqual(configMigrations.run(old).doc.flexRadios[0].program, null);
 });
 
 test('filter: radio, frequency range, slice, button, text, state', () => {

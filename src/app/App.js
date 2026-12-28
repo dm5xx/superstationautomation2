@@ -13,6 +13,7 @@ const { BankSwitcher } = require('../core/exec/BankSwitcher');
 const { SnapshotService } = require('../core/SnapshotService');
 const { FlexRegistry } = require('../core/flex/FlexRegistry');
 const { InterlockCoordinator } = require('../core/flex/InterlockCoordinator');
+const { ProgramMemory } = require('../core/flex/ProgramMemory');
 const { RadioService } = require('../core/flex/RadioService');
 const { FrequencyRuleEngine, flexMembership } = require('../core/flex/FrequencyRuleEngine');
 const { TokenService } = require('../core/auth/TokenService');
@@ -124,6 +125,8 @@ async function createStation({
   const onLogError = (e) => log(`run log: ${e.message}`);
   const devices = new DeviceRegistry({ createConnection });
   const radios = new FlexRegistry({ createConnection: createRadio });
+  const programs = new ProgramMemory({ store, radios, onError: log });
+  await programs.load();
   const interlocks = new InterlockCoordinator({ radios, timer, log });
   const guard = new TxGuard({ clock, timer, devices, radios, interlocks });
   const runLog = new JsonlRunLog(path.join(dataDir, 'log'), { clock });
@@ -141,7 +144,7 @@ async function createStation({
   const watch = new DeviceWatch({ devices, config, engine, timer, clock, log: eventLog, onLogError, onError: log });
   const snapshots = new SnapshotService({ store, config, devices, engine, clock, log: eventLog, onLogError });
   const rules = new FrequencyRuleEngine({ radios, engine, timer, clock, config, log: eventLog, onLogError, onError: log });
-  const radioService = new RadioService({ config, radios, interlocks, log: eventLog, clock, onLogError });
+  const radioService = new RadioService({ config, radios, interlocks, programs, log: eventLog, clock, onLogError });
   const simulator = new SimulatorService({ createProcess: newSimProcess, timer, log });
   status = new StatusService({ devices, radios, guard, engine, rules, config, clock, app: appInfo });
   const layout = new OverviewLayout({ config });
@@ -166,7 +169,7 @@ async function createStation({
   const router = buildApiRoutes({ health, users, sessions, throttle, config, audit });
   addExecRoutes(router, { devices, guard, engine, config, runLog });
   addStationRoutes(router, { switcher, engine, snapshots, transfer });
-  addFlexRoutes(router, { radios, rules, radioService });
+  addFlexRoutes(router, { radios, rules, radioService, programs });
   // address in use (set by start/listen); the Settings "Network" card compares it with the stored settings
   const listening = { host: null, port: null, requestedPort: null, env: {} };
   const network = () => networkState(config.get().settings, listening);
@@ -176,7 +179,7 @@ async function createStation({
   addNotifyRoutes(router, { notifier, watch, devices });
   addDataRoutes(router, { backups, backup, transfer, reset, clone, tokens, throttle: new LoginThrottle(clock), audit });
   const server = new HttpServer({ router, publicDir, sessions, users, sharedFiles: SHARED_FILES, sharedDirs: SHARED_DIRS, log });
-  const live = new LiveHub({ httpServer: server, devices, radios, rules, guard, engine, config, updates, simulator, watch, log });
+  const live = new LiveHub({ httpServer: server, devices, radios, programs, rules, guard, engine, config, updates, simulator, watch, log });
   users.onChange(() => live.recheckNow()); // after the sessions were ended (listener above): close their sockets now
   updates.start();
   return {

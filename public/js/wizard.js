@@ -330,7 +330,7 @@ const FlexWizard = {
     const asRadio = () => ({
       id: idFrom(data.name.trim(), cfg.flexRadios.map((x) => x.id), 'flex'), name: data.name.trim(),
       host: sim() ? '127.0.0.1' : String(data.host).trim(), port: sim() ? data.simPort : data.port, settleMs: data.settleMs, quietMs: data.quietMs,
-      enabled: true, rulesEnabled: true, simulated: sim(), pos: null,
+      enabled: true, rulesEnabled: true, program: null, simulated: sim(), pos: null,
     });
     const bandRules = () => data.bands.filter((b) => b.buttonId).map(({ buttonId, ...b }) => ({ ...b, onButtonId: buttonId }));
     const w = new Wizard({

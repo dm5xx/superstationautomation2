@@ -22,12 +22,13 @@ class LiveHub {
    * @param {{httpServer:import('./HttpServer').HttpServer, devices:object, radios:object, rules:object,
    *          guard:object, engine:object, config:object, updates?:object, log?:(m:string)=>void}} deps
    */
-  constructor({ httpServer, devices, radios, rules, guard, engine, config, updates = null, simulator = null, watch = null, log = () => {} }) {
+  constructor({ httpServer, devices, radios, programs, rules, guard, engine, config, updates = null, simulator = null, watch = null, log = () => {} }) {
     this.updates = updates;
     this.simulator = simulator;
     this.http = httpServer;
     this.devices = devices;
     this.radios = radios;
+    this.programs = programs;
     this.rules = rules;
     this.guard = guard;
     this.engine = engine;
@@ -98,7 +99,7 @@ class LiveHub {
   }
 
   #radio(info) {
-    return { ...info, rule: this.rules.current(info.id) };
+    return { ...info, rule: this.rules.current(info.id), known: this.programs.of(info.id) };
   }
 
   /** Closes at once the sockets whose session has ended (user removed, password changed, restore). */

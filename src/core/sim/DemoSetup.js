@@ -32,7 +32,7 @@ function demoConfig(controlPort) {
     ],
     flexRadios: [{
       id: 'demo-flex', name: 'FLEX demo', host: L.SIM_HOST, port: controlPort + 4, settleMs: 200, quietMs: 1000,
-      enabled: true, rulesEnabled: true, simulated: true, pos: null,
+      enabled: true, rulesEnabled: true, program: null, simulated: true, pos: null,
     }],
     rules: [
       rule('demo-r20', '20 m band', 14000000, 14350000, 'demo-20m'),

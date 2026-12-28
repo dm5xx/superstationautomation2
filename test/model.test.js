@@ -126,10 +126,10 @@ test('migrations run step by step and refuse newer or unversioned documents', ()
   assert.throws(() => m.run({ schemaVersion: 4 }), /newer than this software/);
   assert.throws(() => m.run({}), /schemaVersion missing/);
   assert.throws(() => new Migrations('gap', 3, { 1: (d) => d }).run({ schemaVersion: 1 }), /no migration from schemaVersion 2/);
-  assert.strictEqual(configMigrations.current, 7);
+  assert.strictEqual(configMigrations.current, 8);
 });
 
-test('config migration 1 -> 7 adds rulesEnabled (off), settings, simulated (false) + simulator page port, keeps the rest', () => {
+test('config migration 1 -> 8 adds rulesEnabled (off), settings, simulated (false) + simulator page port, keeps the rest', () => {
   const v1 = validConfig();
   v1.schemaVersion = 1;
   delete v1.flexRadios[0].rulesEnabled;
@@ -137,7 +137,7 @@ test('config migration 1 -> 7 adds rulesEnabled (off), settings, simulated (fals
   for (const x of [...v1.devices, ...v1.flexRadios]) { delete x.simulated; delete x.pos; }
   for (const d of v1.devices) for (const k of Object.keys(DEVICE_LINK_DEFAULTS)) delete d[k];
   const { doc } = configMigrations.run(v1);
-  assert.strictEqual(doc.schemaVersion, 7);
+  assert.strictEqual(doc.schemaVersion, 8);
   assert.ok([...doc.devices, ...doc.flexRadios].every((x) => x.pos === null));
   assert.strictEqual(doc.flexRadios[0].rulesEnabled, false);
   assert.deepStrictEqual(doc.settings, { updateCheck: true, simulator: { controlPort: 15900 }, notifications: { webhooks: [] } });

@@ -186,6 +186,7 @@ class ListenerView {
     const inService = this.#switch('inService', 'in service', r.enabled, may, (on) => this.#put(r, 'enabled', on, `${r.name} ${on ? 'in service' : 'out of service'}.`));
     const auto = this.#switch('rulesOn', 'rules automatic', r.rulesEnabled, may && r.enabled,
       (on) => this.#put(r, 'rules', on, `Automatic rules of ${r.name} ${on ? 'on' : 'off'}.`));
+    const many = Boolean(info && info.programs && info.programs.length > 1);
     const perSlice = (info && info.rule && info.rule.slices) || {};
     const slices = ((info && info.slices) || []).map((s) => {
       const at = perSlice[s.index] || {};
@@ -194,22 +195,45 @@ class ListenerView {
       const row = el('tr', {},
         el('td', {}, el('b', { textContent: FlexRules.letterOf(s) || s.index }), s.tx ? el('span', { className: 'b txmark', textContent: 'TX' }) : null),
         el('td', { className: 'fq', textContent: `${fmtMHz(s.hz)} MHz` }), el('td', { textContent: s.mode || '?' }), el('td', { textContent: ant || '–' }),
+        many ? el('td', { className: 'l', textContent: s.station || '?' }) : null,
         el('td', {}, rule ? el('span', { className: `b ${at.pending ? 'pend' : 'connected'}`, textContent: `${names.get(rule) || rule}${at.pending ? ' entering…' : ''}` }) : null));
       row.dataset.slice = FlexRules.letterOf(s) || s.index;
       return row;
     });
     if (!this.boxes.has(r.id)) {
-      const p = { head: el('h3'), switches: el('div', { className: 'row' }), slices: el('div') };
-      this.boxes.set(r.id, { ...p, box: el('div', { className: 'lsnradio' }, p.head, p.switches, p.slices) });
+      const p = { head: el('h3'), switches: el('div', { className: 'row' }), program: el('div'), slices: el('div') };
+      this.boxes.set(r.id, { ...p, box: el('div', { className: 'lsnradio' }, p.head, p.switches, p.program, p.slices) });
     }
-    const { box, head, switches, slices: list } = this.boxes.get(r.id);
+    const { box, head, switches, program, slices: list } = this.boxes.get(r.id);
     patchChildren(head, [el('span', { className: `ptt ${state}` }), el('span', { textContent: r.name }), simTag(r),
       el('span', { className: `b ${online ? 'connected' : r.enabled ? 'disconnected' : ''}`, textContent: online ? 'online' : r.enabled ? 'offline' : 'out of service' })].filter(Boolean));
     patchChildren(switches, [inService, auto], this.live.revision);
+    patchChildren(program, this.#program(r, info, may), this.live.revision);
     patchChildren(list, [slices.length ? el('table', {}, el('tbody', {}, ...slices)) : el('p', { className: 'l', textContent: r.enabled ? 'No slice open.' : 'Not connected; it blocks no device.' })]);
     box.dataset.radio = r.id;
     box.dataset.tx = state;
     return box;
+  }
+
+  /** multiFLEX: which operating program the rules follow. Shown once the radio has reported a program. */
+  #program(r, info, may) {
+    const known = [...((info && info.known) || [])];
+    if (r.program && !known.some((p) => p.clientId === r.program.clientId)) known.push(r.program);
+    if (!known.length) return [];
+    const here = new Set(((info && info.programs) || []).map((p) => p.clientId));
+    const chosen = r.program ? r.program.clientId : '';
+    const select = el('select', { className: 'program', disabled: !may }, opt('', 'all programs', !chosen),
+      ...known.map((p) => opt(p.clientId, `${p.name}${here.has(p.clientId) ? '' : ' (not connected)'}`, p.clientId === chosen)));
+    select.addEventListener('change', async () => {
+      try {
+        await Api.put(`/api/flex/${encodeURIComponent(r.id)}/program`, { clientId: select.value || null });
+        Toast.show(`${r.name}: rules follow ${select.value ? select.selectedOptions[0].textContent : 'all programs'}.`);
+      } catch (e) {
+        select.value = chosen;
+        Toast.show(e.message, 'err', 7000);
+      }
+    });
+    return [el('label', { className: 'chk' }, 'Rules follow', Help.icon('listener.program'), select)];
   }
 
   #switch(className, text, checked, enabled, fn) {

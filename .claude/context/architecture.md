@@ -24,7 +24,8 @@ src/index.js CLI/Docker entry (env SSA_DATA_DIR, PORT, SSA_HOST, SSA_RELEASE_URL
 Core never requires adapters or server. node:crypto is only used in adapters.
 
 ## Persistence (data dir: SSA_DATA_DIR, default ./data, gitignored)
-- `config.json` {schemaVersion:7, devices, flexRadios, rules, buttons, groups, settings:{updateCheck, simulator, notifications, network?}}.
+- `config.json` {schemaVersion:8, devices, flexRadios, rules, buttons, groups, settings:{updateCheck, simulator, notifications, network?}}.
+  v7 -> v8 (multiFLEX) adds program:null to every Flex radio.
   v6 -> v7 (listener) moves the rules of the radios into the top-level list `rules`, radios get enabled:true.
   v5 -> v6 (phase 11) adds pos:null to every device and Flex radio.
   v4 -> v5 adds per device heartbeatMs 5000, failLimit 3, offlineAfterMs 30000, offlineButtonId/onlineButtonId null and
@@ -49,7 +50,7 @@ Core never requires adapters or server. node:crypto is only used in adapters.
 - device {id, name, kind:'dc3', host, port, transport:'ws'|'http', banks 1-64, txSource:'none'|'ptt', holdMs, simulated,
   heartbeatMs 1000-60000, failLimit 1-10, offlineAfterMs 0-3600000, offlineButtonId|null (must not switch the device
   itself, steps + errorSteps), onlineButtonId|null, pos: {x, y} 0-1 | null (Overview place, null = automatic)}
-- flexRadio {id, name, host, port, settleMs, quietMs, enabled (in service), rulesEnabled, simulated, pos}, at most 8 (Limits)
+- flexRadio {id, name, host, port, settleMs, quietMs, enabled (in service), rulesEnabled, program {clientId, name}|null (= all), simulated, pos}, at most 8 (Limits)
 - rules (no limit, order = priority): {id, name, enabled, radioIds [..]|null (all), slices 'tx'|['A'..'H'], rxAnt, txAnt
   ('' = any), minHz, maxHz (inclusive), onButtonId, offButtonId|null}. Matching helpers: core/shared/FlexRules.js (UI too)
   (Flex as TX source of a device is derived from the rule chains by flexMembership, not stored on the device)
@@ -123,6 +124,12 @@ FlexConnection (TCP 4992) -> FlexRegistry (info: online, usable, interlock, ssaR
 - InterlockCoordinator: counted per radio, commands per radio serialized; last release + settleMs -> ready; re-sends
   not_ready after a reconnect while held. Engine: one session per live run (incl. rollback, error chain), released
   in #finish. BankSwitcher: per command.
+- multiFLEX (recorded on a real FLEX 2026-12-28): each operating program has its own slice "A" and its own tx=1 slice.
+  FlexConnection maps slice client_handle -> client_id (`sub client all`): sliceList[].owner/station, `programs`; `tx` = TX
+  slice moved last (of radio.program when set). The engine keeps channels, start window and the rule that is on per radio
+  AND program; OFF is left out while another program is in that rule, and a running OFF is waited for (same rule or shared
+  device), never replaced. Checks in a rule's chain read the TX slice of the program that fired it. ProgramMemory (flex-programs.json, cache, not in
+  backups) remembers names; PUT /api/flex/:id/program {clientId|null} (flex.rules). TX guard: always the whole radio.
 - Listener (config v7, decisions 2026-12-28 in progress.md):
   FlexConnection.sliceList -> FrequencyRuleEngine (which rule) -> RuleSwitcher (OFF, wait, ON) -> engine.fire
   - FrequencyRuleEngine: per radio one channel for the TX slice and one per slice index; first matching rule wins, quietMs

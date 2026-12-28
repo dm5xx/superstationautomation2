@@ -88,7 +88,7 @@ class StepExecutor {
   }
 
   /** One sample of a check source for the ConditionEvaluator. */
-  async sample(source, { timeoutMs, signal }) {
+  async sample(source, { timeoutMs, signal, flex = null }) {
     switch (source.kind) {
       case 'get':
         return this.http.request({ method: 'GET', url: source.url, timeoutMs, signal });
@@ -102,7 +102,10 @@ class StepExecutor {
       case 'flex': {
         const info = this.#radio(source.radioId);
         if (!info.usable) throw new Error(`${info.name}: TX state not known yet`);
-        return { txHz: info.tx ? info.tx.hz : null, mode: info.tx ? info.tx.mode : null, tx: info.transmitting };
+        // multiFLEX: a rule's own check reads the TX slice of the program that fired it
+        const own = flex && flex.owner && flex.radioId === source.radioId;
+        const tx = own ? info.slices.find((s) => s.tx && s.owner === flex.owner) : info.tx;
+        return { txHz: tx ? tx.hz : null, mode: tx ? tx.mode : null, tx: info.transmitting };
       }
       default:
         throw new Error(`unknown source "${source.kind}"`);

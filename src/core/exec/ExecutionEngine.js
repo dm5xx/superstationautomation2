@@ -76,12 +76,12 @@ class ExecutionEngine extends EventEmitter {
     throw new RefusedError(`"${title}" ${reason}`, { code: 'maintenance' });
   }
 
-  /** Fires a saved button. @returns public run object (the run continues in the background) */
-  fire(buttonId, { user, dryRun = false, source = 'ui' } = {}) {
+  /** Fires a saved button; flex = {radioId, owner}: the operating program whose rule fired it. @returns public run object (the run continues in the background) */
+  fire(buttonId, { user, dryRun = false, source = 'ui', flex = null } = {}) {
     const cfg = this.config.get();
     const button = cfg.buttons.find((b) => b.id === buttonId) || cfg.buttons.find((b) => b.title === buttonId);
     if (!button) throw new NotFoundError(`button "${buttonId}" does not exist`);
-    return this.#start(button, cfg, { user, dryRun, source });
+    return this.#start(button, cfg, { user, dryRun, source, flex });
   }
 
   /**
@@ -188,13 +188,13 @@ class ExecutionEngine extends EventEmitter {
     await Promise.all(all.map((r) => r.done));
   }
 
-  #start(button, cfg, { user, dryRun, source }) {
+  #start(button, cfg, { user, dryRun, source, flex = null }) {
     if (!dryRun) this.assertNoMaintenance(button.title);
     if (this.closing.signal.aborted) throw new RefusedError(`"${button.title}" not started: the server stops`, { code: 'shutdown' });
     const plan = this.planner.plan(button, cfg);
     const run = {
       id: `r${this.clock.now().toString(36)}${(++this.seq).toString(36)}`,
-      button, plan, dryRun, user: user || null, source,
+      button, plan, dryRun, user: user || null, source, flex,
       state: 'running', phase: 'main', reason: '', failedPath: null,
       steps: {}, waiting: null, warnings: [], startedAt: this.clock.now(), endedAt: null,
       ctrl: new AbortController(), noRollback: false, done: null, overrides: new Set(), rollbackWait: null,
@@ -247,6 +247,7 @@ class ExecutionEngine extends EventEmitter {
       dryRun: run.dryRun,
       signal,
       session: run.session,
+      flex: run.flex,
       prefix,
       touched: run.dryRun ? null : new Map(),
       mayOverride: (deviceId) => run.overrides.has(deviceId),

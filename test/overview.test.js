@@ -124,7 +124,7 @@ test('tokens v3: rights per token, checked on use; new tokens default to "fire"'
 });
 
 const offlineRadio = (radio) => Object.assign(new EventEmitter(), {
-  radio, online: false, interlock: null, tx: null, start() {}, async close() {},
+  radio, online: false, interlock: null, tx: null, sliceList: [], programs: [], start() {}, async close() {},
   async command() { throw new Error('not connected'); }, async setInterlockReady() { throw new Error('not connected'); },
 });
 

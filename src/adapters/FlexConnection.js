@@ -15,12 +15,15 @@ const INTERLOCK_NAME = 'SSA2';
 /**
  * IRadioConnection for a FlexRadio (SmartSDR TCP API, port 4992; facts: ~/knowledge/proto/flexradio-smartsdr-api.md,
  * wiki TCPIP-interlock.md; simulated by station-sim).
- * - Connect, wait for V<version> and H<handle>, then `sub slice all`, `sub radio all` (interlock status),
+ * - Connect, wait for V<version> and H<handle>, then `sub client all`, `sub slice all`, `sub radio all` (interlock status),
  *   `keepalive enable` + `ping` every second, then the own interlock: `interlock create type=ANT name=SSA2
  *   serial=<radio id>`. An interlock of an earlier connection is removed first (interlocks survive a disconnect;
  *   a forgotten not_ready one would block TX for good).
  * - Commands `C<seq>|<text>`, answer `R<seq>|<hex>|<message>`; hex 0 = success.
  * - Slice status is partial: kept per slice; the TX slice is the one with tx=1.
+ * - multiFLEX (seen on a FLEX radio 2026-12-28): every operating program has its own slice letters (two slices "A") and
+ *   its own tx=1 slice. client_handle names the owner, only in a full slice status; the client status maps the handle to
+ *   the lasting client_id. `tx` = the TX slice moved last, of radio.program only when one is chosen.
  * - A ping that stays unanswered for 20 s drops the connection (dead link without FIN/RST). Not earlier: a
  *   reconnect swaps the interlock for a fresh READY one (see PING_TIMEOUT_MS), a stall alone must not cause that.
  * - Reconnect with backoff 1 s .. 30 s. close() removes the interlock before it disconnects.
@@ -39,7 +42,9 @@ class FlexConnection extends EventEmitter {
     this.online = false;
     this.interlock = null; // last interlock state of the radio (READY, PTT_REQUESTED, TRANSMITTING, ...)
     this.interlockId = null; // own interlock on this connection
-    this.slices = new Map(); // index -> {hz, mode, tx, letter, rxAnt, txAnt}
+    this.slices = new Map(); // index -> {hz, mode, tx, letter, rxAnt, txAnt, handle, moved}
+    this.clients = new Map(); // handle -> {clientId, program, station}
+    this.moves = 0; // counts slice moves: which TX slice moved last
     this.seq = 0;
     this.pending = new Map(); // seq -> {resolve, reject, timer}
     this.attempt = 0;
@@ -51,15 +56,33 @@ class FlexConnection extends EventEmitter {
 
   /** @returns {{index:number, letter:string|null, hz:number|null, mode:string|null}|null} */
   get tx() {
-    for (const { index, ...s } of this.sliceList) { // lowest index, the same one the listener rules use
-      if (s.tx) return { index, letter: s.letter || null, hz: Number.isInteger(s.hz) ? s.hz : null, mode: s.mode || null };
+    const chosen = this.radio.program;
+    let last = null;
+    for (const [index, s] of this.slices) {
+      if (s.tx && (!chosen || this.#owner(s) === chosen.clientId) && (!last || s.moved > last.s.moved)) last = { index, s };
     }
-    return null;
+    if (!last) return null;
+    const { index, s } = last;
+    return { index, letter: s.letter || null, hz: Number.isInteger(s.hz) ? s.hz : null, mode: s.mode || null };
   }
 
-  /** Every open slice, by index. @returns {{index, letter, hz, mode, tx, rxAnt, txAnt}[]} */
+  /** Every open slice, by index; owner = client_id of its program ('' = not reported). @returns {{index, letter, hz, mode, tx, rxAnt, txAnt, owner, station}[]} */
   get sliceList() {
-    return [...this.slices].sort((a, b) => a[0] - b[0]).map(([index, s]) => ({ index, ...s }));
+    return [...this.slices].sort((a, b) => a[0] - b[0]).map(([index, { handle, moved: _moved, ...s }]) => {
+      const c = this.clients.get(handle);
+      return { index, ...s, owner: this.#owner({ handle }), station: c ? c.station || c.program : null };
+    });
+  }
+
+  /** Operating programs connected to the radio. @returns {{clientId:string, name:string}[]} */
+  get programs() {
+    return [...this.clients.values()].filter((c) => c.clientId && c.program).map((c) => ({ clientId: c.clientId, name: c.station || c.program }));
+  }
+
+  #owner({ handle }) {
+    if (!handle) return '';
+    const c = this.clients.get(handle);
+    return (c && c.clientId) || `handle ${handle}`;
   }
 
   start() {
@@ -132,6 +155,7 @@ class FlexConnection extends EventEmitter {
       this.interlockId = null;
       this.interlock = null;
       this.slices.clear();
+      this.clients.clear();
       if (this.online) {
         this.online = false;
         this.emit('online', false);
@@ -148,6 +172,7 @@ class FlexConnection extends EventEmitter {
     this.online = true;
     this.emit('online', true);
     try {
+      await this.command('sub client all'); // first: the owners are known when the slices arrive
       await this.command('sub slice all');
       await this.command('sub radio all');
       await this.command('keepalive enable');
@@ -212,7 +237,9 @@ class FlexConnection extends EventEmitter {
         if (this.slices.delete(index)) this.emit('state');
         return;
       }
-      const s = this.slices.get(index) || { hz: null, mode: null, tx: false, letter: null, rxAnt: null, txAnt: null };
+      const s = this.slices.get(index) || { hz: null, mode: null, tx: false, letter: null, rxAnt: null, txAnt: null, handle: null, moved: 0 };
+      const before = `${s.hz} ${s.tx}`;
+      if (f.client_handle !== undefined) s.handle = Number(f.client_handle) || null;
       if (f.RF_frequency !== undefined) {
         const mhz = Number(f.RF_frequency); // decimal separator is always "." (SmartSDR-TCPIP-API.md)
         if (Number.isFinite(mhz)) s.hz = Math.round(mhz * 1e6);
@@ -222,7 +249,22 @@ class FlexConnection extends EventEmitter {
       if (f.rxant !== undefined) s.rxAnt = f.rxant || null;
       if (f.txant !== undefined) s.txAnt = f.txant || null;
       if (f.index_letter !== undefined) s.letter = f.index_letter;
+      if (`${s.hz} ${s.tx}` !== before) s.moved = ++this.moves;
       this.slices.set(index, s);
+      this.emit('state');
+    } else if (words[0] === 'client' && Number(words[1])) {
+      const handle = Number(words[1]);
+      if (words[2] === 'disconnected') {
+        if (this.clients.delete(handle)) this.emit('state');
+        return;
+      }
+      const f = kv(2);
+      const text = (v) => v.replace(/\x7f/g, ' ').trim().slice(0, 60); // SmartSDR sends spaces as 0x7F
+      const c = this.clients.get(handle) || { clientId: null, program: null, station: null };
+      if (f.client_id) c.clientId = f.client_id.slice(0, 80);
+      if (f.program) c.program = text(f.program);
+      if (f.station) c.station = text(f.station);
+      this.clients.set(handle, c);
       this.emit('state');
     } else if (words[0] === 'interlock') {
       const f = kv(1);

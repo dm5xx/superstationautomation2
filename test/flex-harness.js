@@ -28,6 +28,7 @@ function fakeRadio(radio, events) {
       if (c.failInterlock) throw new Error('refused');
     },
     connect(state = 'READY') { c.online = true; c.interlock = state; c.emit('online', true); c.emit('interlock', 1); },
+    programs: [],
     drop() { c.online = false; c.interlock = null; c.slices = []; c.emit('online', false); },
     setState(s) { c.interlock = s; c.emit('state'); },
     /** The TX slice alone (null = the radio has no TX slice at the moment). */
@@ -39,7 +40,7 @@ function fakeRadio(radio, events) {
   return c;
 }
 
-const radioCfg = (extra = {}) => ({ id: 'flex', name: 'FLEX', host: 'h', port: 4992, settleMs: 200, quietMs: 500, enabled: true, rulesEnabled: true, simulated: false, pos: null, ...extra });
+const radioCfg = (extra = {}) => ({ id: 'flex', name: 'FLEX', host: 'h', port: 4992, settleMs: 200, quietMs: 500, enabled: true, rulesEnabled: true, program: null, simulated: false, pos: null, ...extra });
 const rule = listenerRule;
 const txSlice = (hz, extra = {}) => ({ index: 0, letter: 'A', hz, mode: 'USB', tx: true, rxAnt: 'ANT1', txAnt: 'ANT1', ...extra });
 
@@ -59,7 +60,7 @@ function flexHarness({ devices, radios = [radioCfg()], rules: ruleList = [], but
   const radioReg = new FlexRegistry({ createConnection: (r) => { rconns[r.id] = fakeRadio(r, events); return rconns[r.id]; } });
   const interlocks = new InterlockCoordinator({ radios: radioReg, timer });
   const guard = new TxGuard({ clock, timer, devices: registry, radios: radioReg, interlocks });
-  const cfg = { schemaVersion: 7, devices, flexRadios: radios, rules: ruleList, buttons, groups: [], settings: { updateCheck: false, simulator: { controlPort: 15900 }, notifications: { webhooks: [] } } };
+  const cfg = { schemaVersion: 8, devices, flexRadios: radios, rules: ruleList, buttons, groups: [], settings: { updateCheck: false, simulator: { controlPort: 15900 }, notifications: { webhooks: [] } } };
   const config = {
     revision: 1, get: () => structuredClone(cfg),
     async save(next) { Object.assign(cfg, next); this.revision += 1; apply(); return this.revision; },

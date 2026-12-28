@@ -165,6 +165,10 @@ class ConfigValidator {
     is.int(r.quietMs, `${p}.quietMs`, 0, L.MAX_QUIET_MS);
     is.bool(r.rulesEnabled, `${p}.rulesEnabled`);
     is.bool(r.enabled, `${p}.enabled`);
+    if (r.program !== null && is.object(r.program, `${p}.program`)) { // multiFLEX: rules follow this program only
+      is.string(r.program.clientId, `${p}.program.clientId`, { max: 80 });
+      is.string(r.program.name, `${p}.program.name`, { max: 80 });
+    }
     if (r.rules !== undefined) is.add(`${p}.rules`, 'rules belong into the common list "rules"');
     this.#pos(is, r.pos, `${p}.pos`);
     if (is.bool(r.simulated, `${p}.simulated`) && r.simulated && r.host !== L.SIM_HOST) {

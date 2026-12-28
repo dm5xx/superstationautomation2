@@ -4,7 +4,12 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const net = require('node:net');
+const { EventEmitter } = require('node:events');
 const { FlexConnection } = require('../src/adapters/FlexConnection');
+const { ProgramMemory, MAX_PER_RADIO } = require('../src/core/flex/ProgramMemory');
+const { validConfig } = require('./fixtures');
+const { appHarness } = require('./harness');
+const { multiFlex, A, B } = require('./fake-multiflex');
 
 /** Radio: greets V/H, answers every command with code 0, except "interlock create" when refuseInterlock is set
  * and commands in `silent` (no answer). */
@@ -117,4 +122,80 @@ test('a link that stalls for less than the ping limit keeps its connection and i
   assert.ok(!radio.received.some((x) => x.startsWith('interlock remove')), 'the blocking interlock was not removed');
   const { FlexConnection: F } = require('../src/adapters/FlexConnection');
   assert.ok(new F({ id: 'x', name: 'X', host: '127.0.0.1', port: 1 }).pingTimeoutMs > 15000, 'default above the radio\'s 15 s');
+});
+
+test('multiFLEX: slices know their program, the TX slice moved last counts, or the one of the chosen program', async (t) => {
+  const radio = await multiFlex();
+  const c = new FlexConnection({ id: 'f', name: 'F', host: '127.0.0.1', port: radio.port, program: null });
+  c.start();
+  t.after(async () => { await c.close(); await radio.close(); });
+  await until(() => c.sliceList.length === 2);
+  assert.deepStrictEqual(c.programs, [{ clientId: A.id, name: 'Shack' }, { clientId: B.id, name: 'Laptop 2' }]);
+  assert.deepStrictEqual(c.sliceList.map((s) => [s.index, s.letter, s.tx, s.owner, s.station]),
+    [[0, 'A', true, A.id, 'Shack'], [1, 'A', true, B.id, 'Laptop 2']]);
+  assert.strictEqual(c.tx.index, 1);
+  radio.send('slice 0 RF_frequency=14.200000');
+  await until(() => c.tx.hz === 14200000);
+  radio.send('slice 1 mode=CW tx=1'); // no move
+  await until(() => c.sliceList[1].mode === 'CW');
+  assert.strictEqual(c.tx.index, 0);
+  c.radio = { ...c.radio, program: { clientId: B.id, name: 'Laptop 2' } };
+  assert.strictEqual(c.tx.index, 1);
+  radio.send('slice 1 in_use=0');
+  radio.send(`client ${B.handle} disconnected forced=0`);
+  await until(() => c.programs.length === 1);
+  assert.strictEqual(c.tx, null, 'the chosen program is gone');
+});
+
+test('API: programs seen on the radio are remembered, one can be chosen while it is away, null = all', async (t) => {
+  const radio = await multiFlex();
+  t.after(() => radio.close());
+  const { app, admin } = await appHarness(t, { createRadio: (r) => new FlexConnection(r, { backoffMs: [50] }) });
+  const cfg = validConfig();
+  Object.assign(cfg.flexRadios[0], { host: '127.0.0.1', port: radio.port });
+  assert.strictEqual((await admin.call('PUT', '/api/config', { revision: 1, config: cfg })).status, 200);
+  const known = () => app.radios.info('flex').programs.length;
+  await until(() => known() === 2);
+  radio.send('slice 1 in_use=0');
+  radio.send(`client ${B.handle} disconnected forced=0`);
+  await until(() => known() === 1);
+  const info = (await admin.call('GET', '/api/flex')).data.radios[0];
+  assert.deepStrictEqual(info.known.map((p) => p.name).sort(), ['Laptop 2', 'Shack']);
+  const put = (clientId) => admin.call('PUT', '/api/flex/flex/program', { clientId });
+  assert.deepStrictEqual((await put(B.id)).data, { id: 'flex', program: { clientId: B.id, name: 'Laptop 2' } });
+  assert.deepStrictEqual(app.config.get().flexRadios[0].program, { clientId: B.id, name: 'Laptop 2' });
+  assert.strictEqual((await put('never-seen')).status, 404);
+  assert.strictEqual((await put(5)).status, 400);
+  assert.strictEqual((await put(B.id)).status, 200);
+  assert.strictEqual((await put(null)).data.program, null);
+  assert.strictEqual((await admin.call('PUT', '/api/flex/nope/program', { clientId: null })).status, 404);
+});
+
+test('ProgramMemory: stored names come back, a rename replaces the old name, at most 16, broken files are ignored', async () => {
+  const radios = new EventEmitter();
+  const errors = [];
+  let file = null;
+  const store = { read: async () => file, write: async (_n, doc) => { file = structuredClone(doc); } };
+  const make = async () => { const m = new ProgramMemory({ store, radios, onError: (e) => errors.push(e) }); await m.load(); return m; };
+  const m = await make();
+  const see = (...programs) => radios.emit('radio', { id: 'r', programs });
+  see({ clientId: 'a', name: 'Old' });
+  see({ clientId: 'a', name: 'New' });
+  await m.queue;
+  assert.deepStrictEqual((await make()).of('r'), [{ clientId: 'a', name: 'New' }]);
+  for (let i = 0; i < 20; i++) see({ clientId: `x${i}`, name: 'X' });
+  assert.strictEqual(m.of('r').length, MAX_PER_RADIO);
+  radios.emit('removed', 'r');
+  assert.deepStrictEqual(m.of('r'), []);
+  await m.queue;
+  for (const bad of [{ schemaVersion: 9 }, { schemaVersion: 1, radios: { r: 'x' } }, { schemaVersion: 1, radios: { r: [null, { clientId: 1 }] } }]) {
+    file = bad;
+    assert.deepStrictEqual((await make()).of('r'), []);
+  }
+  store.read = async () => { throw new Error('not JSON'); };
+  await make();
+  store.write = async () => { throw new Error('disk full'); };
+  see({ clientId: 'b', name: 'B' });
+  await m.queue;
+  assert.ok(errors.some((e) => /not JSON/.test(e)) && errors.some((e) => /disk full/.test(e)));
 });

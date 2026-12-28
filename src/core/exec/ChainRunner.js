@@ -41,7 +41,8 @@ class ChainRunner {
   /**
    * @param {object[]} steps
    * @param {{dryRun?:boolean, signal:AbortSignal, prefix?:string, onStep?:(e:object)=>void,
-   *          touched?:Map, onQueued?:(deviceId:string, txState:string)=>void}} ctx
+   *          touched?:Map, onQueued?:(deviceId:string, txState:string)=>void,
+   *          flex?:{radioId:string, owner:string}|null}} ctx  flex: program whose rule fired the run (multiFLEX)
    * @returns {Promise<{ok:boolean, failed:number}>} live runs resolve only when every step succeeded
    */
   async run(steps, ctx) {
@@ -112,7 +113,7 @@ class ChainRunner {
     for (;;) {
       let result;
       try {
-        const sample = await this.executor.sample(check.source, { timeoutMs: Math.max(1, deadline - this.clock.now()), signal: c.signal });
+        const sample = await this.executor.sample(check.source, { timeoutMs: Math.max(1, deadline - this.clock.now()), signal: c.signal, flex: c.flex });
         result = this.evaluator.evaluate(check.conditions, sample);
       } catch (e) {
         if (c.signal.aborted) throw c.signal.reason;

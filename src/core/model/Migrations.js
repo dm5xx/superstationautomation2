@@ -29,7 +29,7 @@ class Migrations {
   }
 }
 
-const CONFIG_VERSION = 7;
+const CONFIG_VERSION = 8;
 const SIM_CONTROL_PORT = 15900; // default port of the simulator page (phase 8); simulated devices use the ports above it
 /** Link watch of a device (phase 9, user decision 2026-12-15): "G" every 5 s, 3 misses = link lost. */
 const DEVICE_LINK_DEFAULTS = Object.freeze({
@@ -86,6 +86,8 @@ const configMigrations = new Migrations('config', CONFIG_VERSION, {
     }
     return { ...doc, rules, flexRadios: (doc.flexRadios || []).map(({ rules: _old, ...r }) => ({ enabled: true, ...r })) };
   },
+  // v8 (multiFLEX): the operating program the listener rules follow; null = all programs
+  7: (doc) => ({ ...doc, flexRadios: (doc.flexRadios || []).map((r) => ({ program: null, ...r })) }),
 });
 const usersMigrations = new Migrations('users', USERS_VERSION);
 const snapshotMigrations = new Migrations('snapshot', SNAPSHOT_VERSION);

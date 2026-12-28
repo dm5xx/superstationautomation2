@@ -383,6 +383,7 @@ dialog.wiz{width:min(720px,96vw);max-height:92vh;overflow:auto}
 .lsnradio h3{display:flex;gap:8px;align-items:center;margin:0}
 .lsnradio .row{margin:8px 0}
 .lsnradio td{padding:3px 6px 3px 0}
+.lsnradio select.program{width:auto;min-width:0;flex:1}
 .lsnradio .fq{font-family:monospace}
 .txmark{margin-left:6px;color:var(--red);border-color:var(--red)}
 .rulefilter{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px;align-items:end;margin-bottom:12px}

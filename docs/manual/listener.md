@@ -23,6 +23,20 @@ Why "in service" matters: if a radio **in service** is not connected, SSA² cann
 safe, it does not switch the devices of its rules by itself. With a rule for all radios, one radio that is turned off
 would stop the switching for the others too. So take it out of service.
 
+## Two programs on one radio
+
+With multiFLEX two programs can use one radio at the same time, for example SmartSDR in the shack and AetherSDR on a
+laptop. Each has its own slices and its own TX slice, and both may have a slice A.
+
+As soon as SSA² has seen a program on the radio, the box shows the list **Rules follow**:
+
+- **all programs** (the default): each program switches on its own. If one changes the band, SSA² does not switch off what
+  the other one uses. If both need the same devices, the one that moved last wins.
+- **one program**: only its slices count for the rules. If it is not connected, the rules of this radio do nothing.
+
+SSA² remembers the programs it has seen, by their station name, so you can also choose one that is not running.
+The TX safety always looks at the whole radio: nothing is switched while either program transmits.
+
 ## What a rule does
 
 ![The form of a rule](img/listener-rule-form.png)

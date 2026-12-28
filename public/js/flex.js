@@ -91,7 +91,7 @@ class FlexView {
    */
   async saveRadio(r, original = null, bands = []) {
     await mutateConfig(this.live, (c) => {
-      putItem(c.flexRadios, r, original, { what: 'Flex radio', keep: ['enabled', 'rulesEnabled', 'pos'] });
+      putItem(c.flexRadios, r, original, { what: 'Flex radio', keep: ['enabled', 'rulesEnabled', 'program', 'pos'] });
       const taken = c.rules.map((x) => x.id);
       c.rules.push(...bands.map((b) => newRule(taken, { ...b, radioIds: [r.id] })));
     });
@@ -101,7 +101,7 @@ class FlexView {
   /** Plain form; `preset` (new radio only): values from "Find devices" or the wizard. */
   editRadio(radio, preset = null) {
     const cfg = this.live.config;
-    const r = radio ? clone(radio) : { id: '', name: '', host: '', port: 4992, settleMs: 200, quietMs: 500, enabled: true, rulesEnabled: true, simulated: false, pos: null, ...(preset || {}) };
+    const r = radio ? clone(radio) : { id: '', name: '', host: '', port: 4992, settleMs: 200, quietMs: 500, enabled: true, rulesEnabled: true, program: null, simulated: false, pos: null, ...(preset || {}) };
     const name = el('input', { id: 'fName', value: r.name, required: true, maxLength: 60 });
     const id = el('input', { id: 'fId', value: r.id, readOnly: true, className: 'pv' });
     const newId = () => { id.value = idFrom(name.value, cfg.flexRadios.map((x) => x.id), 'flex'); };

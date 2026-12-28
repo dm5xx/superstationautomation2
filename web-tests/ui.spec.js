@@ -1,5 +1,6 @@
 'use strict';
 const { test, expect } = require('@playwright/test');
+const { multiFlex, B } = require('../test/fake-multiflex');
 
 // One server, fresh data dir (web-tests/serve.js); the tests run in order and build on each other.
 test.describe.configure({ mode: 'serial' });
@@ -539,6 +540,43 @@ test('listener: OFF before ON, slice rule, filter, order, copy, one rule per ban
   await simFlex(request, { slice: { index: 0, hz: 7100000 } });
   await expect(page.locator('#flexBadges .dev[data-radio="flex-sim"]')).toHaveText('FLEX-SIM 7.100 USB');
   expect(errors).toEqual([]);
+});
+
+/** Changes the Flex radios through the API of the logged-in page. */
+async function saveRadios(page, fn, arg) {
+  const r = await (await page.request.get('/api/config')).json();
+  r.config.flexRadios = fn(r.config.flexRadios, arg);
+  const res = await page.request.put('/api/config', { data: { revision: r.revision, config: r.config } });
+  expect(res.status(), await res.text()).toBe(200);
+}
+
+test('listener: two programs on one radio (multiFLEX): both slices with their station, rules follow one of them', async ({ page }) => {
+  const radio = await multiFlex();
+  try {
+    page.on('dialog', (d) => d.accept());
+    await login(page, 'admin', 'geheim123');
+    await page.click('#tabs button[data-tab="flex"]');
+    await saveRadios(page, (list, port) => [...list, { ...list[0], id: 'multi', name: 'MULTI', host: '127.0.0.1', port, simulated: false, rulesEnabled: false, pos: null }], radio.port);
+    await page.click('#tabs button[data-tab="listener"]');
+    const box = page.locator('#lsnRadios .lsnradio[data-radio="multi"]');
+    await expect(box.locator('tr[data-slice="A"]')).toHaveCount(2);
+    await expect(box).toContainText('Laptop 2');
+    const select = box.locator('select.program');
+    await expect(select).toHaveValue('');
+    radio.send('slice 1 in_use=0');
+    radio.send(`client ${B.handle} disconnected forced=0`);
+    await expect(select.locator('option')).toContainText(['all programs', 'Laptop 2 (not connected)']);
+    await select.selectOption(B.id);
+    await expect(page.locator('.toast').last()).toContainText('rules follow Laptop 2');
+    await page.reload();
+    await expect(select).toHaveValue(B.id);
+    await select.selectOption('');
+    await expect(page.locator('.toast').last()).toContainText('rules follow all programs');
+    await saveRadios(page, (list) => list.filter((r) => r.id !== 'multi'));
+    await expect(box).toHaveCount(0);
+  } finally {
+    await radio.close();
+  }
 });
 
 test('flex: editor step "FlexRadio command" tunes the radio', async ({ page }) => {
