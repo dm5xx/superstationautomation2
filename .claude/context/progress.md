@@ -519,5 +519,5 @@ Plan: `plan-ssa2.md`. Phase 0 done (../station-sim, tag v0.1.0).
   start; old `&token=` addresses keep working; no preset portal address (this repository is public); not switched on anywhere yet.
 - Residual risk, told the user: a foreign page that hides its origin can still trigger /execute from a browser in the LAN.
 - 2026-12-28: version 0.2.0 published (web folder: Windows installer + Linux package) and installed on the station server; portal 1.4.0
-  deployed. Open: the entry of this SSA² in the portal, the portal pairing of the DC3 boards.
+  deployed. This SSA² and two DC3 boards are paired and online.
 - publish-web uploads the new packages before it deletes the old ones: the web space needs ~130 MB free, otherwise WinSCP hangs.
