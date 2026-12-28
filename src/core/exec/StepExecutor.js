@@ -44,7 +44,9 @@ class StepExecutor {
   /** `onlyIf` against the live status, then the command(s). 'off' sends one pin command per relay that is on. */
   async #relays(step, ctx) {
     for (const c of step.onlyIf || []) {
-      if (this.#isOn(step.deviceId, c.bank, c.pin) !== c.on) return { skipped: `not needed: only if ${onlyIfText(c)}` };
+      if (this.#isOn(c.deviceId || step.deviceId, c.bank, c.pin) === c.on) continue;
+      const other = c.deviceId && c.deviceId !== step.deviceId ? this.devices.info(c.deviceId).name : '';
+      return { skipped: `not needed: only if ${onlyIfText(c, '', other)}` };
     }
     if (step.action !== 'off') return this.#switchDc3(step, stepCommand(step), ctx);
     const pins = step.pins.filter((p) => this.#isOn(step.deviceId, step.bank, p));

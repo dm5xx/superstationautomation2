@@ -51,8 +51,8 @@
     return step.action === 'pin' ? `s/${step.bank}/${step.pin}/${step.on ? 1 : 0}` : `S/${step.bank}/${step.value}`;
   }
 
-  /** One `onlyIf` condition of a relay step; `label` = name of the relay. */
-  const onlyIfText = (c, label = '') => `bank ${c.bank} pin ${c.pin}${label ? ` (${label})` : ''} is ${c.on ? 'on' : 'off'}`;
+  /** One `onlyIf` condition of a relay step; `label` = name of the relay, `device` = name when it is not the step's own. */
+  const onlyIfText = (c, label = '', device = '') => `${device ? `${device} ` : ''}bank ${c.bank} pin ${c.pin}${label ? ` (${label})` : ''} is ${c.on ? 'on' : 'off'}`;
 
   const wait = (ms) => (ms > 0 ? `, then wait ${ms} ms` : '');
 
@@ -67,7 +67,10 @@
       const l = names.pinLabel ? names.pinLabel(s.deviceId, s.bank, pin) : '';
       return l ? ` (${l})` : '';
     };
-    const cond = !(step.onlyIf && step.onlyIf.length) ? '' : `Only if ${step.onlyIf.map((c) => onlyIfText(c, names.pinLabel ? names.pinLabel(step.deviceId, c.bank, c.pin) : '')).join(' and ')}: `;
+    const cond = !(step.onlyIf && step.onlyIf.length) ? '' : `Only if ${step.onlyIf.map((c) => {
+      const id = c.deviceId || step.deviceId;
+      return onlyIfText(c, names.pinLabel ? names.pinLabel(id, c.bank, c.pin) : '', id === step.deviceId ? '' : dev(id));
+    }).join(' and ')}: `;
     switch (step.type) {
       case 'dc3':
         if (step.action === 'off') return `${cond}Bank ${step.bank} of ${dev(step.deviceId)}: pins ${step.pins.join(', ')} off${wait(step.delayMs)}`;

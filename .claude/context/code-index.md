@@ -83,7 +83,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
   classes: `RecoveryAuthError, RecoveryService`
 - **ResetService.js (57)**
   classes: `ResetService`
-- **TransferService.js (599)**
+- **TransferService.js (602)**
   classes: `TransferService`
 
 ### src/core/exec/
@@ -106,7 +106,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
   classes: `ExecutionEngine`
 - **RefusedError.js (17)**
   classes: `RefusedError`
-- **StepExecutor.js (144)**
+- **StepExecutor.js (146)**
   classes: `StepExecutor`
 - **TxGuard.js (259)**
   classes: `TxGuard`
@@ -134,7 +134,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
 
 ### src/core/model/
 
-- **ConfigValidator.js (425)**
+- **ConfigValidator.js (426)**
   classes: `ConfigValidator`
 - **Issues.js (106)**
   classes: `NotFoundError, ValidationError, Issues`
@@ -149,7 +149,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
 - **ChainTemplates.js (165)**
 - **FlexRules.js (125)**
 - **ManualLinks.js (64)**
-- **StepText.js (138)**
+- **StepText.js (141)**
 
 ### src/core/sim/
 
@@ -220,15 +220,15 @@ Types and public methods per header, line counts, constants and UI functions. Op
 - **store-auth.test.js (249)**
 - **system.test.js (404)**
 - **templates.test.js (104)**
-- **transfer.test.js (350)**
-- **two-stations.test.js (123)**
+- **transfer.test.js (357)**
+- **two-stations.test.js (173)**
 - **ui-constants.test.js (22)**
 - **update.test.js (226)**
 - **watch.test.js (238)**
 
 ### test/fixtures-data/
 
-- **two-stations.js (49)**
+- **two-stations.js (66)**
 
 ### web-tests/
 
@@ -238,7 +238,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
 - **serve-demo.js (17)**
 - **serve.js (48)**
 - **tabs.js (13)**
-- **ui.spec.js (959)**
+- **ui.spec.js (960)**
 
 ### tools/
 
@@ -253,7 +253,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
 
 - **index.html (381)**
 - **recovery.html (44)**
-- style.css (428)
+- style.css (429)
 
 ### public/js/
 
@@ -267,7 +267,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
   classes: `BackupList, TransferCard, CloneCard, ResetCard, AuditCard`
 - **devices.js (120)**
   classes: `BankView`
-- **editor.js (574)**
+- **editor.js (583)**
   classes: `ButtonEditor`
 - **flex.js (174)**
   classes: `FlexView`

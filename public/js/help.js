@@ -293,7 +293,7 @@
     },
     'editor.onlyIf': {
       title: 'Only if',
-      text: ['The step runs only if these relays of the same device are on or off at that moment. Otherwise it is skipped and the run goes on.',
+      text: ['The step runs only if these relays (of this or another device) are on or off at that moment. Otherwise it is skipped and the run goes on.',
         'Example: switch the antennas of amplifier 2 off only if this radio is connected to amplifier 2.'],
       manual: 'chains.md#two-stations-without-taking-each-others-band',
     },

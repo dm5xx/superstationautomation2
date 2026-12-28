@@ -105,7 +105,7 @@ The editor shows the whole chain:
 - **Test (dry run)** tries the chain right in the editor without switching anything. **Save** stores it. SSA² checks
   every step before it saves and marks the step that has a mistake.
 
-**Only if** in a relay step makes the step depend on other relays of the same device, for example "only if pin 6 of bank 2 is
+**Only if** in a relay step makes the step depend on other relays (of the same or another device), for example "only if pin 6 of bank 2 is
 off". If that is not true at that moment, SSA² skips the step and goes on. This is different from a check in a sub-chain: a
 check that is not met stops the run and switches everything back.
 
@@ -119,6 +119,9 @@ every band button in this order:
 3. **Several relays off**: all antennas of the other amplifier, **only if** no radio is connected to it any more.
 4. **Check**: the other amplifier does not use the band you want.
 5. Connect your radio to the amplifier, then the amplifier to the antenna.
+
+If one band of both amplifiers goes to a second antenna switch, the button switches the relay there too: check first that the
+other amplifier does not have this antenna, and give your own relay back when you leave the band.
 
 If the band or the amplifier is in use, the run fails at the check, SSA² switches back, and both radios stay where they were.
 Never switch the other amplifier's antenna off without a condition: that is how one station loses its band.

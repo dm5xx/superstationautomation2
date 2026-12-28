@@ -293,7 +293,8 @@ class ConfigValidator {
       s.onlyIf.forEach((c, i) => {
         const q = `${p}.onlyIf[${i}]`;
         if (!is.object(c, q)) return;
-        this.#bank(is, c.bank, `${q}.bank`, dev);
+        // optional: relays of another device than the one the step switches
+        this.#bank(is, c.bank, `${q}.bank`, c.deviceId === undefined ? dev : this.#deviceRef(is, c.deviceId, `${q}.deviceId`, ctx));
         is.int(c.pin, `${q}.pin`, 0, L.PINS_PER_BANK - 1);
         is.bool(c.on, `${q}.on`);
       });

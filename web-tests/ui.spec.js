@@ -238,6 +238,7 @@ test('button editor: a relay step shows bank name and relay label of the device 
   await card.locator('.oiPin').selectOption('3');
   await card.locator('.oiOn').selectOption('0');
   await expect(sums.nth(0)).toContainText(/^Only if bank 1 pin 3 \(Flex -1 auf.*OM Power\) is off: Bank 1 of REMOTIUS: pins 1, 3 off/);
+  await expect(card.locator('.onlyif select').first()).toHaveValue('remotius'); // the device of the step unless changed
   await page.click('#eTestBtn');
   await expect(page.locator('#eTest .rs')).toHaveText('done');
   await card.locator('.onlyif button[title="Delete condition"]').click();

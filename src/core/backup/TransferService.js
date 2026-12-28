@@ -20,7 +20,7 @@ function refsOfButtons(buttons) {
   const dev = (id, bank) => devices.set(id, Math.max(devices.get(id) ?? -1, Number.isInteger(bank) ? bank : -1));
   for (const b of buttons) {
     for (const s of [...b.steps, ...b.errorSteps]) {
-      if (s.type === 'dc3') for (const x of [s, ...(Array.isArray(s.onlyIf) ? s.onlyIf : [])]) dev(s.deviceId, x && x.bank);
+      if (s.type === 'dc3') for (const x of [s, ...(Array.isArray(s.onlyIf) ? s.onlyIf : [])]) dev((x && x.deviceId) || s.deviceId, x && x.bank);
       if (s.type === 'flex') radios.add(s.radioId);
       if (s.type === 'sub') {
         for (const c of s.checks) {
@@ -36,7 +36,10 @@ function refsOfButtons(buttons) {
 /** Copy of `b` with device / radio ids replaced through the maps. */
 function remapButton(b, devMap, radioMap) {
   const step = (s) => {
-    if (s.type === 'dc3') return { ...s, deviceId: devMap[s.deviceId] };
+    if (s.type === 'dc3') {
+      const onlyIf = s.onlyIf && s.onlyIf.map((c) => (c.deviceId ? { ...c, deviceId: devMap[c.deviceId] } : c));
+      return { ...s, deviceId: devMap[s.deviceId], ...(onlyIf ? { onlyIf } : {}) };
+    }
     if (s.type === 'flex') return { ...s, radioId: radioMap[s.radioId] };
     if (s.type === 'sub') {
       return {
@@ -596,4 +599,4 @@ class TransferService {
   }
 }
 
-module.exports = { TransferService, refsOfButtons, EXPORT_FORMAT: FORMAT };
+module.exports = { TransferService, refsOfButtons, remapButton, EXPORT_FORMAT: FORMAT };

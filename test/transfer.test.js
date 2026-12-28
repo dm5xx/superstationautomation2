@@ -7,7 +7,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { createApp } = require('../src/app/App');
 const { CloneService } = require('../src/core/backup/CloneService');
-const { refsOfButtons } = require('../src/core/backup/TransferService');
+const { refsOfButtons, remapButton } = require('../src/core/backup/TransferService');
 const { validConfig, tempDir, client, fakeConnection, listenerRule } = require('./fixtures');
 
 async function station(t, cfg = validConfig()) {
@@ -37,6 +37,13 @@ function otherConfig() {
   c.groups = [{ id: 'bands', name: 'Bänder', collapsed: false, buttonIds: ['b20'] }];
   return c;
 }
+
+test('a step condition on another device: exported as a reference, mapped on import', () => {
+  const b = { steps: [{ type: 'dc3', deviceId: 'a', action: 'pin', bank: 0, pin: 1, on: true, delayMs: 0, onlyIf: [{ deviceId: 'b', bank: 2, pin: 1, on: true }, { bank: 1, pin: 1, on: true }] }], errorSteps: [] };
+  assert.deepStrictEqual([...refsOfButtons([b]).devices], [['a', 1], ['b', 2]]);
+  const [s] = remapButton(b, { a: 'x', b: 'y' }, {}).steps;
+  assert.deepStrictEqual([s.deviceId, s.onlyIf], ['x', [{ deviceId: 'y', bank: 2, pin: 1, on: true }, { bank: 1, pin: 1, on: true }]]);
+});
 
 test('refsOfButtons: devices with the highest bank, radios, from steps, error steps and checks', () => {
   const r = refsOfButtons(validConfig().buttons);

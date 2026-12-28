@@ -241,7 +241,9 @@ class ButtonEditor {
       sum.textContent = StepText.summarize(s, this.#names());
       sum.title = StepText.describe(s, this.#names());
     });
-    if (s.type === 'dc3' && s.deviceId) this.#labelsOf(s.deviceId, () => this.#refresh()); // names for text and tooltip
+    if (s.type === 'dc3') { // names for text and tooltip
+      for (const id of new Set([s.deviceId, ...(s.onlyIf || []).map((c) => c.deviceId)])) if (id) this.#labelsOf(id, () => this.#refresh());
+    }
     const move = (d) => { [arr[i], arr[i + d]] = [arr[i + d], arr[i]]; this.#renderSteps(); };
     const open = this.expanded.has(s);
     const body = el('div', { className: 'ebody' });
@@ -378,14 +380,22 @@ class ButtonEditor {
       redo();
     });
     if (s.action !== 'off') rows.push(...field('Free text', el('span', { className: 'row tight' }, free, freeMsg)));
-    rows.push(...field('Only if', this.#onlyIf(s, labels, redo), 'editor.onlyIf'));
+    rows.push(...field('Only if', this.#onlyIf(s, redo), 'editor.onlyIf'));
     return rows;
   }
 
   /** Relay conditions of a step (all must hold, else the step is skipped). */
-  #onlyIf(s, labels, redo) {
+  #onlyIf(s, redo) {
     const list = s.onlyIf || [];
     const rows = list.map((c, i) => {
+      // without a deviceId of its own the condition follows the device of the step
+      const ref = {
+        get deviceId() { return c.deviceId || s.deviceId; },
+        set deviceId(v) { if (v === s.deviceId) delete c.deviceId; else c.deviceId = v; },
+        get bank() { return c.bank; },
+        set bank(v) { c.bank = v; },
+      };
+      const labels = this.#labelsOf(ref.deviceId, redo);
       const pin = el('select', { className: 'oiPin' }, ...Array.from({ length: StepText.PINS }, (_, p) => {
         const l = pinLabelText(labels, c.bank, p);
         return opt(p, `pin ${p}${l ? ` (${l})` : ''}`, p === c.pin);
@@ -393,8 +403,7 @@ class ButtonEditor {
       pin.addEventListener('change', () => { c.pin = Number(pin.value); this.#refresh(); });
       const on = el('select', { className: 'oiOn' }, opt('1', 'is on', c.on), opt('0', 'is off', !c.on));
       on.addEventListener('change', () => { c.on = on.value === '1'; this.#refresh(); });
-      const bank = { deviceId: s.deviceId, get bank() { return c.bank; }, set bank(v) { c.bank = v; } };
-      return el('span', { className: 'row tight' }, this.#bankSelect(bank, redo), pin, on, this.#tool('✕', 'Delete condition', () => {
+      return el('span', { className: 'row tight' }, this.#deviceSelect(ref, redo), this.#bankSelect(ref, redo), pin, on, this.#tool('✕', 'Delete condition', () => {
         list.splice(i, 1);
         if (!list.length) delete s.onlyIf;
         redo();

@@ -33,6 +33,18 @@ test('onlyIf: a device that is offline fails the step, it is not taken as "off"'
   assert.deepStrictEqual(h.conns.a.sent, []);
 });
 
+test('onlyIf: a condition may ask a relay of another device', async () => {
+  const cond = (on) => ({ onlyIf: [{ deviceId: 'b', bank: 1, pin: 3, on }] });
+  const h = engineHarness([dev('a'), dev('b')], [btn('x', [{ ...pin('a', 0, 1, true), ...cond(true) }, { ...pin('a', 0, 2, true), ...cond(false) }])]);
+  h.conns.a.status.values = [0, 0];
+  h.conns.b.status.values = [0, 8];
+  const r = await h.result(h.engine.fire('x', { user: 'op' }).id);
+  assert.deepStrictEqual([r.state, h.conns.a.sent, h.conns.b.sent], ['done', ['s/0/1/1'], []]);
+  assert.strictEqual(r.steps[2].reason, 'not needed: only if B bank 1 pin 3 is off');
+  assert.strictEqual(StepText.summarize({ ...pin('a', 0, 1, true), ...cond(true) }, { device: (id) => `Dev ${id}`, pinLabel: (id) => id }),
+    'Only if Dev b bank 1 pin 3 (b) is on: Bank 0 of Dev a: pin 1 (a) on');
+});
+
 test('texts and validation of onlyIf and "off"', () => {
   const s = off('r', 1, [6, 7], { onlyIf: [{ bank: 2, pin: 6, on: false }] });
   assert.strictEqual(StepText.summarize(s, { device: () => 'Board', pinLabel: (_, b, p) => (b === 2 && p === 6 ? 'Flex to B' : '') }),
@@ -52,72 +64,110 @@ test('texts and validation of onlyIf and "off"', () => {
     [off('', 0, []), 'pins'], [off('', 0, [1, 1]), 'pins'], [off('', 0, [16]), 'pins[0]'], [off('', 0, 3), 'pins'],
     [off('', 0, [1], { onlyIf: [{ bank: 0, pin: 16, on: true }] }), 'onlyIf[0].pin'], [off('', 0, [1], { onlyIf: [{ bank: 63, pin: 1, on: true }] }), 'onlyIf[0].bank'],
     [off('', 0, [1], { onlyIf: [{ bank: 0, pin: 1 }] }), 'onlyIf[0].on'], [off('', 0, [1], { onlyIf: 'x' }), 'onlyIf'],
+    [off('', 0, [1], { onlyIf: [{ deviceId: 'nope', bank: 0, pin: 1, on: true }] }), 'onlyIf[0].deviceId'],
   ]) assert.ok(errors(step).includes(`steps[0].${path}`), `${path}: ${errors(step)}`);
 });
 
 // ---- two radios, every state they can reach x every button ----
 
 const RADIOS = { r1: { a: 0, b: 6, ptt: 2 }, r2: { a: 2, b: 8, ptt: 1 } };
-const GROUPS = { 1: [63, 4032], 2: [15, 960], 3: [6] };
-/** The board's own rules: a group switches its other relays off, an inner lock (0-6 ... 5-11 of bank 1) refuses. */
-function firmware(values, ws) {
+const GROUPS = { a: { 1: [63, 4032], 2: [15, 960], 3: [6] }, s: { 0: [64543, 992], 1: [65535] } };
+/**
+ * The boards' own rules (BankModel::applyPin): ANY command for a relay of a group switches the others of the group off,
+ * "off" for a relay that is off already too. Refused: inner lock (board a, 0-6 ... 5-11 of bank 1), slot lock (board s,
+ * pins 0-4 in one bank only).
+ */
+function firmware(id, values, ws) {
   const [cmd, bank, x, on] = ws.split('/').map((t, i) => (i ? Number(t) : t));
   const next = [...values];
   if (cmd === 'S') next[bank] = x;
-  else if (!on) next[bank] &= ~(1 << x);
   else {
-    if (bank === 1 && x < 12 && values[1] & (1 << ((x + 6) % 12))) return null;
-    for (const g of GROUPS[bank] || []) if (g & (1 << x)) next[bank] &= ~g;
-    next[bank] |= 1 << x;
+    if (on && id === 'a' && bank === 1 && x < 12 && values[1] & (1 << ((x + 6) % 12))) return null;
+    if (on && id === 's' && x < 5 && values[1 - bank] & (1 << x)) return null;
+    for (const g of GROUPS[id][bank] || []) if (g & (1 << x)) next[bank] &= ~g;
+    if (on) next[bank] |= 1 << x;
+    else next[bank] &= ~(1 << x);
   }
   return next;
 }
-/** What a radio uses: amplifier, antenna relay, and WARC when its antenna needs it. */
+/** What a radio uses: amplifier, antenna relay, WARC when its antenna needs it, the second board on 40 m. v = [...a, ...s] */
 function route(v, r) {
   const amp = v[2] & (1 << r.a) ? 'a' : v[2] & (1 << r.b) ? 'b' : null;
   if (!amp) return 'free';
   const ant = v[1] & (amp === 'a' ? 63 : 4032);
-  return `${amp}:${Math.log2(ant)}${ant & (1 << 3 | 1 << 9) ? `:warc${v[3] & 1}` : ''}${amp === 'b' ? `:ptt${v[3] & 6}` : ''}`;
+  const warc = ant & (1 << 3 | 1 << 9) ? `:warc${v[3] & 1}` : '';
+  const port = ant & (1 << 4 | 1 << 11) ? `:port${v[amp === 'a' ? 4 : 5]}` : '';
+  return `${amp}:${Math.log2(ant)}${warc}${port}${amp === 'b' ? `:ptt${v[3] & 6}` : ''}`;
 }
 
-test('two radios: from every state no button changes what the other radio uses; refused = nothing changed', async () => {
-  const b = builder('a');
+function twoBoards() {
+  const b = builder('a', 's');
   const buttons = [];
   for (const [id, r] of Object.entries(RADIOS)) {
     for (const amp of ['a', 'b']) for (const band of Object.keys(BANDS)) buttons.push({ id, amp, band, btn: btn(`${id}-${amp}-${band.toLowerCase()}`, b.band(r, amp, band)) });
     buttons.push({ id, btn: btn(`${id}-free`, b.free(r)) });
   }
-  const h = engineHarness([dev('a', { banks: 4, txSource: 'none' })], buttons.map((x) => x.btn));
-  const c = h.conns.a;
-  c.switch = async (cmd) => {
-    const next = firmware(c.status.values, cmd.ws);
-    if (!next) throw new Error('refused by the lock');
-    c.status = { ...c.status, values: next };
-    c.emit('status', c.status);
-    return { status: c.status, via: 'ws' };
+  const h = engineHarness([dev('a', { banks: 4, txSource: 'none' }), dev('s', { txSource: 'none' })], buttons.map((x) => x.btn));
+  for (const id of ['a', 's']) {
+    const c = h.conns[id];
+    c.switch = async (cmd) => {
+      const next = firmware(id, c.status.values, cmd.ws);
+      if (!next) throw new Error('refused by the lock');
+      c.status = { ...c.status, values: next };
+      c.emit('status', c.status);
+      return { status: c.status, via: 'ws' };
+    };
+  }
+  const set = (v) => {
+    h.conns.a.status = { ...h.conns.a.status, values: v.slice(0, 4) };
+    h.conns.s.status = { ...h.conns.s.status, values: v.slice(4) };
   };
-  const seen = new Map([['0,0,0,0', [0, 0, 0, 0]]]);
+  const get = () => [...h.conns.a.status.values, ...h.conns.s.status.values];
+  const press = async (id) => h.result(h.engine.fire(id, { user: 'op' }).id, 3000);
+  return { ...h, buttons, set, get, press };
+}
+
+test('two radios: from every state no button changes what the other radio uses; refused = nothing changed', async () => {
+  const { buttons, set, get, press } = twoBoards();
+  // everything off, and a forgotten relay of the second board for either amplifier
+  const seen = new Map([[0, 0], [1, 0], [0, 1], [2, 0], [0, 4]].map((s) => [0, 0, 0, 0, ...s]).map((v) => [String(v), v]));
   let refused = 0;
   for (const start of seen.values()) { // grows while it runs
     for (const x of buttons) {
-      c.status = { ...c.status, values: [...start] };
+      set(start);
       const other = RADIOS[x.id === 'r1' ? 'r2' : 'r1'];
-      const run = await h.result(h.engine.fire(x.btn.id, { user: 'op' }).id, 3000);
-      const end = c.status.values;
+      const run = await press(x.btn.id);
+      const end = get();
       const what = `${x.btn.id} from ${start} to ${end}: ${run.reason}`;
       assert.strictEqual(route(end, other), route(start, other), `the other radio lost something: ${what}`);
-      const busy = x.amp && (route(start, other).startsWith(x.amp)
-        || (!BANDS[x.band].shared && route(start, other).split(':')[1] === String(BANDS[x.band][x.amp === 'a' ? 'b' : 'a'])));
+      assert.ok(!(end[4] & end[5]), `one antenna of the second board on both amplifiers: ${what}`);
+      const [otherAmp, otherAnt, otherPort] = route(start, other).split(':');
+      const band = BANDS[x.band];
+      const port = band && band.port !== undefined ? `port${1 << band.port}` : '';
+      const busy = x.amp && (otherAmp === x.amp || (otherAnt === String(band[x.amp === 'a' ? 'b' : 'a']) && (!port || otherPort === port)));
       assert.strictEqual(run.state, busy ? 'failed' : 'done', what);
       if (busy) {
         refused += 1;
         assert.deepStrictEqual(end, start, what);
       } else if (x.amp) {
-        const nr = BANDS[x.band][x.amp];
-        assert.strictEqual(route(end, RADIOS[x.id]), `${x.amp}:${nr}${x.band === 'WARC' ? ':warc1' : ''}${x.amp === 'b' ? `:ptt${1 << RADIOS[x.id].ptt}` : ''}`, what);
+        const extra = x.band === 'WARC' ? ':warc1' : port && `:${port}`;
+        assert.strictEqual(route(end, RADIOS[x.id]), `${x.amp}:${BANDS[x.band][x.amp]}${extra}${x.amp === 'b' ? `:ptt${1 << RADIOS[x.id].ptt}` : ''}`, what);
       } else assert.strictEqual(route(end, RADIOS[x.id]), 'free', what);
-      if (!seen.has(String(end))) seen.set(String(end), [...end]);
+      if (!seen.has(String(end))) seen.set(String(end), end);
     }
   }
   assert.ok(seen.size > 50 && refused > 100, `${seen.size} states, ${refused} refused`);
+});
+
+test('two radios: the second board offline stops only its antennas', async () => {
+  const { conns, get, press } = twoBoards();
+  conns.s.setLink(false);
+  assert.strictEqual((await press('r1-a-20m')).state, 'done');
+  assert.strictEqual((await press('r2-b-15m')).state, 'done');
+  const before = get();
+  const r = await press('r1-a-40m');
+  assert.strictEqual(r.state, 'failed');
+  assert.match(r.reason, /not connected/);
+  assert.deepStrictEqual(get(), before);
+  assert.strictEqual((await press('r1-free')).state, 'done');
 });

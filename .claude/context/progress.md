@@ -472,7 +472,7 @@ Plan: `plan-ssa2.md`. Phase 0 done (../station-sim, tag v0.1.0).
 ## Folding header (user decision 2026-12-28)
 - public/js/header.js HeaderMenu: mouse outside = small logo + badges only; inside = tabs too (200 ms delay). Unfolded it lies over
   the page (negative margin, nothing moves under the pointer); STOP / user / Log out never unfold it. No mouse = always whole.
-- Badge row: every item 24 px high, device badges quiet while online (user decision 2026-12-28).
+- Badge row: every item 24 px high, device badges blue (--blue, text + border) while online (user decision 2026-12-28).
 - UI specs open tabs with web-tests/tabs.js openTab() (folded tabs cannot be clicked directly).
 - Installed on the station server 2026-12-28 (update = git archive over /opt/ssa2/app, node_modules stays).
 
@@ -489,9 +489,12 @@ Plan: `plan-ssa2.md`. Phase 0 done (../station-sim, tag v0.1.0).
   saving a new logger switches the input on (the form names the loggers it wakes up); an open form renews the 3 min.
 - UDP 4992 is searched as soon as the form opens, although a field note (Windows 10, unreproduced) says that can disturb a
   running SmartSDR on the same PC: explicit user wish. Open: a radio configured by host name is not recognised as known.
-- Badge row: every item the same quiet chip, color only for offline / TX / STOP (muted).
+- Badge row: every item the same quiet chip; online devices blue, else color only for offline / TX / STOP (muted).
 
 ## Two stations on one board (user decisions 2026-12-28)
 - Band buttons never take a band or an amplifier from the other radio: refused instead. Needs onlyIf + action 'off'.
 - Generator of the steps: test/fixtures-data/two-stations.js (also used for the station server's buttons); exhaustive test
-  test/two-stations.test.js. 40 m goes to a separate 2x10 switch: relays 4 and 11 of bank 1 may be on together.
+  test/two-stations.test.js. Live test on the real board 2026-12-28: 140 presses, all as expected after this fix: DC3 clears the
+  whole group on ANY pin command, "off" for a relay that is off too -> in a group use action 'off' (sends only what is on), never
+  a plain pin off. Not live-tested: Power*, RemFlex, ALL OFF. 40 m, loop and 6 m go through the
+  2x10 (relays 4 and 11 of bank 1 may be on together, never the same antenna there); needs onlyIf with a deviceId.
