@@ -30,7 +30,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
 
 ### src/app/
 
-- **App.js (227)**
+- **App.js (228)**
 - **RecoveryApp.js (77)**
 
 ### src/core/
@@ -121,12 +121,12 @@ Types and public methods per header, line counts, constants and UI functions. Op
   classes: `ProgramMemory`
 - **RadioService.js (75)**
   classes: `RadioService`
-- **RuleSwitcher.js (175)**
-  classes: `RuleSwitcher`
+- **RuleSwitcher.js (219)**
+  classes: `RuleOrder, RuleSwitcher`
 
 ### src/core/logger/
 
-- **LoggerRegistry.js (130)**
+- **LoggerRegistry.js (133)**
   classes: `LoggerRegistry`
 - **RadioInfo.js (57)**
 
@@ -193,7 +193,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
 - **exec.test.js (387)**
 - **fake-multiflex.js (41)**
 - **fixtures.js (184)**
-- **flex-harness.js (95)**
+- **flex-harness.js (96)**
 - **flex-link.test.js (201)**
 - **flex-sim.test.js (132)**
 - **flex.test.js (255)**
@@ -202,7 +202,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
 - **help.test.js (51)**
 - **listener.test.js (626)**
 - **live.test.js (90)**
-- **logger.test.js (449)**
+- **logger.test.js (551)**
 - **manual.test.js (99)**
 - **model.test.js (244)**
 - **overview.test.js (276)**

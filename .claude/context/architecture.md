@@ -152,7 +152,8 @@ FlexConnection (TCP 4992) -> FlexRegistry (info: online, usable, interlock, ssaR
   - A logger looks like a radio with the slices R1, R2 and TX (copy of the active radio). Each is an OWNER of its own
     (like multiFLEX programs), so with SO2R radio 2 never runs the OFF button of the rule radio 1 is in.
   - Conflict (user decision 2026-12-28): two listener runs of different radios / programs / logger channels (`listener` key of
-    engine.fire) conflict per device AND bank; everything else per device. RuleSwitcher `running` (one Set for both engines):
+    engine.fire) conflict per device AND bank; everything else per device. RuleSwitcher `order` (one RuleOrder for both engines): unfired requests on a shared bank
+    fire in the order they were asked for (skipping the older one was tried: lost OFF buttons); `order.running`:
     a running OFF is never replaced, whoever needs a bank of it waits.
   - ActiveRadioNr 0 keeps the TX radio; N1MM only: a radio silent for 60 s while the other is sent is dropped.
   - DXLog SO2R reports the ENTRY focus radio as ActiveRadioNr unless its option for the transmit focus is on (manual).

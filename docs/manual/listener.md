@@ -78,6 +78,9 @@ FlexRadio (see below). The rest is different:
   an amplifier that both radios share. Choose **radio 1** or **radio 2** if each has its own antennas and filters. They
   switch on their own: a band change of radio 2 does not press the OFF button of radio 1. Both may use the same relay
   board; if they use the same **bank** of it, the radio that moved last wins.
+  A bank that a button only *checks* (a condition in its chain) does not count: another radio may switch it meanwhile.
+  Rules that need the same bank run in the order the radios were moved. If the first one has to wait (end of a
+  transmission, controller offline), the next one waits too.
   **DXLog with two radios:** DXLog normally reports the radio you type on, not the one that transmits. Switch on the option
   in DXLog that reports the transmit focus radio, or choose radio 1 and radio 2 instead.
 - **Run or S&P**: the rule only counts while you run (call CQ), or while you search.

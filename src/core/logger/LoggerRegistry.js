@@ -108,7 +108,10 @@ class LoggerRegistry extends EventEmitter {
         l.radios[p.radio] = { hz: p.hz, mode: p.mode, run: p.run, role: p.role, rxAnt: p.antenna, txAnt: p.antenna };
         l.radioAt[p.radio] = now;
         const other = 3 - p.radio;
-        if (HEARTBEAT_APPS.includes(p.app) && l.radios[other] && now - l.radioAt[other] > RADIO_GONE_MS) l.radios[other] = null;
+        if (HEARTBEAT_APPS.includes(p.app) && l.radios[other] && now - l.radioAt[other] > RADIO_GONE_MS) {
+          l.radios[other] = null;
+          if (l.active === other) l.active = null;
+        }
         // not sent: the reporting radio counts; 0 = nobody transmits: the last one stays
         const active = p.activeRadio === 0 ? l.active ?? p.radio : p.activeRadio ?? p.radio;
         l.active = active === 1 || active === 2 ? active : null;

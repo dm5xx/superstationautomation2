@@ -9,6 +9,7 @@ const { FlexRegistry } = require('../src/core/flex/FlexRegistry');
 const { InterlockCoordinator } = require('../src/core/flex/InterlockCoordinator');
 const { LoggerRegistry } = require('../src/core/logger/LoggerRegistry');
 const { FrequencyRuleEngine, flexMembership, SOURCES } = require('../src/core/flex/FrequencyRuleEngine');
+const { RuleOrder } = require('../src/core/flex/RuleSwitcher');
 const { fakeClock, fakeTimer, fakeConnection, listenerRule } = require('./fixtures');
 
 /** IRadioConnection double. `events` is shared with the DC3 fakes, so tests can check the order. */
@@ -73,11 +74,11 @@ function flexHarness({ devices, radios = [radioCfg()], rules: ruleList = [], but
   const engine = new ExecutionEngine({ config, executor, timer, clock, guard, log: runLog });
   const finished = new Map();
   engine.on('run', (r) => { if (r.final) finished.set(r.id, r); });
-  const running = new Set();
-  const rules = new FrequencyRuleEngine({ radios: radioReg, engine, timer, clock, config, running, log: runLog });
+  const order = new RuleOrder();
+  const rules = new FrequencyRuleEngine({ radios: radioReg, engine, timer, clock, config, order, log: runLog });
   const receiver = Object.assign(new EventEmitter(), { calls: [], configure(o) { this.calls.push(o); }, async close() { this.closed = true; } });
   const loggerReg = new LoggerRegistry({ receiver, clock });
-  const loggerRules = new FrequencyRuleEngine({ radios: loggerReg, engine, timer, clock, config, kind: SOURCES.logger, running, log: runLog });
+  const loggerRules = new FrequencyRuleEngine({ radios: loggerReg, engine, timer, clock, config, kind: SOURCES.logger, order, log: runLog });
   function apply() {
     interlocks.configure(cfg.flexRadios);
     guard.configure(cfg.devices, flexMembership(cfg));

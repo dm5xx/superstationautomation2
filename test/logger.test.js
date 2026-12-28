@@ -361,6 +361,108 @@ test('N1MM changed from two radios to one: radio 2 is forgotten after 60 s; logg
   }
 });
 
+const M10 = [28000000, 29700000];
+
+test('same bank: a radio that waited for an OFF button does not overwrite the radio that moved after it, whose rule goes last', async () => {
+  const h = station([lrule('r20', M20, 'on20', { slices: ['R1'], offButtonId: 'off20' }), lrule('r40', M40, 'on40', { slices: ['R1'] }),
+    lrule('r10', M10, 'on10', { slices: ['R1'] }), lrule('r15', M15, 'on15', { slices: ['R2'] })],
+  { buttons: [btn('on20', [bankStep('ant', 0, 1)]), btn('off20', [bankStep('ant', 0, 0, 5000)]), btn('on40', [bankStep('ant', 0, 4)]), slowBtn('on10', 0, 8), btn('on15', [bankStep('ant', 0, 2)])] });
+  h.hear({ nr: 1 });
+  await h.timer.advance(1000);
+  h.hear({ nr: 1, hz: 7025000 });
+  await h.timer.advance(1000);
+  h.hear({ nr: 2, hz: 21025000 });
+  await h.timer.advance(1000);
+  h.hear({ nr: 1, hz: 28025000 });
+  await h.timer.advance(15000);
+  assert.strictEqual(h.conns.ant.status.values[0], 8);
+  assert.deepStrictEqual(h.fired(), ['on20', 'off20', 'on15', 'on10']);
+  h.hear({ nr: 2, hz: 21026000 });
+  await h.timer.advance(5000);
+  assert.strictEqual(h.fired().length, 4, 'staying in the rule does not fire later');
+  h.hear({ nr: 2, hz: 7010000 });
+  await h.timer.advance(1000);
+  h.hear({ nr: 2, hz: 21025000 });
+  await h.timer.advance(5000);
+  assert.strictEqual(h.conns.ant.status.values[0], 2, 'moved again: now it is the last one');
+});
+
+test('waiting for each other: no OFF button is left out, a rule left meanwhile and rules switched off free the others', async () => {
+  // radio 1 waits for the OFF button of radio 2 on ant2, logger 2 moves later onto bank 0 of ant that radio 1 still switches off
+  const both = (id, a, b, ms) => btn(id, [bankStep('ant', 0, a, ms), bankStep('ant', 1, b)]);
+  const make = () => station([lrule('r20', M20, 'on20', { radioIds: ['pc'], slices: ['R1'], offButtonId: 'off20' }), lrule('r40', M40, 'on40', { radioIds: ['pc'], slices: ['R1'] }),
+    lrule('r15', M15, 'on15', { radioIds: ['pc'], slices: ['R2'], offButtonId: 'off15' }), lrule('r10', M10, 'on10', { radioIds: ['pc2'], slices: ['R1'] })],
+  { loggers: [logger(), logger({ id: 'pc2', name: 'PC2', station: 'PC2' })], buttons: [both('on20', 1, 1), both('off20', 0, 0), btn('on40', [bankStep('ant2', 0, 4)]),
+    btn('on15', [bankStep('ant2', 0, 2)]), btn('off15', [bankStep('ant2', 0, 0, 5000)]), btn('on10', [bankStep('ant', 0, 8)]), btn('on1540', [bankStep('ant2', 1, 1)])] });
+  const start = async (h) => {
+    await h.config.update((c) => { c.rules.push(lrule('r2x', M20, 'on1540', { radioIds: ['pc'], slices: ['R2'] })); });
+    h.hear({ nr: 1 });
+    h.hear({ nr: 2, hz: 21025000 });
+    await h.timer.advance(1000);
+    h.hear({ nr: 2, hz: 14025000 });
+    await h.timer.advance(1000);
+    h.hear({ nr: 1, hz: 7025000 });
+    await h.timer.advance(1000);
+    h.hear({ station: 'PC2', nr: 1, hz: 28025000 });
+    await h.timer.advance(1000);
+    assert.ok(!h.fired().includes('off20') && !h.fired().includes('on10'), 'both wait');
+  };
+  const h = make();
+  await start(h);
+  await h.timer.advance(15000);
+  assert.deepStrictEqual(h.fired().filter((b) => /20$|40$|10$/.test(b) && b !== 'on1540'), ['on20', 'off20', 'on40', 'on10']);
+  assert.deepStrictEqual(h.conns.ant.status.values.slice(0, 2), [8, 0]);
+  assert.strictEqual(h.conns.ant2.status.values[0], 4);
+  const g = make();
+  await start(g);
+  await g.loggerRules.setEnabled('pc', false, { user: 'op' });
+  await g.timer.advance(1000);
+  assert.strictEqual(g.fired().at(-1), 'on10', 'the request in front is given up: the next one goes at once');
+});
+
+test('a radio that waits and moves on to a free bank switches at once', async () => {
+  const h = station([lrule('r20', M20, 'on20', { slices: ['R1'], offButtonId: 'off20' }), lrule('r40', M40, 'on40', { slices: ['R1'] }),
+    lrule('r15', M15, 'on15', { slices: ['R2'] }), lrule('r10', M10, 'on10', { slices: ['R2'] })],
+  { buttons: [btn('on20', [bankStep('ant', 0, 1)]), btn('off20', [bankStep('ant', 0, 0, 60000)]), btn('on40', [bankStep('ant', 0, 4)]), btn('on15', [bankStep('ant', 0, 2)]), btn('on10', [bankStep('ant2', 1, 7)])] });
+  h.hear({ nr: 1 });
+  await h.timer.advance(1000);
+  h.hear({ nr: 1, hz: 7025000 });
+  await h.timer.advance(1000);
+  h.hear({ nr: 2, hz: 21025000 });
+  await h.timer.advance(1000);
+  h.hear({ nr: 2, hz: 28025000 });
+  await h.timer.advance(2000);
+  assert.deepStrictEqual(h.fired(), ['on20', 'off20', 'on10']);
+  assert.strictEqual(h.conns.ant2.status.values[1], 7);
+});
+
+test('ON button changed during the OFF run: the new button is checked too, the OFF button of radio 2 is not replaced', async () => {
+  const h = station([lrule('r20', M20, 'on20', { slices: ['R1'], offButtonId: 'off20' }), lrule('r40', M40, 'on40', { slices: ['R1'] }),
+    lrule('r15', M15, 'on15', { slices: ['R2'], offButtonId: 'off15' }), lrule('r10', M10, 'on10', { slices: ['R2'] })],
+  { buttons: [btn('on20', [bankStep('ant', 0, 1)]), btn('off20', [bankStep('ant', 0, 0, 3000)]), btn('on40', [bankStep('ant', 0, 4)]), btn('new40', [bankStep('ant', 1, 4)]),
+    btn('on15', [bankStep('ant', 1, 2)]), btn('off15', [bankStep('ant', 1, 0, 9000)]), btn('on10', [bankStep('ant', 1, 8)])] });
+  h.hear({ nr: 1 });
+  h.hear({ nr: 2, hz: 21025000 });
+  await h.timer.advance(1000);
+  h.hear({ nr: 1, hz: 7025000 });
+  h.hear({ nr: 2, hz: 28025000 });
+  await h.timer.advance(1000);
+  await h.config.update((c) => { c.rules.find((r) => r.id === 'r40').onButtonId = 'new40'; });
+  await h.timer.advance(20000);
+  assert.deepStrictEqual(h.loggerRules.history().filter((f) => f.action === 'off').map((f) => f.result), ['done', 'done']);
+  assert.strictEqual(h.conns.ant.status.values[1], 8, 'radio 2 moved last');
+});
+
+test('N1MM: the TX radio that is gone does not stay the TX radio', async () => {
+  const h = station([]);
+  h.hear({ nr: 2, active: 2, hz: 7010000 });
+  for (let i = 0; i < 8; i++) {
+    h.hear({ nr: 1, active: 0 });
+    await h.timer.advance(10000);
+  }
+  assert.deepStrictEqual(h.loggerReg.info('pc').slices.map((s) => s.letter), ['R1', 'TX']);
+});
+
 const until = async (what, fn) => {
   for (let i = 0; i < 300; i++) {
     if (await fn()) return;

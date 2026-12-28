@@ -77,10 +77,10 @@ function flexMembership(config, planner = new ChainPlanner()) {
 class FrequencyRuleEngine extends EventEmitter {
   /**
    * @param {{radios:import('./FlexRegistry').FlexRegistry, engine:import('../exec/ExecutionEngine').ExecutionEngine,
-   *          timer:import('../ports').ITimer, clock:import('../ports').IClock, config:import('../ConfigService').ConfigService, kind?:object, running?:Set (RuleSwitcher),
+   *          timer:import('../ports').ITimer, clock:import('../ports').IClock, config:import('../ConfigService').ConfigService, kind?:object, order?:import('./RuleSwitcher').RuleOrder,
    *          log:import('../ports').IRunLog, onLogError?:(e:Error)=>void, onError?:(m:string)=>void}} deps
    */
-  constructor({ radios, engine, timer, clock, config, log, kind = SOURCES.flex, running, onLogError = () => {}, onError = () => {} }) {
+  constructor({ radios, engine, timer, clock, config, log, kind = SOURCES.flex, order, onLogError = () => {}, onError = () => {} }) {
     super();
     Object.assign(this, { radios, timer, clock, config, log, kind, onLogError });
     this.cfg = new Map(); // radioId -> radio config
@@ -91,7 +91,7 @@ class FrequencyRuleEngine extends EventEmitter {
     this.closed = false;
     const planner = new ChainPlanner();
     this.switcher = new RuleSwitcher({
-      engine, clock, kind, running, onError, ruleOf: (id) => this.rules.get(id) || null,
+      engine, clock, kind, order, onError, ruleOf: (id) => this.rules.get(id) || null,
       stillIn: (id, owner, ruleId) => this.#inRule(id, ruleId, (o) => o === owner),
       othersIn: (id, owner, ruleId) => this.#inRule(id, ruleId, (o) => o !== owner)
         || [...(this.owners.get(id) || [])].some(([o, channels]) => o !== owner && [...channels.values()].some((c) => c.active === ruleId)),
