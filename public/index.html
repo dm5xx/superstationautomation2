@@ -29,6 +29,7 @@
 <script src="js/wizard.js" defer></script>
 <script src="js/manual.js" defer></script>
 <script src="js/header.js" defer></script>
+<script src="js/fold.js" defer></script>
 <script src="js/app.js" defer></script>
 </head>
 <body>
@@ -333,12 +334,14 @@
     </div>
     <div class="card">
       <h2 data-help-at="update">Update</h2>
-      <label class="chk"><input type="checkbox" id="updCheck"> Check once a day for a new release (GitHub, needs internet access)</label>
+      <label class="chk"><input type="checkbox" id="updCheck"> Check once a day for a new release (needs internet access)</label>
       <p class="l" id="updState"></p>
       <p class="l" id="updDocker" hidden>SSA² runs in Docker. To update, run this on the Docker host in the folder with
         <code>compose.yml</code> (your data stays): <span class="pv br" id="updDockerCmd">./update.sh</span>
         <button class="x mini" type="button" id="updDockerCopy">Copy</button></p>
-      <div class="row"><button class="x" id="updNow">Check now</button></div>
+      <p class="l" id="updLast" hidden></p>
+      <div class="row"><button class="x" id="updNow">Check now</button>
+        <button class="x p" id="updInstall" data-perm="config.write" hidden>Install update ...</button></div>
     </div>
   </section>
   <section id="tab-log">

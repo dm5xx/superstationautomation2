@@ -293,10 +293,18 @@ class UpdateCard {
     this.shell = shell;
     this.live = live;
     this.state = null;
-    live.on('update', (s) => { this.state = s; this.render(); });
+    this.installing = null; // version handed over to the installer; SSA² restarts soon
+    live.on('update', (s) => {
+      // SSA² came back with another version (update installed): load the matching page
+      if (this.state && s && this.state.current !== s.current) { location.reload(); return; }
+      if (this.installing && s && s.lastInstall && !s.lastInstall.ok) this.installing = null;
+      this.state = s;
+      this.render();
+    });
     live.on('config', () => this.render());
     $('updCheck').addEventListener('change', () => this.#toggle($('updCheck').checked));
     $('updNow').addEventListener('click', () => this.#now());
+    $('updInstall').addEventListener('click', () => this.#install());
     $('updDockerCopy').addEventListener('click', () => copyText($('updDockerCmd').textContent, $('updDockerCopy'), $('updDockerCmd')));
   }
 
@@ -321,6 +329,14 @@ class UpdateCard {
     if (s.checkedAt) parts.push(`Checked ${new Date(s.checkedAt).toLocaleString()}.`);
     if (s.error) parts.push(s.error);
     $('updState').textContent = parts.join(' ');
+    const inst = $('updInstall');
+    inst.textContent = this.installing ? `Installing ${this.installing} ...` : `Install ${s.latest} ...`;
+    inst.disabled = Boolean(this.installing);
+    inst.hidden = !(s.newer && s.canInstall && this.shell.can('config.write'));
+    const last = s.lastInstall;
+    $('updLast').hidden = !last;
+    $('updLast').textContent = last ? `Last installation: ${last.message}` : '';
+    $('updLast').className = `l ${last && !last.ok ? 'warn' : ''}`;
     // Docker (user decision 2026-12-15): no in-app update, the notice shows the command to run on the host
     $('updDocker').hidden = !(s.install === 'docker' && s.newer);
     $('updState').className = `l ${s.error ? 'warn' : ''}`;
@@ -333,6 +349,21 @@ class UpdateCard {
     } catch (e) {
       Toast.show(e.message, 'err', 7000);
       this.render();
+    }
+  }
+
+  async #install() {
+    const v = this.state.latest;
+    if (!confirm(`Install version ${v} now? SSA² restarts and is away for about 10 seconds. The relays stay as they are; your configuration is kept. Everybody has to log in again.`)) return;
+    this.installing = v;
+    this.render();
+    try {
+      await Api.post('/api/update/install');
+      Toast.show(`Version ${v} is being installed. The page reloads when SSA² is back.`, 'info', 15000);
+    } catch (e) {
+      this.installing = null;
+      this.render();
+      Toast.show(e.message, 'err', 8000);
     }
   }
 

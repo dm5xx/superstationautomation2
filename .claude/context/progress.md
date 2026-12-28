@@ -475,3 +475,10 @@ Plan: `plan-ssa2.md`. Phase 0 done (../station-sim, tag v0.1.0).
 - Badge row: every item 24 px high, device badges quiet while online (user decision 2026-12-28).
 - UI specs open tabs with web-tests/tabs.js openTab() (folded tabs cannot be clicked directly).
 - Installed on the station server 2026-12-28 (update = git archive over /opt/ssa2/app, node_modules stays).
+
+## Updates over the web folder + folded settings (user decisions 2026-12-28)
+- Source https://dm5xx.hamradioland.de/ssa2/ (public) for the Windows app and Linux servers; Docker stays on GitHub releases.
+  `npm run publish:web -- patch` after every finished change that also goes to the station server (no extra question).
+- Linux: "Install" in Settings > Update; signed package, root helper deploy/linux (architecture.md). JSON data is never in a package;
+  new attributes come only through a schema migration with defaults (test: keepsValues in backup.test.js).
+- Settings cards start folded, the browser remembers open ones (public/js/fold.js).

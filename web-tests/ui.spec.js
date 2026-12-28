@@ -41,6 +41,26 @@ test('first run: setup form creates the admin, shell with logo and tabs', async 
   expect(errors, 'no console errors (CSP etc.)').toEqual([]);
 });
 
+test('settings: cards start folded, heading buttons still work, the browser remembers an open card', async ({ page }) => {
+  await login(page, 'admin', 'geheim123');
+  await expect(page.locator('#live')).toHaveText('online');
+  await openTab(page, 'settings', { unfold: false });
+  const cards = page.locator('#tab-settings > .card');
+  await expect(page.locator('#tab-settings > .card.folded')).toHaveCount(await cards.count());
+  await expect(page.locator('#updNow')).toBeHidden();
+  await page.click('#btnAdd'); // a button in a folded heading does its own work
+  await expect(page.locator('dialog[open]')).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('dialog[open]')).toHaveCount(0);
+  await expect(page.locator('#btnRows')).toBeHidden();
+  await page.locator('#tab-settings h2[data-help-at="update"]').click();
+  await expect(page.locator('#updNow')).toBeVisible();
+  await expect(page.locator('#updInstall')).toBeHidden(); // this installation cannot update itself
+  await page.reload();
+  await expect(page.locator('#updNow')).toBeVisible();
+  await expect(page.locator('#tab-settings > .card:not(.folded)')).toHaveCount(1);
+});
+
 test('header: folds without the mouse, unfolds over the page, STOP stays put', async ({ page }) => {
   await page.setViewportSize({ width: 1000, height: 800 }); // narrow: unfolded the badges need a second row
   await login(page, 'admin', 'geheim123');
@@ -155,7 +175,7 @@ test('button editor: guided step, free text, colors with contrast, test run, sav
   const errors = [];
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   await login(page, 'admin', 'geheim123');
-  await page.goto('/#settings');
+  await openTab(page, 'settings');
   await page.click('#btnAdd');
   await page.click('dialog[open] .wizplain'); // phase 12: the plain form behind the wizard
   const ed = page.locator('#btnEditor');
@@ -196,7 +216,7 @@ test('button editor: guided step, free text, colors with contrast, test run, sav
 
 test('editor shows server validation issues on the step card', async ({ page }) => {
   await login(page, 'admin', 'geheim123');
-  await page.goto('/#settings');
+  await openTab(page, 'settings');
   await page.click('#btnAdd');
   await page.click('dialog[open] .wizplain'); // phase 12: the plain form behind the wizard
   const ed = page.locator('#btnEditor');
@@ -212,7 +232,7 @@ test('editor shows server validation issues on the step card', async ({ page }) 
 
 test('groups: create, add the button, fold state stays per browser', async ({ page }) => {
   await login(page, 'admin', 'geheim123');
-  await page.goto('/#settings');
+  await openTab(page, 'settings');
   await page.click('#grpAdd');
   await expect(page.locator('#grpList .grow')).toHaveCount(1);
   await page.locator('#grpList .gname').fill('Bands');
@@ -696,7 +716,7 @@ test('listener: contest logger heard over UDP, added, rule for radio 2 while run
 
 test('flex: editor step "FlexRadio command" tunes the radio', async ({ page }) => {
   await login(page, 'admin', 'geheim123');
-  await page.goto('/#settings');
+  await openTab(page, 'settings');
   await page.click('#btnAdd');
   await page.click('dialog[open] .wizplain'); // phase 12: the plain form behind the wizard
   const ed = page.locator('#btnEditor');
@@ -722,7 +742,7 @@ test('update notice: header shows the newer release for everybody; the daily che
   await expect(page.locator('#updBadge')).toHaveAttribute('href', 'https://example.invalid/release');
   await page.click('#logout');
   await login(page, 'admin', 'geheim123');
-  await page.goto('/#settings');
+  await openTab(page, 'settings');
   await expect(page.locator('#updState')).toContainText('Latest release: 9.9.9 (newer)');
   await page.locator('#updCheck').uncheck();
   await expect(page.locator('#updBadge')).toBeHidden();
@@ -735,7 +755,7 @@ test('update notice: header shows the newer release for everybody; the daily che
 
 test('network: LAN checkbox is stored and asks for a restart; the port set by PORT is locked', async ({ page }) => {
   await login(page, 'admin', 'geheim123');
-  await page.goto('/#settings');
+  await openTab(page, 'settings');
   await expect(page.locator('#netState')).toContainText('In use: port 3100, this computer only.');
   await expect(page.locator('#netState')).toContainText('Set by the environment');
   await expect(page.locator('#netPort')).toBeDisabled();
@@ -749,7 +769,7 @@ test('network: LAN checkbox is stored and asks for a restart; the port set by PO
 
 test('find devices: the beacon of K9AY and the Flex packet are listed; Add opens the filled-in form', async ({ page }) => {
   await login(page, 'admin', 'geheim123');
-  await page.goto('/#settings');
+  await openTab(page, 'settings');
   await page.click('#devFind');
   await page.locator('#discFlex').check();
   await page.click('#discGo');
@@ -771,7 +791,7 @@ test('find devices: the beacon of K9AY and the Flex packet are listed; Add opens
 
 test('API tokens: admin creates and sees a token, /execute fires the button; disabled and outside its time 403', async ({ page, request }) => {
   await login(page, 'admin', 'geheim123');
-  await page.goto('/#settings');
+  await openTab(page, 'settings');
   await expect(page.locator('#tokEmpty')).toBeVisible();
   await page.click('#tokAdd');
   await page.click('dialog[open] .wizplain'); // phase 12: the plain form behind the wizard
@@ -851,7 +871,7 @@ test('connection watch + webhook: REMOTIUS goes offline (badge, toast, log, webh
 
 test('backup: download, delete the token, restore the file: token back, everybody logged out', async ({ page }, testInfo) => {
   await login(page, 'admin', 'geheim123');
-  await page.goto('/#settings');
+  await openTab(page, 'settings');
   const [download] = await Promise.all([page.waitForEvent('download'), page.click('#bkDownload')]);
   expect(download.suggestedFilename()).toMatch(/^ssa2-backup-.+\.json$/);
   const file = testInfo.outputPath('backup.json');
@@ -867,7 +887,7 @@ test('backup: download, delete the token, restore the file: token back, everybod
   await dlg.locator('button.p').click();
   await expect(page.locator('#login')).toBeVisible();
   await login(page, 'admin', 'geheim123');
-  await page.goto('/#settings');
+  await openTab(page, 'settings');
   await expect(page.locator('#tokRows tr[data-token="StreamDeck"]')).toHaveCount(1);
   await openTab(page, 'log');
   await expect(page.locator('#logRows')).toContainText('backup restored');

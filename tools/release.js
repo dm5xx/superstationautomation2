@@ -71,4 +71,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { nextVersion };
+module.exports = { nextVersion, run };

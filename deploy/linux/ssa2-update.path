@@ -1,0 +1,8 @@
+[Unit]
+Description=SuperStationAutomation2: watch for an update request
+
+[Path]
+PathExists=/var/lib/ssa2/update/request.json
+
+[Install]
+WantedBy=multi-user.target

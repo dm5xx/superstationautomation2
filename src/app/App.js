@@ -22,6 +22,7 @@ const { TokenService } = require('../core/auth/TokenService');
 const { BackupService } = require('../core/BackupService');
 const { DiscoveryService } = require('../core/DiscoveryService');
 const { UpdateChecker } = require('../core/UpdateChecker');
+const { UpdateInstaller } = require('../core/update/UpdateInstaller');
 const { resolveListen, networkState } = require('../core/NetworkSettings');
 const { SimulatorService } = require('../core/sim/SimulatorService');
 const { DeviceWatch } = require('../core/exec/DeviceWatch');
@@ -45,6 +46,7 @@ const { LoggerUdpReceiver } = require('../adapters/LoggerUdpReceiver');
 const { FetchHttpClient } = require('../adapters/FetchHttpClient');
 const { JsonlRunLog } = require('../adapters/JsonlRunLog');
 const { UdpDiscovery } = require('../adapters/UdpDiscovery');
+const { UpdateInbox } = require('../adapters/UpdateInbox');
 const { SimProcess } = require('../adapters/SimProcess');
 const { HttpServer } = require('../server/HttpServer');
 const { buildApiRoutes } = require('../server/ApiRoutes');
@@ -78,6 +80,7 @@ const SHARED_DIRS = { '/manual/': path.join(__dirname, '..', '..', 'docs', 'manu
  * `scanner`: IDiscovery for "Find devices" (default UdpDiscovery on 3334/4992/mDNS).
  * `loggerReceiver`: ILoggerReceiver for the contest loggers (default: a UDP port).
  * `createSimProcess`: ISimProcess of the built-in simulator (default: station-sim as a child process, data dir sim/).
+ * `selfUpdate`: a Linux server with the systemd units of deploy/linux; "Install update" hands over to them.
  * `install`: 'docker' | 'app' | 'server' (update notice). `version`: software version (default package.json; tests use it to play updates and downgrades).
  * Data that cannot be used (newer schema, failed migration, broken file) -> recovery app instead (RecoveryApp.js).
  */
@@ -111,7 +114,7 @@ async function createStation({
   log = (m) => console.error(m),
   createConnection = (device) => new Dc3Connection(device, { log }),
   createRadio = (radio) => new FlexConnection(radio, { log }),
-  loggerReceiver = new LoggerUdpReceiver({ log }), releaseUrl = null, scanner = new UdpDiscovery(), createSimProcess = null, install = 'server',
+  loggerReceiver = new LoggerUdpReceiver({ log }), releaseUrl = null, scanner = new UdpDiscovery(), createSimProcess = null, install = 'server', selfUpdate = false, updateKey,
 }) {
   const newSimProcess = createSimProcess || (() => new SimProcess({ dir: path.join(dataDir, 'sim') }));
   const config = new ConfigService(store);
@@ -173,6 +176,10 @@ async function createStation({
   const clone = new CloneService({ http, backup, audit });
   const discovery = new DiscoveryService({ scanner, http, config });
   const updates = new UpdateChecker({ http, clock, timer, config, current: appInfo.version, url: releaseUrl, install, onError: log });
+  const inbox = selfUpdate ? new UpdateInbox(path.join(dataDir, 'update')) : null;
+  updates.canInstall = selfUpdate;
+  updates.lastInstall = inbox && inbox.result();
+  const installer = new UpdateInstaller({ inbox, updates, engine, guard, config, radios, publicKey: updateKey });
   applyDevices(config.get());
   config.onChange((cfg) => applyDevices(cfg));
 
@@ -184,7 +191,7 @@ async function createStation({
   // address in use (set by start/listen); the Settings "Network" card compares it with the stored settings
   const listening = { host: null, port: null, requestedPort: null, env: {} };
   const network = () => networkState(config.get().settings, listening);
-  addSystemRoutes(router, { tokens, engine, throttle: tokenThrottle, backup, discovery, updates, clock, network, audit, snapshots, switcher, rules, config });
+  addSystemRoutes(router, { tokens, engine, throttle: tokenThrottle, backup, discovery, updates, installer, clock, network, audit, snapshots, switcher, rules, config });
   addOverviewRoutes(router, { status, engine, layout });
   addSimulatorRoutes(router, { simulator, config });
   addNotifyRoutes(router, { notifier, watch, devices });

@@ -1,15 +1,15 @@
 'use strict';
 // Windows app (phase 6): runs the SSA² server inside the Electron main process and shows its UI in a window.
 // Data: <userData>/data. Address: Settings > Network (LAN checkbox, port; applied at the next start). Closing the
-// window quits app and server (user decision 2026-12-15). Updates: electron-updater against the public GitHub
-// releases (installer + latest.yml from `npm run release`), asks before the restart; same switch as the update
+// window quits app and server (user decision 2026-12-15). Updates: electron-updater against the project's web
+// folder (installer + latest.yml from `npm run publish:web`), asks before the restart; same switch as the update
 // notice (config.settings.updateCheck).
 const path = require('node:path');
 const fs = require('node:fs');
 const { app, BrowserWindow, Menu, dialog, shell } = require('electron');
 const titlebar = require('./titlebar');
 const { createApp } = require('../src/app/App');
-const { GITHUB_LATEST } = require('../src/core/UpdateChecker');
+const { WEB_LATEST } = require('../src/core/UpdateChecker');
 const { UdpDiscovery } = require('../src/adapters/UdpDiscovery');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -28,7 +28,7 @@ function logger(file) {
 
 async function startServer(log) {
   const dataDir = path.join(app.getPath('userData'), 'data');
-  ssa = await createApp({ dataDir, log, releaseUrl: GITHUB_LATEST, scanner: new UdpDiscovery(), install: 'app' });
+  ssa = await createApp({ dataDir, log, releaseUrl: WEB_LATEST, scanner: new UdpDiscovery(), install: 'app' });
   // the environment of a desktop session is not ours to read (a stray PORT would move the server): settings only
   try {
     return await ssa.start({});

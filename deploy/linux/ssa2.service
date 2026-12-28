@@ -1,0 +1,20 @@
+[Unit]
+Description=SuperStationAutomation2
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=ssa2
+WorkingDirectory=/opt/ssa2/app
+Environment=NODE_ENV=production SSA_DATA_DIR=/var/lib/ssa2 SSA_HOST=0.0.0.0 PORT=3000 SSA_SELF_UPDATE=1
+ExecStart=/opt/ssa2/node/bin/node src/index.js
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/ssa2
+
+[Install]
+WantedBy=multi-user.target

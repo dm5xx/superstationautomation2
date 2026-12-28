@@ -36,6 +36,18 @@ function oldData(t, { configFile = 'config-v1.json', version = '0.1.2' } = {}) {
   return dir;
 }
 
+/** An update may add attributes, never change or drop a stored value (user decision 2026-12-28). The one exception is
+ * v7: the rules of a radio moved to the common list. */
+function keepsValues(before, now, at = 'config') {
+  for (const [k, v] of Object.entries(before)) {
+    if (k === 'schemaVersion' || (k === 'rules' && at.startsWith('config.flexRadios'))) continue;
+    if (v && typeof v === 'object') {
+      assert.ok(now[k] && typeof now[k] === 'object', `${at}.${k} is kept`);
+      keepsValues(v, now[k], `${at}.${k}`);
+    } else assert.strictEqual(now[k], v, `${at}.${k} keeps its value`);
+  }
+}
+
 test('BackupStore: names with kind, label and UTC stamp; newest first; keeps 5 pre-update and 10 of other kinds', async (t) => {
   const clock = fakeClock(Date.parse('2026-12-15T10:30:00.123Z'));
   const b = new BackupStore({ store: new JsonFileStore(tempDir(t)), clock });
@@ -88,6 +100,7 @@ for (const configFile of ['config-v1.json', 'config-v2.json', 'config-v3.json', 
     assert.strictEqual(saved.snapshots.length, 1);
     const now = readJson(dir, 'config.json');
     assert.strictEqual(now.schemaVersion, CONFIG_VERSION);
+    keepsValues(before, now);
     assert.strictEqual(readJson(dir, 'meta.json').appVersion, '0.2.0');
     // the backup restores (old schema inside, migrated on the way)
     const p = prepareBackup(saved);

@@ -16,6 +16,8 @@ Only admins see the **Settings** tab. It holds everything that sets up your stat
 | Simulator | test without hardware | [The simulator](simulator.md) |
 | Update | new versions | below |
 
+The cards are folded at first: click a heading to open or close a card. Your browser remembers which cards you opened.
+
 Every change is saved at once; there is no extra "save all" button.
 
 ## Users and roles
@@ -51,10 +53,18 @@ environment": change it there.
 
 ## Updates
 
-SSA² looks once a day whether a newer version exists and shows it in the header. Before a new version changes your
-data, SSA² makes a backup by itself ([automatic backups](backup-and-data.md#automatic-backups)). You can switch the
-daily check off in the **Update** card; **Check now** looks at once. In Docker the card shows the command that
-updates SSA².
+SSA² looks once a day whether a newer version exists and shows it in the header. You can switch the daily check off in
+the **Update** card; **Check now** looks at once. How the new version gets installed:
+
+- **Windows app**: it downloads the new version by itself and asks before it restarts.
+- **Linux server**: an admin clicks **Install ...** in the **Update** card. SSA² checks that the package is genuine,
+  restarts and is back after about 10 seconds; then log in again. SSA² refuses while a chain runs or a device
+  transmits. If the new version does not start, the old one comes back by itself.
+- **Docker**: the card shows the command that updates SSA².
+
+**Your configuration stays.** An update never contains or replaces your settings, buttons, devices, users or snapshots.
+When a new version knows additional settings, SSA² adds them to your data with their default values. It makes a backup
+first ([automatic backups](backup-and-data.md#automatic-backups)).
 
 ## The log
 

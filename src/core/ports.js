@@ -55,6 +55,11 @@
  * @property {number|null} hz    RF_frequency in Hz
  * @property {string|null} mode  e.g. USB, CW, DIGU
  *
+ * @typedef {object} IUpdateInbox  hand-over folder to the installer outside of SSA² (Linux server)
+ * @property {(url:string, max:number) => Promise<{size:number, sha256:string}>} download
+ * @property {(doc:{version:string, sha256:string, signature:string}) => Promise<void>} request  starts the installer
+ * @property {() => ({version:string, ok:boolean, message:string, at:string}|null)} result  its last report
+ *
  * @typedef {object} ILoggerReceiver  UDP port for contest logger broadcasts (EventEmitter)
  * @property {(o:{enabled:boolean, port:number}) => void} configure  opens, moves or closes the port
  * @property {() => Promise<void>} close

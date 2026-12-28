@@ -1,12 +1,12 @@
 # Installing SuperStationAutomation²
 
-There are two ways to run SSA²: as a Windows app or as a Docker container. Both run the same server.
+There are three ways to run SSA²: as a Windows app, as a service on a Linux server, or as a Docker container. All run
+the same server.
 On the first visit SSA² asks you to create the first admin account.
 
 ## Windows app
 
-1. Download `SSA2-Setup-<version>.exe` from the
-   [latest release](https://github.com/dm5xx/superstationautomation2/releases/latest) and run it. It installs for
+1. Download `SSA2-Setup-<version>.exe` from the [download page](https://dm5xx.hamradioland.de/ssa2/) and run it. It installs for
    the current user; no admin rights are needed.
 2. The installer is not code-signed, so Windows SmartScreen may warn you. Click "More info", then "Run anyway".
 3. Start "SuperStationAutomation²" from the Start menu. The window shows the UI. If you close the window, the app
@@ -27,6 +27,24 @@ On the first visit SSA² asks you to create the first admin account.
 - **Contest loggers** (N1MM, DXLog, OpsLog) send to UDP port 12060 of this PC. SSA² opens the port only after you have
   switched it on in the Listener tab; allow it in the Windows firewall for private networks.
 - **Log of the app itself:** `%APPDATA%\SuperStationAutomation2\ssa.log`.
+
+## Linux server (systemd)
+
+For a Debian-like server without Docker. As root:
+
+```sh
+useradd --system --home /var/lib/ssa2 --shell /usr/sbin/nologin ssa2
+mkdir -p /opt/ssa2/app && install -d -o ssa2 -g ssa2 -m 700 /var/lib/ssa2
+# put a Node.js (22 or newer) into /opt/ssa2/node, so that /opt/ssa2/node/bin/node exists
+tar -xzf ssa2-<version>-linux.tar.gz -C /opt/ssa2/app --no-same-owner   # from the download page
+cp /opt/ssa2/app/deploy/linux/ssa2* /etc/systemd/system/
+systemctl daemon-reload && systemctl enable --now ssa2 ssa2-update.path
+```
+
+- **Data:** `/var/lib/ssa2`. **URL:** `http://<server>:3000` (change `PORT` in both `.service` files).
+- **Updates:** Settings > Update > Install. SSA² itself cannot write its program files. It downloads the package and leaves a
+  request; `ssa2-update.service` checks the signature as root, swaps the program and restarts SSA². If the new version
+  does not answer, the old program and the JSON data from before come back. Log: `journalctl -u ssa2-update`.
 
 ## Docker (Linux host)
 
@@ -90,5 +108,15 @@ npm run release -- patch      # or minor / major
 
 The command runs `npm test` and `npm run test:ui`, raises the version, builds the NSIS installer, commits
 "Release vX.Y.Z", tags it, pushes both, and publishes the GitHub release with `SSA2-Setup-X.Y.Z.exe`, its
-`.blockmap` and `latest.yml`. The Windows app reads `latest.yml` to update itself. The update notice and
+`.blockmap` and `latest.yml`. The Docker update notice and
 `update.sh` read the latest release.
+
+Windows app and Linux servers get their updates from the project's web folder:
+
+```
+npm run publish:web -- patch  # or minor / major
+```
+
+It runs all tests, raises the version, builds the installer and the signed Linux package, commits, pushes and uploads them with
+`latest.json` / `latest.yml` (WinSCP). It needs `~/.ssh/ssa2-update.key` (signing key) and `~/.ssh/ssa2-publish.json`
+(`{"session": "<WinSCP session>", "path": "<remote folder>"}`).

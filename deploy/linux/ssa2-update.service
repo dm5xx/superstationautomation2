@@ -1,0 +1,9 @@
+[Unit]
+Description=SuperStationAutomation2: install a signed update
+
+[Service]
+Type=oneshot
+Environment=SSA_APP_DIR=/opt/ssa2/app SSA_DATA_DIR=/var/lib/ssa2 SSA_SERVICE=ssa2 SSA_USER=ssa2 PORT=3000
+WorkingDirectory=/
+ExecStart=/opt/ssa2/node/bin/node /opt/ssa2/app/deploy/linux/apply-update.js
+TimeoutStartSec=300

@@ -160,7 +160,7 @@
     },
     update: {
       title: 'Update',
-      text: ['SSA² looks once a day whether a newer version is published and shows it in the header. Before an update changes the data, a backup is made automatically.'],
+      text: ['SSA² looks once a day whether a newer version is published and shows it in the header. On a Linux server an admin installs it here with one click. An update never replaces your configuration; before it changes the data, a backup is made automatically.'],
       manual: 'settings.md#updates',
     },
     log: {

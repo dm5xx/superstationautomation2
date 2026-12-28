@@ -409,3 +409,10 @@ header.auto.open{box-shadow:0 10px 24px rgba(0,0,0,.6)}
 .badges .b.dev.disconnected{color:var(--gray);border:1px dashed #5a5f68}
 .badges .b.dev .simmark{font-size:9px;opacity:.6}
 .badges .b.dev[data-tx="tx"]{color:var(--text);border-color:var(--red)}
+/* Settings cards fold like the bank cards (js/fold.js) */
+#tab-settings>.card>h2{cursor:pointer}
+#tab-settings>.card.folded>h2{margin-bottom:0}
+#tab-settings>.card.folded>:not(h2){display:none}
+.cfold{background:none;border:0;padding:4px 8px 4px 0;color:inherit;cursor:pointer;vertical-align:middle}
+.cfold .chev{display:inline-block;width:9px;height:9px;border-right:2px solid var(--gray);border-bottom:2px solid var(--gray);transform:rotate(45deg);transition:transform .2s;margin:0 4px 4px}
+.card.folded .cfold .chev{transform:rotate(-45deg);margin:2px 4px 2px}

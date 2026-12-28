@@ -432,3 +432,10 @@ style.css = caesar CSS + SSA² additions; logo.svg.
   another group moves it (validator: one group per button).
 
 - Window look (user decision 2026-12-19): lime title bar (`titleBarOverlay`, injected draggable bar with icon, title, menu button), DC3 dark scrollbar, own taskbar icon (DC3 emblem + white letters; "SA"), `electron/titlebar.js` (same file in paxx and dc3-penetration-test), icon source `build/icon.svg` -> `npx electron tools/make-icon.js`.
+
+## Self-update of a Linux server (2026-12-28)
+- tools/publish-web.js signs (Ed25519) version + sha256 of the package -> latest.json {tag_name, html_url, linux{file,size,sha256,
+  signature}}. UpdateChecker.package -> POST /api/update/install -> UpdateInstaller (quiet station only) -> UpdateInbox
+  <data>/update/{package.tar.gz, request.json} -> ssa2-update.path -> deploy/linux/apply-update.js (root): verifies its own copy,
+  refuses older versions, swaps /opt/ssa2/app, waits for /api/status; else old program + JSON back. result.json -> state().lastInstall.
+- Enabled by SSA_SELF_UPDATE=1 (deploy/linux/ssa2.service).
