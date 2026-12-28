@@ -1,4 +1,4 @@
-# FlexRadio and band rules
+# FlexRadio
 
 ## What SSA2 does with your FlexRadio
 
@@ -17,29 +17,18 @@ relays are moving.
 
 The **Flex** tab shows a card for each radio:
 
-![A FlexRadio with its band rules](img/flex-radio.png)
+![The card of a FlexRadio](img/flex-radio.png)
 
 - **online / offline** and the **TX state** of the radio.
 - **TX slice**: the slice you transmit on, its frequency and its mode.
 - **Radio interlock** and **SSA² interlock**: whether the radio may transmit (see below).
 - **Timing**: the settle time and the quiet time of the rules.
-- **Frequency rules**: the list of band rules. **active** marks the rule whose range you are in. The **automatic**
-  tick turns all rules of this radio on or off; operators may use it too, for example while you test something.
-- Admins see **New rule**, **Edit radio**, **Delete radio** and, for a simulated radio, **Make real**.
+- How many frequency rules listen to this radio, with a link to the [Listener tab](listener.md).
+- Admins see **Edit radio**, **Delete radio** and, for a simulated radio, **Make real**.
 
-## Band rules
+SSA² can work with up to **8 FlexRadios** at the same time.
 
-A band rule says: "when the TX frequency is between **From** and **To**, press this button". For example: from 14.000
-to 14.350 MHz, press the button "20 m".
-
-![The form of a band rule](img/flex-rule-form.png)
-
-- Pick a **band** to fill in From and To from the IARU Region 1 band plan. Check your own licence.
-- The rule only fires when the frequency has stayed in the range for the **quiet time** (default 500 ms; the demo
-  radio uses 1000 ms). So turning the VFO knob across a band does not switch anything.
-- A rule fires only once while you stay in its range. It fires again after you have left the range and come back.
-- It also fires when the radio connects or when you switch the rules on while you are in its range.
-- If two ranges overlap, the first rule in the list wins.
+The rules that switch your station by frequency are on their own tab: see [The Listener](listener.md).
 
 ## The interlock: no TX while switching
 

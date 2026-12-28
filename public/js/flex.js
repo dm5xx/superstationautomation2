@@ -1,7 +1,6 @@
 'use strict';
-// Flex tab: state of each FlexRadio (connection, TX slice, interlock), the on/off switch of its automatic frequency
-// rules (admin + operator) and, for the admin, the radio settings and the rule list. Writes go through
-// mutateConfig (settings.js); the switch through PUT /api/flex/:id/rules (logged on the server).
+// Flex tab: state of each FlexRadio (connection, TX slice, interlock) and, for the admin, the radio settings. The
+// frequency rules and the switches per radio are on the Listener tab (listener.js). Writes go through mutateConfig.
 
 const INTERLOCK_TEXT = {
   READY: 'ready', RECEIVE: 'receive', NOT_READY: 'not ready', PTT_REQUESTED: 'PTT requested (held back)',
@@ -9,12 +8,6 @@ const INTERLOCK_TEXT = {
 };
 
 const usesRadio = (b, id) => JSON.stringify([b.steps, b.errorSteps]).includes(`"radioId":${JSON.stringify(id)}`);
-
-/** The button whose title names the band ("20 m", "20m", "Band 20 m"), or null. */
-function bandButton(buttons, bandName) {
-  const re = new RegExp(`(^|[^0-9])${parseInt(bandName, 10)}\\s*m($|[^a-z0-9])`, 'i');
-  return buttons.find((b) => re.test(b.title)) || null;
-}
 
 class FlexView {
   constructor(shell, live) {
@@ -51,7 +44,7 @@ class FlexView {
     const head = el('h2', {},
       el('span', { textContent: r.name }),
       simTag(r),
-      el('span', { className: `b ${online ? 'connected' : 'disconnected'}`, textContent: online ? 'online' : 'offline' }),
+      el('span', { className: `b ${online ? 'connected' : 'disconnected'}`, textContent: online ? 'online' : r.enabled ? 'offline' : 'out of service' }),
       el('span', { className: `b txs ${state}` }, el('span', { className: `ptt ${state}` }),
         state === 'unknown' ? 'TX unknown' : state === 'tx' ? 'transmitting' : 'TX idle'),
       el('span', { className: 'l addr', textContent: `${r.host}:${r.port}` }));
@@ -65,36 +58,13 @@ class FlexView {
       })),
       ...field('Timing', el('span', { className: 'l', textContent: `settle ${r.settleMs} ms after switching · rules fire after ${r.quietMs} ms in range` })));
 
-    const toggle = el('input', { type: 'checkbox', checked: r.rulesEnabled, className: 'rulesOn' });
-    toggle.disabled = !this.shell.can('flex.rules');
-    toggle.addEventListener('change', () => this.#setRules(r, toggle));
-    const ruleHead = el('h3', {}, el('span', { textContent: 'Frequency rules' }),
-      el('label', { className: 'chk' }, toggle, 'automatic'),
-      admin ? this.#btn('New rule', 'x mini', () => this.editRule(r, null)) : null);
-    const titles = new Map(cfg.buttons.map((b) => [b.id, b.title]));
-    const fired = info && info.rule ? info.rule.fired : null;
-    const pending = info && info.rule ? info.rule.pending : null;
-    const rows = r.rules.map((rule) => {
-      const mark = rule.id === pending ? el('span', { className: 'b pend', textContent: 'entering…' })
-        : rule.id === fired ? el('span', { className: 'b connected', textContent: 'active' }) : null;
-      const row = el('tr', {}, el('td', { textContent: rule.name }),
-        el('td', { className: 'br', textContent: `${fmtMHz(rule.minHz)} – ${fmtMHz(rule.maxHz)} MHz` }),
-        el('td', { textContent: titles.get(rule.buttonId) || rule.buttonId }), el('td', {}, mark),
-        admin ? el('td', { className: 'w1' }, this.#btn('Edit', 'x', () => this.editRule(r, rule))) : null,
-        admin ? el('td', { className: 'w1' }, this.#btn('Delete', 'x d', () => this.removeRule(r, rule))) : null);
-      row.dataset.rule = rule.id;
-      return row;
-    });
-    const table = r.rules.length
-      ? el('table', {}, el('thead', {}, el('tr', {}, el('th', { textContent: 'Rule' }), el('th', { textContent: 'TX frequency' }),
-        el('th', { textContent: 'Button' }), el('th', {}), admin ? el('th', { className: 'w1' }) : null, admin ? el('th', { className: 'w1' }) : null)),
-      el('tbody', {}, ...rows))
-      : el('p', { className: 'l', textContent: 'No rules: the radio is only watched (TX state, Flex steps and checks).' });
-    const note = el('p', { className: 'l', textContent: 'A rule fires its button when the TX slice enters its range (also on connect) and stays there; first matching rule wins. Devices switched by a rule button get this radio as TX source and are blocked while it transmits.' });
+    const rules = cfg.rules.filter((x) => FlexRules.appliesTo(x, r.id)).length;
+    const note = el('p', { className: 'l' }, `${rules} frequency rule(s) listen to this radio${r.rulesEnabled ? '' : ' (switched off)'}: `,
+      el('a', { href: '#listener', textContent: 'Listener' }), '. Devices switched by a rule button get this radio as TX source and are blocked while it transmits.');
     const tools = admin ? el('div', { className: 'row' }, this.#btn('Edit radio', 'x', () => this.editRadio(r)),
       r.simulated ? this.#btn('Make real', 'x mkreal', () => MakeReal.open(this.live, 'flex', r)) : null,
       this.#btn('Delete radio', 'x d', () => this.removeRadio(r))) : null;
-    const box = el('div', { className: 'card devblock' }, head, facts, ruleHead, table, note, tools);
+    const box = el('div', { className: 'card devblock' }, head, facts, note, tools);
     box.dataset.radio = r.id;
     box.dataset.tx = state;
     return box;
@@ -106,34 +76,32 @@ class FlexView {
     return b;
   }
 
-  async #setRules(r, toggle) {
-    toggle.disabled = true;
-    try {
-      await Api.put(`/api/flex/${encodeURIComponent(r.id)}/rules`, { enabled: toggle.checked });
-      Toast.show(`Automatic rules of ${r.name} ${toggle.checked ? 'on' : 'off'}.`);
-    } catch (e) {
-      toggle.checked = !toggle.checked;
-      Toast.show(e.message, 'err', 7000);
-    } finally {
-      toggle.disabled = false;
-    }
-  }
-
   /** New radio: the wizard (phase 12); `preset` {name, host, port} from "Find devices". */
   addRadio(preset = null) {
+    if (this.live.config.flexRadios.length >= FlexRules.MAX_RADIOS) {
+      Toast.show(`SSA² listens to at most ${FlexRules.MAX_RADIOS} FlexRadios. Delete one first.`, 'warn');
+      return null;
+    }
     return FlexWizard.open(this.live, this, preset);
   }
 
-  /** Stores a new or changed radio; rules, their on/off state and the Overview place stay as they are now. */
-  async saveRadio(r, original = null) {
-    await mutateConfig(this.live, (c) => putItem(c.flexRadios, r, original, { what: 'Flex radio', keep: ['rules', 'rulesEnabled', 'pos'] }));
+  /**
+   * Stores a new or changed radio; its switches (in service, rules) and the Overview place stay as they are now.
+   * `bands`: rules to add for this radio (wizard), {name, minHz, maxHz, onButtonId}.
+   */
+  async saveRadio(r, original = null, bands = []) {
+    await mutateConfig(this.live, (c) => {
+      putItem(c.flexRadios, r, original, { what: 'Flex radio', keep: ['enabled', 'rulesEnabled', 'pos'] });
+      const taken = c.rules.map((x) => x.id);
+      c.rules.push(...bands.map((b) => newRule(taken, { ...b, radioIds: [r.id] })));
+    });
     Toast.show(`${r.name} saved.`);
   }
 
   /** Plain form; `preset` (new radio only): values from "Find devices" or the wizard. */
   editRadio(radio, preset = null) {
     const cfg = this.live.config;
-    const r = radio ? clone(radio) : { id: '', name: '', host: '', port: 4992, settleMs: 200, quietMs: 500, rulesEnabled: true, simulated: false, pos: null, rules: [], ...(preset || {}) };
+    const r = radio ? clone(radio) : { id: '', name: '', host: '', port: 4992, settleMs: 200, quietMs: 500, enabled: true, rulesEnabled: true, simulated: false, pos: null, ...(preset || {}) };
     const name = el('input', { id: 'fName', value: r.name, required: true, maxLength: 60 });
     const id = el('input', { id: 'fId', value: r.id, readOnly: true, className: 'pv' });
     const newId = () => { id.value = idFrom(name.value, cfg.flexRadios.map((x) => x.id), 'flex'); };
@@ -181,65 +149,14 @@ class FlexView {
       Toast.show(`${r.name} is used by: ${users.join(', ')}. Change those buttons first.`, 'warn', 7000);
       return;
     }
-    if (!confirm(`Delete FlexRadio ${r.name} with its ${r.rules.length} rule(s)?`)) return;
-    try {
-      await mutateConfig(this.live, (c) => { c.flexRadios = c.flexRadios.filter((x) => x.id !== r.id); });
-      Toast.show(`${r.name} deleted.`);
-    } catch (e) {
-      Toast.show(e.message, 'err', 7000);
-    }
-  }
-
-  editRule(radio, rule) {
-    const cfg = this.live.config;
-    if (!cfg.buttons.length) {
-      Toast.show('Create a button first (Settings › Buttons): a rule fires a button.', 'warn');
-      return;
-    }
-    const x = rule ? clone(rule) : { id: '', name: '', minHz: 0, maxHz: 0, buttonId: cfg.buttons[0].id };
-    const name = el('input', { id: 'rName', value: x.name, required: true, maxLength: 60, placeholder: '20 m' });
-    const mhz = (hz, idName) => el('input', { id: idName, type: 'number', min: 0, max: 100, step: 0.000001, value: hz ? hz / 1e6 : '', required: true, placeholder: 'MHz' });
-    const min = mhz(x.minHz, 'rMin');
-    const max = mhz(x.maxHz, 'rMax');
-    const button = el('select', { id: 'rButton' }, ...cfg.buttons.map((b) => opt(b.id, b.title, b.id === x.buttonId)));
-    // band presets (IARU Region 1): fill name, range and, if a button carries the band name, that button
-    const band = el('select', { id: 'rBand' }, opt('', 'Choose a band to fill in …'), ...ChainTemplates.BANDS.map((b, i) => opt(String(i), b.name)));
-    band.addEventListener('change', () => {
-      const b = ChainTemplates.BANDS[Number(band.value)];
-      if (!b) return;
-      if (!name.value.trim() || ChainTemplates.BANDS.some((y) => y.name === name.value.trim())) name.value = b.name;
-      min.value = b.minHz / 1e6;
-      max.value = b.maxHz / 1e6;
-      const hit = bandButton(cfg.buttons, b.name);
-      if (hit) button.value = hit.id;
-    });
-    formDialog({
-      title: rule ? `Rule ${rule.name} (${radio.name})` : `New rule (${radio.name})`,
-      rows: [...field('Band', band, 'flex.rule'), ...field('Name', name), ...field('From (MHz)', min), ...field('To (MHz)', max), ...field('Fires button', button)],
-      onOk: async () => {
-        const minHz = Math.round(min.valueAsNumber * 1e6);
-        const maxHz = Math.round(max.valueAsNumber * 1e6);
-        if (!(maxHz > minHz)) throw new Error('"To" must be above "From".');
-        Object.assign(x, { name: name.value.trim(), minHz, maxHz, buttonId: button.value });
-        if (!rule) x.id = idFrom(x.name, radio.rules.map((y) => y.id), 'rule');
-        await mutateConfig(this.live, (c) => {
-          const rr = c.flexRadios.find((y) => y.id === radio.id);
-          if (!rr) throw new Error(`${radio.name} was deleted meanwhile.`);
-          putItem(rr.rules, x, rule || null, { what: 'rule' });
-        });
-        Toast.show(`Rule ${x.name} saved.`);
-      },
-    });
-  }
-
-  async removeRule(radio, rule) {
-    if (!confirm(`Delete rule ${rule.name}?`)) return;
+    const own = FlexRules.withoutRadio(this.live.config.rules, r.id).removed.length;
+    if (!confirm(`Delete FlexRadio ${r.name}${own ? ` and the ${own} rule(s) that listen only to it` : ''}?`)) return;
     try {
       await mutateConfig(this.live, (c) => {
-        const rr = c.flexRadios.find((y) => y.id === radio.id);
-        if (rr) rr.rules = rr.rules.filter((y) => y.id !== rule.id);
+        c.flexRadios = c.flexRadios.filter((x) => x.id !== r.id);
+        c.rules = FlexRules.withoutRadio(c.rules, r.id).rules;
       });
-      Toast.show(`Rule ${rule.name} deleted.`);
+      Toast.show(`${r.name} deleted.`);
     } catch (e) {
       Toast.show(e.message, 'err', 7000);
     }

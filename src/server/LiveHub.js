@@ -15,7 +15,7 @@ const MAX_MESSAGE_BYTES = 1024; // the browser only sends 'ping'
  * Messages (JSON): hello {devices, tx, txSources, radios, runs, queued, revision}, device {device}, tx {id, state},
  * txSources {sources}, flex {radio}, run {run, queued}, warning {text}, notice {text}, config {revision}, update {update}
  * (UpdateChecker state; hello carries it as `update`).
- * A radio carries `rule` {fired, pending} (rule ids of the FrequencyRuleEngine).
+ * A radio carries `rule` {fired, pending, slices} (rule ids, see FrequencyRuleEngine.current).
  */
 class LiveHub {
   /**
@@ -40,6 +40,10 @@ class LiveHub {
     guard.on('change', (id, state) => this.broadcast({ type: 'tx', id, state }));
     guard.on('sources', (sources) => this.broadcast({ type: 'txSources', sources }));
     radios.on('radio', (info) => this.broadcast({ type: 'flex', radio: this.#radio(info) }));
+    rules.on('rule', (id) => {
+      const info = radios.info(id);
+      if (info) this.broadcast({ type: 'flex', radio: this.#radio(info) });
+    });
     engine.on('run', (run) => this.broadcast({ type: 'run', run, queued: engine.queued }));
     engine.on('warning', (text) => this.broadcast({ type: 'warning', text }));
     if (updates) updates.on('state', (update) => this.broadcast({ type: 'update', update }));

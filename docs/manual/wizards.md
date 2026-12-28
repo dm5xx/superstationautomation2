@@ -44,7 +44,7 @@ title names the band (for example `20 m`) by itself.
 ![Band rules in the radio wizard](img/wizard-flex-rules.png)
 
 The bands come from the IARU Region 1 band plan. Check them against your own licence; you can change every range
-later in the Flex tab (**Edit** next to a rule). **New rule** in the Flex tab has the same band list.
+later on the [Listener tab](listener.md) (**Edit** next to a rule). **New rule** there has the same band list.
 
 ## Buttons
 

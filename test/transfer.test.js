@@ -8,7 +8,7 @@ const path = require('node:path');
 const { createApp } = require('../src/app/App');
 const { CloneService } = require('../src/core/backup/CloneService');
 const { refsOfButtons } = require('../src/core/backup/TransferService');
-const { validConfig, tempDir, client, fakeConnection } = require('./fixtures');
+const { validConfig, tempDir, client, fakeConnection, listenerRule } = require('./fixtures');
 
 async function station(t, cfg = validConfig()) {
   const dir = tempDir(t);
@@ -31,7 +31,8 @@ function otherConfig() {
     { ...c.devices[0], id: 'ant', name: 'Antenna', banks: 3 },
     { ...c.devices[1], id: 'amp', name: 'Amp', banks: 1 },
   ];
-  c.flexRadios = [{ ...c.flexRadios[0], id: 'f2', name: 'Flex 2', rules: [] }];
+  c.flexRadios = [{ ...c.flexRadios[0], id: 'f2', name: 'Flex 2' }];
+  c.rules = [];
   c.buttons = [{ id: 'b20', title: '20 m', alt: '', style: c.buttons[0].style, steps: [{ type: 'dc3', deviceId: 'ant', action: 'bank', bank: 0, value: 1, delayMs: 0 }], errorSteps: [] }];
   c.groups = [{ id: 'bands', name: 'Bänder', collapsed: false, buttonIds: ['b20'] }];
   return c;
@@ -84,19 +85,25 @@ test('export chain + setup, import into another station with device mapping, ban
   // setup, replace mode: everything replaced, the Flex rule of b keeps its button by title
   b.app.config.get();
   const bcfg = b.app.config.get();
-  bcfg.flexRadios[0].rules = [{ id: 'r', name: '20', minHz: 14000000, maxHz: 14350000, buttonId: '20-m-2' }];
+  bcfg.rules = [
+    listenerRule('r', 14000000, 14350000, '20-m-2', { name: '20' }),
+    listenerRule('r2', 7000000, 7200000, 'b20', { name: '40', offButtonId: '20-m-2' }),
+  ];
   bcfg.devices[1].offlineButtonId = 'b20';
   await b.app.config.save(bcfg, b.app.config.revision);
   const setup = (await a.admin.call('GET', '/api/export/setup')).data;
   const sp = (await b.admin.call('POST', '/api/import/preview', { file: setup, mode: 'replace' })).data;
   assert.deepStrictEqual(sp.conflicts, []);
-  assert.deepStrictEqual(sp.dropped, ['Flex radio "Flex 2": rule "20" dropped (button "20 m (2)" is not in the file)']);
+  assert.deepStrictEqual(sp.dropped, [
+    'Rule "20" dropped (button "20 m (2)" is not in the file)',
+    'Rule "40": OFF button "20 m (2)" is not in the file (set to none)',
+  ]);
   r = await b.admin.call('POST', '/api/import', { file: setup, mode: 'replace', mapping: ok.mapping });
   assert.strictEqual(r.status, 200, JSON.stringify(r.data));
   cfg = b.app.config.get();
   assert.deepStrictEqual(cfg.buttons.map((x) => x.title), ['20 m']);
   assert.deepStrictEqual(cfg.groups.map((g) => [g.name, g.buttonIds]), [['Bänder', ['b20']]]);
-  assert.deepStrictEqual(cfg.flexRadios[0].rules, []);
+  assert.deepStrictEqual(cfg.rules.map((x) => [x.name, x.onButtonId, x.offButtonId]), [['40', 'b20', null]]);
   assert.strictEqual(cfg.devices[1].offlineButtonId, 'b20', 'same title in the file: kept');
 
   // setup merge: group conflict renamed; the imported group takes its buttons out of the old ones
@@ -128,14 +135,14 @@ test('import: devices merge (rules / chains without their button dropped, networ
   assert.deepStrictEqual(p.conflicts, []);
   assert.deepStrictEqual(p.dropped, [
     'Device "WT32": online chain "20 m" does not exist here (set to none)',
-    'Flex radio "FLEX-6600": rule "20 m" dropped (button "20 m" does not exist here)',
+    'Rule "20 m" dropped (button "20 m" does not exist here)',
   ]);
   assert.deepStrictEqual(p.network, { lan: true, port: 3080 });
   let r = await b.admin.call('POST', '/api/import', { file: devs });
   assert.strictEqual(r.status, 200, JSON.stringify(r.data));
   let cfg = b.app.config.get();
   assert.deepStrictEqual(cfg.devices.map((d) => [d.id, d.name, d.onlineButtonId]), [['ant', 'Antenna', null], ['amp', 'Amp', null], ['remotius', 'REMOTIUS', null], ['wt32', 'WT32', null]]);
-  assert.deepStrictEqual(cfg.flexRadios.map((x) => [x.name, x.rules.length]), [['Flex 2', 0], ['FLEX-6600', 0]]);
+  assert.deepStrictEqual([cfg.flexRadios.map((x) => x.name), cfg.rules], [['Flex 2', 'FLEX-6600'], []]);
   assert.strictEqual(cfg.settings.network, undefined, 'network only when asked');
   // again: all names exist now -> decisions; replace keeps the id, network taken
   const p2 = (await b.admin.call('POST', '/api/import/preview', { file: devs })).data;
@@ -206,7 +213,7 @@ test('reset per area with a backup first; factory reset ends with the setup; bus
   assert.strictEqual(r.status, 200);
   assert.match(r.data.backup, /^pre-reset-/);
   let cfg = a.app.config.get();
-  assert.deepStrictEqual([cfg.buttons.length, cfg.groups.length, cfg.devices.length, cfg.flexRadios[0].rules.length, cfg.devices[1].onlineButtonId], [0, 0, 2, 0, null]);
+  assert.deepStrictEqual([cfg.buttons.length, cfg.groups.length, cfg.devices.length, cfg.rules.length, cfg.devices[1].onlineButtonId], [0, 0, 2, 0, null]);
   assert.ok(fs.existsSync(path.join(a.dir, 'snapshots', 'cqww.json')), 'snapshots stay');
   r = await a.admin.call('POST', '/api/reset', { area: 'devices', confirm: true });
   cfg = a.app.config.get();

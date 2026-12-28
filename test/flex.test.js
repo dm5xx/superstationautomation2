@@ -2,91 +2,16 @@
 // Phase 4 core: Flex as TX source, interlock around switching, frequency rules, Flex steps and checks.
 const test = require('node:test');
 const assert = require('node:assert');
-const { EventEmitter } = require('node:events');
-const { DeviceRegistry } = require('../src/core/exec/DeviceRegistry');
-const { TxGuard } = require('../src/core/exec/TxGuard');
-const { StepExecutor } = require('../src/core/exec/StepExecutor');
-const { ExecutionEngine } = require('../src/core/exec/ExecutionEngine');
-const { FlexRegistry } = require('../src/core/flex/FlexRegistry');
-const { InterlockCoordinator } = require('../src/core/flex/InterlockCoordinator');
-const { FrequencyRuleEngine, flexMembership } = require('../src/core/flex/FrequencyRuleEngine');
+const { flexMembership } = require('../src/core/flex/FrequencyRuleEngine');
 const { pinCommand } = require('../src/core/exec/CommandBuilder');
-const { fakeClock, fakeTimer, fakeConnection, flush } = require('./fixtures');
+const { flush } = require('./fixtures');
 const { dev, pin, bankStep, btn } = require('./harness');
-
-/** IRadioConnection double. `events` is shared with the DC3 fakes, so tests can check the order. */
-function fakeRadio(radio, events) {
-  const c = new EventEmitter();
-  Object.assign(c, {
-    radio, online: false, interlock: null, tx: null, commands: [], answer: { code: 0, hex: '0', message: '' },
-    start() {}, async close() {},
-    async command(text) {
-      if (!c.online) throw new Error(`${radio.name} is not connected`);
-      c.commands.push(text);
-      events.push(`flex ${text}`);
-      return c.answer;
-    },
-    async setInterlockReady(ready) {
-      if (!c.online) throw new Error('not connected');
-      events.push(`interlock ${ready ? 'ready' : 'not_ready'}`);
-      if (c.failInterlock) throw new Error('refused');
-    },
-    connect(state = 'READY') { c.online = true; c.interlock = state; c.emit('online', true); c.emit('interlock', 1); },
-    drop() { c.online = false; c.interlock = null; c.tx = null; c.emit('online', false); },
-    setState(s) { c.interlock = s; c.emit('state'); },
-    setTx(hz, mode = 'USB', index = 0) { c.tx = hz === null ? null : { index, letter: 'A', hz, mode }; c.emit('state'); },
-  });
-  return c;
-}
-
-const radioCfg = (extra = {}) => ({ id: 'flex', name: 'FLEX', host: 'h', port: 4992, settleMs: 200, quietMs: 500, rulesEnabled: true, simulated: false, pos: null, rules: [], ...extra });
-const rule = (id, minHz, maxHz, buttonId) => ({ id, name: id, minHz, maxHz, buttonId });
-
-function flexHarness({ devices, radios = [radioCfg()], buttons = [] }) {
-  const clock = fakeClock();
-  const timer = fakeTimer(clock);
-  const events = [];
-  const conns = {};
-  const rconns = {};
-  const registry = new DeviceRegistry({ createConnection: (d) => {
-    const c = fakeConnection(d);
-    const sw = c.switch;
-    c.switch = async (cmd) => { events.push(`${d.id} ${cmd.ws}`); return sw(cmd); };
-    conns[d.id] = c;
-    return c;
-  } });
-  const radioReg = new FlexRegistry({ createConnection: (r) => { rconns[r.id] = fakeRadio(r, events); return rconns[r.id]; } });
-  const interlocks = new InterlockCoordinator({ radios: radioReg, timer });
-  const guard = new TxGuard({ clock, timer, devices: registry, radios: radioReg, interlocks });
-  const cfg = { schemaVersion: 6, devices, flexRadios: radios, buttons, groups: [], settings: { updateCheck: false, simulator: { controlPort: 15900 }, notifications: { webhooks: [] } } };
-  const config = {
-    revision: 1, get: () => structuredClone(cfg),
-    async save(next) { Object.assign(cfg, next); this.revision += 1; apply(); return this.revision; },
-    async update(fn) { const c = this.get(); return (await fn(c)) === false ? this.revision : this.save(c); },
-  };
-  const executor = new StepExecutor({ guard, devices: registry, radios: radioReg, http: { request: async () => { throw new Error('no http'); } } });
-  const log = [];
-  const runLog = { append: async (e) => { log.push(e); } };
-  const engine = new ExecutionEngine({ config, executor, timer, clock, guard, log: runLog });
-  const finished = new Map();
-  engine.on('run', (r) => { if (r.final) finished.set(r.id, r); });
-  const rules = new FrequencyRuleEngine({ radios: radioReg, engine, timer, clock, config, log: runLog });
-  function apply() {
-    interlocks.configure(cfg.flexRadios);
-    guard.configure(cfg.devices, flexMembership(cfg));
-    registry.configure(cfg.devices);
-    radioReg.configure(cfg.flexRadios);
-    rules.configure(cfg.flexRadios);
-  }
-  apply();
-  const fired = () => log.filter((e) => e.event === 'start').map((e) => e.button);
-  return { clock, timer, events, conns, rconns, registry, radioReg, interlocks, guard, engine, rules, config, cfg, log, finished, fired };
-}
+const { radioCfg, rule, txSlice, flexHarness } = require('./flex-harness');
 
 // two devices: "ant" is switched by the 20 m rule chain of the Flex, "rx" is not
 const station = (extra = {}) => flexHarness({
   devices: [dev('ant', { txSource: 'none', holdMs: 300 }), dev('rx', { txSource: 'none', holdMs: 0, simulated: false })],
-  radios: [radioCfg({ rules: [rule('r20', 14000000, 14350000, 'b20'), rule('r40', 7000000, 7200000, 'b40')] })],
+  rules: [rule('r20', 14000000, 14350000, 'b20'), rule('r40', 7000000, 7200000, 'b40')],
   buttons: [btn('b20', [pin('ant', 0, 1, true, 100), pin('ant', 0, 2, true)]), btn('b40', [bankStep('ant', 0, 1)]), btn('brx', [pin('rx', 0, 0, true)])],
   ...extra,
 });
@@ -94,7 +19,7 @@ const station = (extra = {}) => flexHarness({
 test('flexMembership: every device of a rule chain (main and error chain) belongs to that radio', () => {
   const cfg = {
     devices: [], buttons: [btn('a', [pin('x', 0, 0, true)], [pin('y', 0, 0, false)]), btn('b', [pin('z', 0, 0, true)])],
-    flexRadios: [radioCfg({ rules: [rule('r', 1, 2, 'a')] }), radioCfg({ id: 'f2', rules: [rule('r', 1, 2, 'a')] })],
+    flexRadios: [radioCfg(), radioCfg({ id: 'f2' })], rules: [rule('r', 1, 2, 'a')],
   };
   const m = flexMembership(cfg);
   assert.deepStrictEqual([...m.keys()].sort(), ['x', 'y']);
@@ -246,12 +171,12 @@ test('frequency rules: fire on entry after quietMs, never again while inside, ag
 test('frequency rules: connect inside a range fires (user decision), switched off never fires, switching on fires', async () => {
   const h = station();
   const f = h.rconns.flex;
-  f.tx = { index: 0, letter: 'A', hz: 14100000, mode: 'USB' };
+  f.slices = [txSlice(14100000)];
   f.connect();
   await h.timer.advance(500);
   assert.deepStrictEqual(h.fired(), ['b20']);
   f.drop();
-  f.tx = { index: 0, letter: 'A', hz: 14100000, mode: 'USB' };
+  f.slices = [txSlice(14100000)];
   f.connect();
   await h.timer.advance(500);
   assert.deepStrictEqual(h.fired(), ['b20', 'b20'], 'reconnect counts as entering');
@@ -321,7 +246,7 @@ test('rename keeps the connections: device PTT state and the Flex interlock held
 
 test('frequency rules: close() drops a pending rule, nothing fires after it', async () => {
   const h = station();
-  h.rconns.flex.tx = { index: 0, letter: 'A', hz: 14100000, mode: 'USB' };
+  h.rconns.flex.slices = [txSlice(14100000)];
   h.rconns.flex.connect();
   h.rules.close();
   h.rconns.flex.setTx(7100000);

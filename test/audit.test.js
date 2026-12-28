@@ -20,7 +20,7 @@ test('describeConfigChange: added, removed, changed fields, renamed, order, sett
   b.devices.push({ ...a.devices[1], id: 'new', name: 'Amp' });
   b.buttons[0].steps.pop();
   b.groups.push({ id: 'g2', name: 'Amps', collapsed: false, buttonIds: [] });
-  b.flexRadios[0].rules[0].maxHz = 14360000;
+  b.rules[0].maxHz = 14360000;
   b.settings.notifications.webhooks.push({ id: 'h', name: 'x', url: 'https://secret.example/hook', enabled: true, events: [] });
   b.settings.updateCheck = false;
   const lines = describeConfigChange(a, b);
@@ -28,7 +28,7 @@ test('describeConfigChange: added, removed, changed fields, renamed, order, sett
     'Device "REMOTIUS 2" (was "REMOTIUS") changed: name, port',
     'Device "Amp" added',
     'Device "WT32" removed',
-    'Flex radio "FLEX-6600" changed: rules',
+    'Rule "20 m" changed: maxHz',
     'Button "20 m" changed: steps',
     'Group "Amps" added',
     'Settings changed: updateCheck, notifications',
@@ -107,7 +107,7 @@ test('audit API: config, users, tokens, restore are recorded with the user; admi
   const rows = entries.map((e) => `${e.user} ${e.action}: ${e.text}`);
   assert.deepStrictEqual(rows.slice(0, 11), [
     'admin users: First admin "admin" created',
-    'admin config: 5 changes',
+    'admin config: 6 changes',
     'admin users: User "op" added (operator)',
     'admin users: User "op": role admin',
     'admin users: User "op": role operator',

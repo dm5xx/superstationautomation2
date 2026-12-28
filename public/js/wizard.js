@@ -330,17 +330,9 @@ const FlexWizard = {
     const asRadio = () => ({
       id: idFrom(data.name.trim(), cfg.flexRadios.map((x) => x.id), 'flex'), name: data.name.trim(),
       host: sim() ? '127.0.0.1' : String(data.host).trim(), port: sim() ? data.simPort : data.port, settleMs: data.settleMs, quietMs: data.quietMs,
-      rulesEnabled: true, simulated: sim(), pos: null, rules: [],
+      enabled: true, rulesEnabled: true, simulated: sim(), pos: null,
     });
-    const withRules = (r) => {
-      const ids = new Set();
-      r.rules = data.bands.filter((b) => b.buttonId).map((b) => {
-        let id = idFrom(b.name, [...ids], 'rule');
-        ids.add(id);
-        return { id, name: b.name, minHz: b.minHz, maxHz: b.maxHz, buttonId: b.buttonId };
-      });
-      return r;
-    };
+    const bandRules = () => data.bands.filter((b) => b.buttonId).map(({ buttonId, ...b }) => ({ ...b, onButtonId: buttonId }));
     const w = new Wizard({
       id: 'flexWizard',
       title: 'New FlexRadio',
@@ -397,10 +389,10 @@ const FlexWizard = {
           },
         },
         {
-          key: 'rules', title: 'Band rules', help: 'flex.rule',
+          key: 'rules', title: 'Band rules', help: 'listener.rule',
           text: cfg.buttons.length
-            ? 'Optional: tick the bands on which SSA² shall fire a button when the radio\'s TX frequency enters them (IARU Region 1 band plan). Rules can be changed and added later in the Flex tab.'
-            : 'There are no buttons yet. Frequency rules fire buttons, so add rules later in the Flex tab once your band buttons exist.',
+            ? 'Optional: tick the bands on which SSA² shall fire a button when the radio\'s TX frequency enters them (IARU Region 1 band plan). Rules can be changed and added later on the Listener tab.'
+            : 'There are no buttons yet. Frequency rules fire buttons, so add rules later on the Listener tab once your band buttons exist.',
           build: (wz) => {
             if (!cfg.buttons.length) return [];
             const rows = ChainTemplates.BANDS.map((b) => {
@@ -425,16 +417,17 @@ const FlexWizard = {
         {
           key: 'done', title: 'Check and save',
           build: () => {
-            const r = withRules(asRadio());
+            const r = asRadio();
+            const rules = bandRules();
             return [W.summary([['Name', r.name], ['Kind', sim() ? 'simulated' : 'real radio'], ['Address', `${r.host}:${r.port}`],
               ['Settle / quiet', `${r.settleMs} ms / ${r.quietMs} ms`],
-              ['Rules', r.rules.length ? r.rules.map((x) => `${x.name} → ${cfg.buttons.find((b) => b.id === x.buttonId).title}`).join(', ') : 'none (add them in the Flex tab)']])];
+              ['Rules', rules.length ? rules.map((x) => `${x.name} → ${cfg.buttons.find((b) => b.id === x.onButtonId).title}`).join(', ') : 'none (add them on the Listener tab)']])];
           },
         },
       ],
       onFinish: async () => {
-        const r = withRules(asRadio());
-        await view.saveRadio(r);
+        const r = asRadio();
+        await view.saveRadio(r, null, bandRules());
         return r;
       },
     });

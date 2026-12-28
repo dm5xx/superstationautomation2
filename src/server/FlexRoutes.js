@@ -2,19 +2,24 @@
 const { HttpError } = require('./Router');
 
 /**
- * REST API of phase 4: FlexRadio state and the on/off switch of the automatic frequency rules.
+ * REST API of the FlexRadios: state, the last fired listener rules, and per radio the switches "rules automatic" and
+ * "in service".
  * Live updates come on /live ("flex" messages).
  */
-function addFlexRoutes(r, { radios, rules }) {
+function addFlexRoutes(r, { radios, rules, radioService }) {
   const withRule = (info) => ({ ...info, rule: rules.current(info.id) });
 
-  r.get('/api/flex', { perm: 'config.read' }, () => ({ radios: radios.list().map(withRule) }));
+  r.get('/api/flex', { perm: 'config.read' }, () => ({ radios: radios.list().map(withRule), fires: rules.history() }));
 
-  r.put('/api/flex/:id/rules', { perm: 'flex.rules' }, (ctx) => {
+  const enabledOf = (ctx) => {
     const enabled = ctx.body && ctx.body.enabled;
     if (typeof enabled !== 'boolean') throw new HttpError(400, '"enabled" (true or false) is required');
-    return rules.setEnabled(ctx.params.id, enabled, { user: ctx.user.name });
-  });
+    return enabled;
+  };
+
+  r.put('/api/flex/:id/rules', { perm: 'flex.rules' }, (ctx) => rules.setEnabled(ctx.params.id, enabledOf(ctx), { user: ctx.user.name }));
+
+  r.put('/api/flex/:id/enabled', { perm: 'flex.rules' }, (ctx) => radioService.setInService(ctx.params.id, enabledOf(ctx), { user: ctx.user.name }));
 
   return r;
 }

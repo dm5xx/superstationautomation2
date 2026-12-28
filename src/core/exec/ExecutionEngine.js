@@ -121,6 +121,14 @@ class ExecutionEngine extends EventEmitter {
     return this.#public(run);
   }
 
+  /** Cancels a run only while it waits for a device (TX queue); one that is switching goes on. @returns {boolean} */
+  cancelWaiting(runId, { user } = {}) {
+    const run = this.active.get(runId);
+    if (!run || !run.waiting || run.ctrl.signal.aborted) return false;
+    this.cancel(runId, { user });
+    return true;
+  }
+
   /**
    * Emergency stop (phase 11, user decision 2026-12-15): cancels every active run, the queued ones too; each is
    * rolled back like a user cancel (no error chain; an error chain already running stops). Flex rules stay as
@@ -154,6 +162,14 @@ class ExecutionEngine extends EventEmitter {
   runOn(deviceId) {
     const r = [...this.active.values()].find((x) => !x.dryRun && x.plan.devices.includes(deviceId));
     return r ? r.button.title : null;
+  }
+
+  /** Resolves with the final state of a run ('done', 'failed', ...), rollback and error chain included; null = unknown id. */
+  async whenDone(runId) {
+    const run = this.active.get(runId) || this.finished.find((r) => r.id === runId);
+    if (!run) return null;
+    await run.done;
+    return run.state;
   }
 
   /** Number of active live (not dry) runs. */

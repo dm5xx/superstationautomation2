@@ -7,13 +7,15 @@ const HOST = /^[A-Za-z0-9.-]{1,253}$/;
 const COLOR = /^#[0-9a-fA-F]{6}$/;
 // a.b[0].c, optionally with a leading "$."
 const JSON_PATH = /^(\$\.)?[A-Za-z_][\w-]*(\.[A-Za-z_][\w-]*|\[\d+\])*$/;
+const ANTENNA = /^[^\s=|]{1,15}$/; // a value of rxant / txant in the slice status, e.g. ANT1, RX_A, XVTA
+const SLICES = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 const COMPARE = ['eq', 'ne', 'lt', 'gt', 'le', 'ge'];
 /** Webhook events (phase 9, user decisions 2026-12-15): device outage/return, failed live run, override, restore. */
 const WEBHOOK_EVENTS = ['device-offline', 'device-online', 'run-failed', 'override', 'restore'];
 
 /**
- * Validates the whole station configuration (config.json, schema version CURRENT): devices, Flex radios with
- * frequency rules, buttons with their chains, dashboard groups, station settings {updateCheck, network?, simulator,
+ * Validates the whole station configuration (config.json, schema version CURRENT): devices, Flex radios (at most 8),
+ * listener rules (any number), buttons with their chains, dashboard groups, station settings {updateCheck, network?, simulator,
  * notifications}. Devices carry their link watch (heartbeat, fail limit) and optional offline / online chains.
  * Cross references (device of a step, bank/pin inside the device limits, button of a rule or group) are checked too,
  * and so are simulated devices/radios (host 127.0.0.1, own unique port, at most 16 banks). Data shapes: architecture.md.
@@ -26,6 +28,7 @@ class ConfigValidator {
     is.int(config.schemaVersion, 'schemaVersion', 1, Number.MAX_SAFE_INTEGER);
     const devices = this.#list(is, config.devices, 'devices', (d, p) => this.#device(is, d, p));
     const radios = this.#list(is, config.flexRadios, 'flexRadios', (r, p) => this.#radio(is, r, p));
+    if (radios.length > L.MAX_FLEX_RADIOS) is.add('flexRadios', `at most ${L.MAX_FLEX_RADIOS} Flex radios`);
     const ctx = {
       // first entry wins for a duplicate id (the duplicate itself is reported by #list)
       devices: new Map(devices.filter((d) => d && typeof d.id === 'string').reverse().map((d) => [d.id, d])),
@@ -49,15 +52,7 @@ class ConfigValidator {
     }
     this.#simPorts(is, config);
     devices.forEach((d, i) => this.#deviceChains(is, d, `devices[${i}]`, buttons));
-    radios.forEach((r, i) => {
-      if (r && Array.isArray(r.rules)) {
-        r.rules.forEach((rule, j) => {
-          if (rule && typeof rule.buttonId === 'string' && !buttonIds.has(rule.buttonId)) {
-            is.add(`flexRadios[${i}].rules[${j}].buttonId`, `button "${rule.buttonId}" does not exist`);
-          }
-        });
-      }
-    });
+    this.#list(is, config.rules, 'rules', (rule, p) => this.#rule(is, rule, p, ctx.radios, buttonIds));
     return is.list;
   }
 
@@ -169,20 +164,38 @@ class ConfigValidator {
     is.int(r.settleMs, `${p}.settleMs`, 0, L.MAX_SETTLE_MS);
     is.int(r.quietMs, `${p}.quietMs`, 0, L.MAX_QUIET_MS);
     is.bool(r.rulesEnabled, `${p}.rulesEnabled`);
+    is.bool(r.enabled, `${p}.enabled`);
+    if (r.rules !== undefined) is.add(`${p}.rules`, 'rules belong into the common list "rules"');
     this.#pos(is, r.pos, `${p}.pos`);
     if (is.bool(r.simulated, `${p}.simulated`) && r.simulated && r.host !== L.SIM_HOST) {
       is.add(`${p}.host`, `a simulated radio runs on ${L.SIM_HOST}`);
     }
-    if (!is.array(r.rules, `${p}.rules`)) return;
-    r.rules.forEach((rule, i) => {
-      const rp = `${p}.rules[${i}]`;
-      if (!is.object(rule, rp)) return;
-      is.string(rule.id, `${rp}.id`, { pattern: ID });
-      is.string(rule.name, `${rp}.name`, { max: 60 });
-      this.#hzRange(is, rule, rp);
-      is.string(rule.buttonId, `${rp}.buttonId`, { pattern: ID });
-    });
-    is.unique(r.rules, 'id', `${p}.rules`);
+  }
+
+  /**
+   * Listener rule: radioIds null = all radios, slices 'tx' = the TX slice or a list of slice letters, rxAnt / txAnt
+   * '' = any antenna, offButtonId null = nothing to switch off. Overlapping ranges are allowed (first rule wins).
+   */
+  #rule(is, r, p, radioIds, buttonIds) {
+    is.string(r.id, `${p}.id`, { pattern: ID });
+    is.string(r.name, `${p}.name`, { max: 60 });
+    is.bool(r.enabled, `${p}.enabled`);
+    this.#hzRange(is, r, p);
+    if (r.radioIds !== null && is.array(r.radioIds, `${p}.radioIds`)) {
+      if (!r.radioIds.length) is.add(`${p}.radioIds`, 'needs at least one radio (or null for all)');
+      r.radioIds.forEach((id, i) => { if (!radioIds.has(id)) is.add(`${p}.radioIds[${i}]`, `radio "${id}" does not exist`); });
+      if (new Set(r.radioIds).size !== r.radioIds.length) is.add(`${p}.radioIds`, 'a radio is listed twice');
+    }
+    if (r.slices !== 'tx' && is.array(r.slices, `${p}.slices`)) {
+      if (!r.slices.length) is.add(`${p}.slices`, 'needs at least one slice (or "tx")');
+      r.slices.forEach((s, i) => is.oneOf(s, `${p}.slices[${i}]`, SLICES));
+      if (new Set(r.slices).size !== r.slices.length) is.add(`${p}.slices`, 'a slice is listed twice');
+    }
+    for (const k of ['rxAnt', 'txAnt']) if (r[k] !== '') is.string(r[k], `${p}.${k}`, { pattern: ANTENNA });
+    for (const k of ['onButtonId', 'offButtonId']) {
+      if (k === 'offButtonId' && r[k] === null) continue;
+      if (is.string(r[k], `${p}.${k}`, { pattern: ID }) && !buttonIds.has(r[k])) is.add(`${p}.${k}`, `button "${r[k]}" does not exist`);
+    }
   }
 
   #hzRange(is, o, p) {

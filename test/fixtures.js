@@ -3,20 +3,25 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
+/** Listener rule for the TX slice of all radios; `extra` overrides any field. */
+const listenerRule = (id, minHz, maxHz, onButtonId, extra = {}) => ({
+  id, name: id, enabled: true, radioIds: null, slices: 'tx', rxAnt: '', txAnt: '', minHz, maxHz, onButtonId, offButtonId: null, ...extra,
+});
+
 /** A complete, valid configuration that uses every step, check and condition type once. */
 function validConfig() {
   return {
-    schemaVersion: 6,
+    schemaVersion: 7,
     devices: [
       { id: 'remotius', name: 'REMOTIUS', kind: 'dc3', host: '127.0.0.1', port: 5901, transport: 'ws', banks: 5, txSource: 'ptt', holdMs: 1000, simulated: false, heartbeatMs: 5000, failLimit: 3, offlineAfterMs: 30000, offlineButtonId: null, onlineButtonId: null, pos: null },
       { id: 'wt32', name: 'WT32', kind: 'dc3', host: 'wt32.local', port: 5904, transport: 'http', banks: 2, txSource: 'none', holdMs: 0, simulated: false, heartbeatMs: 5000, failLimit: 3, offlineAfterMs: 30000, offlineButtonId: null, onlineButtonId: null, pos: null },
     ],
     flexRadios: [
       {
-        id: 'flex', name: 'FLEX-6600', host: '192.168.0.50', port: 4992, settleMs: 200, quietMs: 500, rulesEnabled: true, simulated: false, pos: null,
-        rules: [{ id: 'r20', name: '20 m', minHz: 14000000, maxHz: 14350000, buttonId: 'b20' }],
+        id: 'flex', name: 'FLEX-6600', host: '192.168.0.50', port: 4992, settleMs: 200, quietMs: 500, enabled: true, rulesEnabled: true, simulated: false, pos: null,
       },
     ],
+    rules: [listenerRule('r20', 14000000, 14350000, 'b20', { name: '20 m', radioIds: ['flex'] })],
     buttons: [
       {
         id: 'b20', title: '20 m', alt: 'Yagi + BPF 20', style: { accent: '#32cd32', bg: '#24272d', fg: '#ffffff' },
@@ -172,4 +177,4 @@ function client(base) {
   return { call, get cookie() { return cookie; } };
 }
 
-module.exports = { validConfig, tempDir, fakeHasher, fakeClock, fakeTimer, fakeConnection, flush, client };
+module.exports = { validConfig, listenerRule, tempDir, fakeHasher, fakeClock, fakeTimer, fakeConnection, flush, client };

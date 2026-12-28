@@ -316,14 +316,20 @@ test('phase 14: chains, bank view, FlexRadio, settings, log and the Help tab', a
   await shot(page.locator('dialog[open]'), 'device-form');
   await page.click('dialog[open] button:has-text("Cancel")');
 
-  // FlexRadio: radio card with rules, rule form
+  // FlexRadio: radio card; listener: radios, rule list, rule form
   await page.click('#tabs button[data-tab="flex"]');
   const radio = page.locator('#flexList .devblock').first();
   await expect(radio).toContainText('online', { timeout: 15000 });
   await clean();
   await shot(radio, 'flex-radio');
-  await radio.locator('button:has-text("Edit")').first().click();
-  await shot(page.locator('dialog[open]'), 'flex-rule-form');
+  await page.click('#tabs button[data-tab="listener"]');
+  await expect(page.locator('#lsnRadios tr[data-slice="A"]')).toBeVisible();
+  await expect(page.locator('#fireRows tr').first()).toBeVisible();
+  await clean();
+  await shot(page.locator('#lsnCard'), 'listener-radios');
+  await shot(page.locator('#ruleCard'), 'listener-rules');
+  await page.locator('#ruleRows tr').first().locator('button:has-text("Edit")').click();
+  await shot(page.locator('dialog[open]'), 'listener-rule-form');
   await page.click('dialog[open] button:has-text("Cancel")');
 
   // settings: users, network; log tab

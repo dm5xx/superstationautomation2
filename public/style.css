@@ -259,7 +259,6 @@ dialog.ovr h2{color:var(--orange)}
 .run summary .ovr{margin-left:auto;padding:3px 12px}
 .run summary .ovr + .stop{margin-left:0}
 /* phase 4: Flex tab and header badge */
-#flexList .devblock h3{display:flex;gap:12px;align-items:center}
 #flexList .facts{margin-bottom:6px}
 #flexList .fq{font-family:monospace;font-size:14px}
 .b.pend{color:var(--orange);border-color:var(--orange)}
@@ -377,3 +376,18 @@ dialog.wiz{width:min(720px,96vw);max-height:92vh;overflow:auto}
 @media (max-width:800px){.man{grid-template-columns:1fr}.mantoc{position:static}}
 /* Dark scrollbar of the DM5XX Electron apps (Chromium: ::-webkit-scrollbar, Firefox: scrollbar-color). */
 ::-webkit-scrollbar{width:12px;height:12px}::-webkit-scrollbar-track,::-webkit-scrollbar-corner{background:#0f1012}::-webkit-scrollbar-thumb{background:#33373f;border-radius:6px;border:3px solid #0f1012}::-webkit-scrollbar-thumb:hover{background:#808080}::-webkit-scrollbar-thumb:active{background:#ffb347}@supports not selector(::-webkit-scrollbar){html{scrollbar-color:#33373f #0f1012}}
+/* Listener tab */
+#lsnRadios{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:12px}
+.lsnradio{border:1px solid var(--line);border-radius:8px;padding:10px 12px;background:var(--field)}
+.lsnradio[data-tx=tx]{border-color:var(--red)}
+.lsnradio h3{display:flex;gap:8px;align-items:center;margin:0}
+.lsnradio .row{margin:8px 0}
+.lsnradio td{padding:3px 6px 3px 0}
+.lsnradio .fq{font-family:monospace}
+.txmark{margin-left:6px;color:var(--red);border-color:var(--red)}
+.rulefilter{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px;align-items:end;margin-bottom:12px}
+.rulefilter label{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--gray)}
+#ruleRows tr.off td{opacity:.55}
+#ruleRows .b{margin-left:6px}
+#ruleCard{overflow-x:auto}
+#rLetters{margin-top:6px}

@@ -5,7 +5,8 @@ const LOG_EVENT = {
   start: 'started', step: 'step', queued: 'waits (TX)', warning: 'warning', abort: 'aborted', rollback: 'rolled back',
   'error-chain': 'error chain', 'error-chain-done': 'error chain done', end: 'end', 'internal-error': 'internal error',
   bank: 'bank switched', override: 'TX override', 'snapshot-save': 'snapshot saved', 'snapshot-delete': 'snapshot deleted',
-  'flex-rule': 'Flex rule fired', 'flex-rules': 'Flex rules switched', restore: 'backup restored',
+  'flex-rule': 'Flex rule fired', 'flex-rules': 'Flex rules switched', 'flex-rule-skipped': 'Flex rule not switched on',
+  'flex-service': 'Flex radio in / out of service', restore: 'backup restored',
   'device-offline': 'device offline', 'device-online': 'device back online', 'device-transport': 'device transport',
   'device-api': 'unknown device API',
 };

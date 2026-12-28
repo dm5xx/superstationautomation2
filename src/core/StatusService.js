@@ -68,7 +68,7 @@ class StatusService {
       const info = this.radios.info(r.id) || {};
       const tx = info.tx || null;
       return {
-        id: r.id, name: r.name, simulated: r.simulated, online: Boolean(info.online), usable: Boolean(info.usable),
+        id: r.id, name: r.name, simulated: r.simulated, enabled: r.enabled, online: Boolean(info.online), usable: Boolean(info.usable),
         txHz: tx ? tx.hz : null, mode: tx ? tx.mode : null, transmitting: Boolean(info.transmitting),
         interlock: info.interlock || null, ssaReady: info.ssaReady ?? null,
         rulesEnabled: r.rulesEnabled, rule: this.rules.current(r.id),

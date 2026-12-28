@@ -55,7 +55,8 @@ function buildApiRoutes({ health, users, sessions, throttle, config, audit = { r
 
   r.get('/api/config', { perm: 'config.read' }, () => ({ revision: config.revision, config: config.get() }));
 
-  r.put('/api/config', { perm: 'config.write' }, async (ctx) => {
+  // the list of listener rules has no limit, so the body may be as large as a restore
+  r.put('/api/config', { perm: 'config.write', maxBody: 32 * 1024 * 1024 }, async (ctx) => {
     const { revision, config: next } = requireFields(ctx.body, 'revision', 'config');
     return { revision: await config.save(next, revision, { user: ctx.user.name }) };
   });

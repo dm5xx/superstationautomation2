@@ -96,7 +96,7 @@ test('check templates build valid checks: once without wait, repeat with wait; J
 
 test('band presets are ordered, non-overlapping ranges that the Flex rule validator accepts', () => {
   const c = validConfig();
-  c.flexRadios[0].rules = T.BANDS.map((b, i) => ({ id: `r${i}`, name: b.name, minHz: b.minHz, maxHz: b.maxHz, buttonId: 'b20' }));
+  c.rules = T.BANDS.map((b, i) => ({ ...c.rules[0], id: `r${i}`, name: b.name, minHz: b.minHz, maxHz: b.maxHz }));
   assert.deepStrictEqual(validator.validate(c), []);
   for (let i = 1; i < T.BANDS.length; i++) assert.ok(T.BANDS[i].minHz > T.BANDS[i - 1].maxHz);
   assert.strictEqual(T.tuneCommand('7.0745'), 'slice tune 0 7.0745');

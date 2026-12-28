@@ -407,6 +407,19 @@ Plan: `plan-ssa2.md`. Phase 0 done (../station-sim, tag v0.1.0).
   - ui#5 multi-admin: dialog save refused when THAT item changed since opening or a new id is taken meanwhile
     ("changed by someone else"), dialog stays open; changes to other items do not matter.
 
+## Phase 16 - FlexRadio listener (like Bumblebxx): DONE 2026-12-28 (committed + pushed), no release yet
+- User decisions: tab "Listener" replaces the rules on the Flex tab, old rules migrated; trigger TX slice or slices A-H,
+  optional RX/TX antenna; a rule is for one, several or all radios; ON + optional OFF button of this instance; switch
+  "in service" per radio (out of service = no connection, no rules, no block; unexpected offline still blocks). Up to 8
+  radios, no limit for rules.
+- Own choices (revert on request): OFF only on change into another rule of the same radio; overlaps allowed and shown;
+  rules off / out of service forget the active rule; no other sources (CI-V, CAT), no URLs in rules, no rule export.
+- User decision after the review: rules off / out of service cancels a listener run that still waits (with rollback).
+- Review 2026-12-28 (crew) fixed: stale ON after a long OFF, rule order kept on re-import, one rule after a connect with
+  several slices, interlock kept when taken out of service mid-run, click lost while tuning.
+- Open: test with a real FlexRadio (antenna names). multiFLEX: `client_handle` is ignored, so with two GUI clients the
+  slices of both count and the TX slice is the lowest index. Needed: a log of `sub slice all` with two clients.
+
 ## Decisions since the plan
 - 2026-12-15 (phase 3): NO legacy import of old SSA files (user: not backwards compatible) - drops plan item
   "Import der alten JSON-Dateien" / LegacyImporter.

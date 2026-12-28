@@ -46,7 +46,7 @@ SSA² knows that a device transmits from its **TX source**:
 
 - **PTT of the device**: the PTT line of your transceiver is wired to the board.
 - **FlexRadio**: a device that a frequency rule of a FlexRadio switches gets that radio as TX source by itself
-  ([FlexRadio and band rules](flex.md)).
+  ([The Listener](listener.md)).
 
 If you press a button while a device of that chain transmits, the run waits in the **TX queue**:
 

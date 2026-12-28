@@ -15,7 +15,7 @@ class Live extends EventTarget {
     this.devices = new Map(); // id -> {id, name, online, linked, status, ...}
     this.tx = {}; // id -> idle|tx|hold|unknown
     this.txSources = {}; // device id -> {ptt:boolean, flex:radioIds[]}
-    this.radios = new Map(); // id -> {id, name, online, usable, interlock, ssaReady, tx, transmitting, rule}
+    this.radios = new Map(); // id -> {id, name, online, usable, interlock, ssaReady, tx, slices, transmitting, enabled, rule}
     this.runs = new Map(); // id -> public run object
     this.queued = 0;
     this.simulator = null; // {status, controlUrl, error, devices, radios}

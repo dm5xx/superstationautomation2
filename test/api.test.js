@@ -173,7 +173,7 @@ test('phase 4 API: Flex state, rules on/off by the operator (saved, logged), bad
   const list = await op.call('GET', '/api/flex');
   assert.strictEqual(list.status, 200);
   assert.deepStrictEqual(list.data.radios.map((r) => [r.id, r.online, r.usable, r.rulesEnabled]), [['flex', false, false, true]]);
-  assert.deepStrictEqual(list.data.radios[0].rule, { fired: null, pending: null });
+  assert.deepStrictEqual(list.data.radios[0].rule, { fired: null, pending: null, slices: {} });
   assert.strictEqual(app.guard.state('remotius'), 'unknown', 'device of the 20 m rule chain: Flex not connected');
 
   const off = await op.call('PUT', '/api/flex/flex/rules', { enabled: false });

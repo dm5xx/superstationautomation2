@@ -6,7 +6,7 @@ const assert = require('node:assert');
 const { startStation, loadConfig } = require('station-sim');
 const { FlexConnection, INTERLOCK_NAME } = require('../src/adapters/FlexConnection');
 const { createApp } = require('../src/app/App');
-const { tempDir } = require('./fixtures');
+const { tempDir, listenerRule } = require('./fixtures');
 
 async function station(t) {
   const cfg = loadConfig();
@@ -29,7 +29,7 @@ const until = async (fn, ms = 3000) => {
 };
 
 const radioOf = (s, extra = {}) => ({
-  id: 'flex1', name: 'FLEX-SIM', host: '127.0.0.1', port: s.flex(1).port, settleMs: 100, quietMs: 200, rulesEnabled: true, simulated: false, pos: null, rules: [], ...extra,
+  id: 'flex1', name: 'FLEX-SIM', host: '127.0.0.1', port: s.flex(1).port, settleMs: 100, quietMs: 200, enabled: true, rulesEnabled: true, simulated: false, pos: null, ...extra,
 });
 
 function connect(t, radio) {
@@ -97,8 +97,8 @@ test('end to end: tuning the Flex into a rule switches the station with the inte
   t.after(() => app.close());
   const style = { accent: '#32cd32', bg: '#24272d', fg: '#ffffff' };
   await app.config.save({
-    schemaVersion: 6, devices: [remotius], groups: [], settings: { updateCheck: false, simulator: { controlPort: 15900 }, notifications: { webhooks: [] } },
-    flexRadios: [radioOf(s, { rules: [{ id: 'r40', name: '40 m', minHz: 7000000, maxHz: 7200000, buttonId: 'b40' }] })],
+    schemaVersion: 7, devices: [remotius], groups: [], settings: { updateCheck: false, simulator: { controlPort: 15900 }, notifications: { webhooks: [] } },
+    flexRadios: [radioOf(s)], rules: [listenerRule('r40', 7000000, 7200000, 'b40')],
     buttons: [{
       id: 'b40', title: '40 m', alt: '', style, errorSteps: [],
       steps: [

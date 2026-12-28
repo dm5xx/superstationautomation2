@@ -13,6 +13,7 @@ const { BankSwitcher } = require('../core/exec/BankSwitcher');
 const { SnapshotService } = require('../core/SnapshotService');
 const { FlexRegistry } = require('../core/flex/FlexRegistry');
 const { InterlockCoordinator } = require('../core/flex/InterlockCoordinator');
+const { RadioService } = require('../core/flex/RadioService');
 const { FrequencyRuleEngine, flexMembership } = require('../core/flex/FrequencyRuleEngine');
 const { TokenService } = require('../core/auth/TokenService');
 const { BackupService } = require('../core/BackupService');
@@ -56,6 +57,7 @@ const PUBLIC_DIR = path.join(__dirname, '..', '..', 'public');
 const SHARED_FILES = {
   '/shared/StepText.js': path.join(__dirname, '..', 'core', 'shared', 'StepText.js'),
   '/shared/ChainTemplates.js': path.join(__dirname, '..', 'core', 'shared', 'ChainTemplates.js'),
+  '/shared/FlexRules.js': path.join(__dirname, '..', 'core', 'shared', 'FlexRules.js'),
   '/shared/ManualLinks.js': path.join(__dirname, '..', 'core', 'shared', 'ManualLinks.js'),
   // Markdown renderer of the Help tab (phase 14; marked exports only its ESM build)
   '/vendor/marked.esm.js': require.resolve('marked'),
@@ -139,6 +141,7 @@ async function createStation({
   const watch = new DeviceWatch({ devices, config, engine, timer, clock, log: eventLog, onLogError, onError: log });
   const snapshots = new SnapshotService({ store, config, devices, engine, clock, log: eventLog, onLogError });
   const rules = new FrequencyRuleEngine({ radios, engine, timer, clock, config, log: eventLog, onLogError, onError: log });
+  const radioService = new RadioService({ config, radios, interlocks, log: eventLog, clock, onLogError });
   const simulator = new SimulatorService({ createProcess: newSimProcess, timer, log });
   status = new StatusService({ devices, radios, guard, engine, rules, config, clock, app: appInfo });
   const layout = new OverviewLayout({ config });
@@ -149,7 +152,7 @@ async function createStation({
     devices.configure(cfg.devices);
     watch.configure();
     radios.configure(cfg.flexRadios);
-    rules.configure(cfg.flexRadios);
+    rules.configure(cfg.flexRadios, cfg.rules);
   };
   const backup = new BackupService({ store, config, users, tokens, engine, clock, app: appInfo, backups, log: eventLog, audit, onLogError });
   const transfer = new TransferService({ config, store, backup, engine, clock, app: appInfo, audit });
@@ -163,7 +166,7 @@ async function createStation({
   const router = buildApiRoutes({ health, users, sessions, throttle, config, audit });
   addExecRoutes(router, { devices, guard, engine, config, runLog });
   addStationRoutes(router, { switcher, engine, snapshots, transfer });
-  addFlexRoutes(router, { radios, rules });
+  addFlexRoutes(router, { radios, rules, radioService });
   // address in use (set by start/listen); the Settings "Network" card compares it with the stored settings
   const listening = { host: null, port: null, requestedPort: null, env: {} };
   const network = () => networkState(config.get().settings, listening);

@@ -74,6 +74,7 @@ test('/execute: fires a button by title or id with a token (query or Bearer), 20
   const { app, base, admin } = await startApp(t);
   const cfg = validConfig();
   cfg.flexRadios = [];
+  cfg.rules = [];
   cfg.buttons[0].steps = [{ type: 'dc3', deviceId: 'remotius', action: 'pin', bank: 0, pin: 1, on: true, delayMs: 0 }];
   cfg.buttons[0].errorSteps = [];
   assert.strictEqual((await admin.call('PUT', '/api/config', { revision: 1, config: cfg })).status, 200);
@@ -167,6 +168,7 @@ test('backup restore is refused while a live chain runs (one waiting for TX); ch
   const { app, admin, conns } = await startApp(t);
   const cfg = validConfig();
   cfg.flexRadios = [];
+  cfg.rules = [];
   cfg.buttons = [{ ...cfg.buttons[0], steps: [{ type: 'dc3', deviceId: 'remotius', action: 'pin', bank: 0, pin: 1, on: true, delayMs: 0 }], errorSteps: [] }];
   cfg.groups = [];
   cfg.devices.forEach((d) => { d.offlineButtonId = null; d.onlineButtonId = null; });

@@ -16,7 +16,7 @@ const chapters = () => fs.readdirSync(DIR).filter((f) => f.endsWith('.md') && f 
 
 /** The chapter that explains each tab of the app (index.html #tabs). A new tab needs an entry and a chapter. */
 const TAB_CHAPTER = {
-  overview: 'overview.md', dashboard: 'chains.md', devices: 'devices.md', snapshots: 'snapshots.md', flex: 'flex.md',
+  overview: 'overview.md', dashboard: 'chains.md', devices: 'devices.md', snapshots: 'snapshots.md', flex: 'flex.md', listener: 'listener.md',
   settings: 'settings.md', log: 'settings.md', help: 'wizards.md',
 };
 
@@ -78,9 +78,9 @@ test('ManualLinks: anchors like GitHub, hashes of the Help tab, link targets', (
   assert.strictEqual(ManualLinks.slug('2. Demo setup or empty start?'), '2-demo-setup-or-empty-start');
   assert.strictEqual(ManualLinks.slug('The interlock: no TX while switching'), 'the-interlock-no-tx-while-switching');
   assert.deepStrictEqual(ManualLinks.anchors(['Save', 'Load', 'Save', 'Save']), ['save', 'load', 'save-1', 'save-2']);
-  assert.strictEqual(ManualLinks.hashOf('flex.md', 'band-rules'), '#help/flex.md#band-rules');
+  assert.strictEqual(ManualLinks.hashOf('listener.md', 'the-radios'), '#help/listener.md#the-radios');
   assert.strictEqual(ManualLinks.hashOf(''), '#help/README.md');
-  assert.deepStrictEqual(ManualLinks.parseHash('#help/flex.md#band-rules'), { chapter: 'flex.md', anchor: 'band-rules' });
+  assert.deepStrictEqual(ManualLinks.parseHash('#help/listener.md#the-radios'), { chapter: 'listener.md', anchor: 'the-radios' });
   assert.deepStrictEqual(ManualLinks.parseHash('#help'), { chapter: 'README.md', anchor: '' });
   assert.deepStrictEqual(ManualLinks.parseHash('#help/../../package.json'), { chapter: 'README.md', anchor: '' });
   assert.deepStrictEqual(ManualLinks.parseHash('#help/x.md#%3Cb%3E'), { chapter: 'x.md', anchor: 'b' });

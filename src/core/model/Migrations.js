@@ -29,7 +29,7 @@ class Migrations {
   }
 }
 
-const CONFIG_VERSION = 6;
+const CONFIG_VERSION = 7;
 const SIM_CONTROL_PORT = 15900; // default port of the simulator page (phase 8); simulated devices use the ports above it
 /** Link watch of a device (phase 9, user decision 2026-12-15): "G" every 5 s, 3 misses = link lost. */
 const DEVICE_LINK_DEFAULTS = Object.freeze({
@@ -65,6 +65,27 @@ const configMigrations = new Migrations('config', CONFIG_VERSION, {
     devices: (doc.devices || []).map((d) => ({ pos: null, ...d })),
     flexRadios: (doc.flexRadios || []).map((r) => ({ pos: null, ...r })),
   }),
+  // v7 (listener, user decisions 2026-12-28): the rules of each radio move into one list for all radios (they keep
+  // listening to the TX slice of their radio, order = priority); every radio starts "in service"
+  6: (doc) => {
+    const taken = new Set();
+    const uniqueId = (id) => {
+      let out = id;
+      for (let i = 2; taken.has(out); i++) out = `${String(id).slice(0, 34)}-${i}`;
+      taken.add(out);
+      return out;
+    };
+    const rules = [...(doc.rules || [])];
+    for (const r of doc.flexRadios || []) {
+      for (const x of (r && Array.isArray(r.rules) ? r.rules : [])) {
+        rules.push({
+          id: uniqueId(x.id), name: x.name, enabled: true, radioIds: [r.id], slices: 'tx', rxAnt: '', txAnt: '',
+          minHz: x.minHz, maxHz: x.maxHz, onButtonId: x.buttonId, offButtonId: null,
+        });
+      }
+    }
+    return { ...doc, rules, flexRadios: (doc.flexRadios || []).map(({ rules: _old, ...r }) => ({ enabled: true, ...r })) };
+  },
 });
 const usersMigrations = new Migrations('users', USERS_VERSION);
 const snapshotMigrations = new Migrations('snapshot', SNAPSHOT_VERSION);
@@ -77,7 +98,7 @@ const tokensMigrations = new Migrations('tokens', TOKENS_VERSION, {
 
 function emptyConfig() {
   return {
-    schemaVersion: CONFIG_VERSION, devices: [], flexRadios: [], buttons: [], groups: [],
+    schemaVersion: CONFIG_VERSION, devices: [], flexRadios: [], rules: [], buttons: [], groups: [],
     settings: { updateCheck: true, simulator: { controlPort: SIM_CONTROL_PORT }, notifications: { webhooks: [] } },
   };
 }

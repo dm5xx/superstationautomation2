@@ -21,6 +21,9 @@ function demoConfig(controlPort) {
   const dev = (id, name, port, banks, txSource) => ({
     id, name, kind: 'dc3', host: L.SIM_HOST, port, transport: 'ws', banks, txSource, holdMs: 500, simulated: true, ...DEVICE_LINK_DEFAULTS, pos: null,
   });
+  const rule = (id, name, minHz, maxHz, onButtonId) => ({
+    id, name, enabled: true, radioIds: ['demo-flex'], slices: 'tx', rxAnt: '', txAnt: '', minHz, maxHz, onButtonId, offButtonId: null,
+  });
   return {
     devices: [
       dev('demo-ant', 'Antenna switch', controlPort + 1, 1, 'ptt'),
@@ -29,12 +32,12 @@ function demoConfig(controlPort) {
     ],
     flexRadios: [{
       id: 'demo-flex', name: 'FLEX demo', host: L.SIM_HOST, port: controlPort + 4, settleMs: 200, quietMs: 1000,
-      rulesEnabled: true, simulated: true, pos: null,
-      rules: [
-        { id: 'demo-r20', name: '20 m band', minHz: 14000000, maxHz: 14350000, buttonId: 'demo-20m' },
-        { id: 'demo-r40', name: '40 m band', minHz: 7000000, maxHz: 7300000, buttonId: 'demo-40m' },
-      ],
+      enabled: true, rulesEnabled: true, simulated: true, pos: null,
     }],
+    rules: [
+      rule('demo-r20', '20 m band', 14000000, 14350000, 'demo-20m'),
+      rule('demo-r40', '40 m band', 7000000, 7300000, 'demo-40m'),
+    ],
     buttons: [
       {
         id: 'demo-20m', title: '20 m', alt: 'Yagi + 20 m filter', style: STYLE.band,

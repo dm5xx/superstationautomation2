@@ -409,11 +409,10 @@ const MakeReal = {
     if (kind === 'device') {
       const buttons = cfg.buttons.filter((b) => usesDevice(b, id));
       const ids = new Set(buttons.map((b) => b.id));
-      const rules = cfg.flexRadios.reduce((n, r) => n + r.rules.filter((x) => ids.has(x.buttonId)).length, 0);
+      const rules = cfg.rules.filter((x) => ids.has(x.onButtonId) || ids.has(x.offButtonId)).length;
       return { buttons: buttons.length, rules };
     }
-    const radio = cfg.flexRadios.find((r) => r.id === id);
-    return { buttons: cfg.buttons.filter((b) => usesRadio(b, id)).length, rules: radio ? radio.rules.length : 0 };
+    return { buttons: cfg.buttons.filter((b) => usesRadio(b, id)).length, rules: cfg.rules.filter((x) => FlexRules.appliesTo(x, id)).length };
   },
 
   open(live, kind, item, { step = '' } = {}) {

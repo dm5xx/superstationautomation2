@@ -24,7 +24,8 @@ src/index.js CLI/Docker entry (env SSA_DATA_DIR, PORT, SSA_HOST, SSA_RELEASE_URL
 Core never requires adapters or server. node:crypto is only used in adapters.
 
 ## Persistence (data dir: SSA_DATA_DIR, default ./data, gitignored)
-- `config.json` {schemaVersion:6, devices, flexRadios, buttons, groups, settings:{updateCheck, simulator, notifications, network?}}.
+- `config.json` {schemaVersion:7, devices, flexRadios, rules, buttons, groups, settings:{updateCheck, simulator, notifications, network?}}.
+  v6 -> v7 (listener) moves the rules of the radios into the top-level list `rules`, radios get enabled:true.
   v5 -> v6 (phase 11) adds pos:null to every device and Flex radio.
   v4 -> v5 adds per device heartbeatMs 5000, failLimit 3, offlineAfterMs 30000, offlineButtonId/onlineButtonId null and
   settings.notifications {webhooks:[]}. v3 -> v4
@@ -48,7 +49,9 @@ Core never requires adapters or server. node:crypto is only used in adapters.
 - device {id, name, kind:'dc3', host, port, transport:'ws'|'http', banks 1-64, txSource:'none'|'ptt', holdMs, simulated,
   heartbeatMs 1000-60000, failLimit 1-10, offlineAfterMs 0-3600000, offlineButtonId|null (must not switch the device
   itself, steps + errorSteps), onlineButtonId|null, pos: {x, y} 0-1 | null (Overview place, null = automatic)}
-- flexRadio {id, name, host, port, settleMs, quietMs, rulesEnabled, simulated, pos, rules:[{id, name, minHz, maxHz (inclusive), buttonId}]}
+- flexRadio {id, name, host, port, settleMs, quietMs, enabled (in service), rulesEnabled, simulated, pos}, at most 8 (Limits)
+- rules (no limit, order = priority): {id, name, enabled, radioIds [..]|null (all), slices 'tx'|['A'..'H'], rxAnt, txAnt
+  ('' = any), minHz, maxHz (inclusive), onButtonId, offButtonId|null}. Matching helpers: core/shared/FlexRules.js (UI too)
   (Flex as TX source of a device is derived from the rule chains by flexMembership, not stored on the device)
 - button {id, title, alt, style:{accent,bg,fg #rrggbb}, steps[1..200], errorSteps[]}
 - step: every step has delayMs (wait AFTER the step).
@@ -120,10 +123,19 @@ FlexConnection (TCP 4992) -> FlexRegistry (info: online, usable, interlock, ssaR
 - InterlockCoordinator: counted per radio, commands per radio serialized; last release + settleMs -> ready; re-sends
   not_ready after a reconnect while held. Engine: one session per live run (incl. rollback, error chain), released
   in #finish. BankSwitcher: per command.
-- FrequencyRuleEngine: first rule containing the TX hz; fires after quietMs in that rule; no refire while the same
-  rule stays; leaving all ranges resets; offline/disabled resets (connect and switching on count as entering);
-  a moment without TX slice does not reset. engine.fire(buttonId, {source:'flex-rule', user:'<radio> rule "<name>"'}).
-  setEnabled() saves config + logs 'flex-rules'; firing logs 'flex-rule'.
+- Listener (config v7, decisions 2026-12-28 in progress.md):
+  FlexConnection.sliceList -> FrequencyRuleEngine (which rule) -> RuleSwitcher (OFF, wait, ON) -> engine.fire
+  - FrequencyRuleEngine: per radio one channel for the TX slice and one per slice index; first matching rule wins, quietMs
+    per channel, the slice moved last wins, no refire while the rule stays. Offline, rules off and out of service
+    reset (connecting and switching on count as entering: slices are collected for quietMs, then ONE rule is asked for:
+    the one that is on, else TX slice, else lowest index); a moment without TX slice does not.
+  - RuleSwitcher: per radio OFF of the active rule, engine.whenDone(runId), then ON. Never both at once: the conflict
+    rule of the engine would abort and roll back the OFF run. Only the newest target counts; OFF failed = no ON + warning.
+    Before the ON a slice must still match the rule. forget() cancels runs that still wait (engine.cancelWaiting).
+  - flexMembership: devices of ON and OFF buttons (main + error chain); radios out of service are no TX source,
+    disabled rules still count.
+  - RadioService.setInService: 409 while the radio transmits, an interlock is held or the settle time runs. A run
+    that gets the interlock during the save: FlexRegistry keeps the connection (`leaving`) until it is free.
 - Flex step: one command, fails unless code 0 (5 s timeout), not through TxGuard; dry run only checks online.
   Flex check sample {txHz, mode, tx}; needs a usable radio.
 
@@ -302,7 +314,8 @@ GET /api/log (days), GET /api/log/:day.
 Phase 3: POST /api/devices/:id/switch {bank, pin, on | value, override?} (bank.switch), POST /api/runs/:id/override
 {deviceId} (tx.override), GET /api/snapshots, GET /api/snapshots/:name, POST /api/snapshots {name, devices, overwrite?}
 (snapshot.save), DELETE /api/snapshots/:name (snapshot.save), POST /api/snapshots/:name/load|test (snapshot.load).
-Phase 4: GET /api/flex (radios + rule {fired, pending}), PUT /api/flex/:id/rules {enabled} (flex.rules).
+Phase 4: GET /api/flex (radios + rule {fired, pending, slices} + fires = last 10), PUT /api/flex/:id/rules {enabled} and
+/api/flex/:id/enabled {enabled} (flex.rules). PUT /api/config takes up to 32 MiB (many rules).
 Phase 5: GET /execute (token), GET/POST /api/tokens, PUT/DELETE /api/tokens/:id {.., regenerate?} (tokens.manage; GET
 also returns server {now, timeZone, offsetMin}), GET /api/backup (attachment), POST /api/backup/preview|restore {backup}
 (backup.manage), POST /api/discovery/scan {flex} (config.write), GET /api/update (any user), POST /api/update/check
@@ -327,8 +340,9 @@ Dashboard: groups fold state in localStorage `ssa.fold.<id>`, fire/test, run pan
 DevicesCard, GroupsCard, ButtonsCard), js/editor.js (ButtonEditor: colors, step cards, dc3 tiles = ShiftHelper,
 free text via StepText.parseCommand, sub-chain checks/conditions, Save, Test via POST /api/chains/test and live run
 updates), js/log.js (LogView), js/devices.js (BankView: device blocks, bank cards with fold state `ssa.bfold.<id>.<bank>`,
-relay keys, 409 override -> dialog), js/flex.js (FlexView: radio state, rules toggle (flex.rules), radio + rule
-forms for admin), js/snapshots.js (SnapshotView: save form with device picks, list with values,
+relay keys, 409 override -> dialog), js/flex.js (FlexView: radio state, radio form for admin),
+js/listener.js (ListenerView: radios with both switches (flex.rules), filter in localStorage `ssa.ruleFilter`, rule table in
+blocks of 200, rule form, one rule per band), js/snapshots.js (SnapshotView: save form with device picks, list with values,
 test/load -> run in the dashboard panel, delete), js/system.js (DiscoveryDialog "Find devices" -> DevicesCard.edit /
 FlexView.editRadio with a preset; TokensCard (admin): token in plain text + Copy (clipboard, else select), on/off,
 validity (datetime-local <-> ISO), weekday chips + time windows; BackupCard: download via location.href, restore =

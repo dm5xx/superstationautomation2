@@ -39,11 +39,11 @@ test('cross references: unknown device, radio, button; duplicate ids', () => {
   c.buttons[0].steps[0].deviceId = 'nope';
   c.buttons[0].steps[2].radioId = 'nope';
   c.groups[0].buttonIds.push('missing');
-  c.flexRadios[0].rules[0].buttonId = 'missing';
+  c.rules[0].onButtonId = 'missing';
   c.devices[1].id = 'remotius';
   assert.deepStrictEqual(paths(c).sort(), [
     'buttons[0].steps[0].deviceId', 'buttons[0].steps[2].radioId', 'devices[1].id',
-    'flexRadios[0].rules[0].buttonId', 'groups[0].buttonIds[1]',
+    'groups[0].buttonIds[1]', 'rules[0].onButtonId',
   ]);
 });
 
@@ -93,9 +93,9 @@ test('sub-chains and error chains cannot be empty or nested wrongly', () => {
 
 test('frequency rule range and colors', () => {
   const c = validConfig();
-  c.flexRadios[0].rules[0].maxHz = 14000000;
+  c.rules[0].maxHz = 14000000;
   c.buttons[0].style.accent = 'red';
-  assert.deepStrictEqual(paths(c), ['flexRadios[0].rules[0].maxHz', 'buttons[0].style.accent']);
+  assert.deepStrictEqual(paths(c), ['buttons[0].style.accent', 'rules[0].maxHz']);
 });
 
 test('assertValid throws a ValidationError listing the issues', () => {
@@ -126,10 +126,10 @@ test('migrations run step by step and refuse newer or unversioned documents', ()
   assert.throws(() => m.run({ schemaVersion: 4 }), /newer than this software/);
   assert.throws(() => m.run({}), /schemaVersion missing/);
   assert.throws(() => new Migrations('gap', 3, { 1: (d) => d }).run({ schemaVersion: 1 }), /no migration from schemaVersion 2/);
-  assert.strictEqual(configMigrations.current, 6);
+  assert.strictEqual(configMigrations.current, 7);
 });
 
-test('config migration 1 -> 6 adds rulesEnabled (off), settings, simulated (false) + simulator page port, keeps the rest', () => {
+test('config migration 1 -> 7 adds rulesEnabled (off), settings, simulated (false) + simulator page port, keeps the rest', () => {
   const v1 = validConfig();
   v1.schemaVersion = 1;
   delete v1.flexRadios[0].rulesEnabled;
@@ -137,7 +137,7 @@ test('config migration 1 -> 6 adds rulesEnabled (off), settings, simulated (fals
   for (const x of [...v1.devices, ...v1.flexRadios]) { delete x.simulated; delete x.pos; }
   for (const d of v1.devices) for (const k of Object.keys(DEVICE_LINK_DEFAULTS)) delete d[k];
   const { doc } = configMigrations.run(v1);
-  assert.strictEqual(doc.schemaVersion, 6);
+  assert.strictEqual(doc.schemaVersion, 7);
   assert.ok([...doc.devices, ...doc.flexRadios].every((x) => x.pos === null));
   assert.strictEqual(doc.flexRadios[0].rulesEnabled, false);
   assert.deepStrictEqual(doc.settings, { updateCheck: true, simulator: { controlPort: 15900 }, notifications: { webhooks: [] } });

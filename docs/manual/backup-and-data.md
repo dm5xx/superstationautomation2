@@ -35,7 +35,7 @@ it and press **Restore**.
 You can save parts of your station as a file and load them into another SSA² (or into the same one later):
 
 - **Export all chains**: every button and group.
-- **Export devices + network**: your relay boards and Flex radios, and the network setting.
+- **Export devices + network**: your relay boards, Flex radios with the listener rules, and the network setting.
 - A **single button**: press **Export** in the button list (Settings > Buttons).
 - A **single snapshot**: press **Export** on the Snapshots tab.
 

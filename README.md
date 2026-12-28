@@ -138,7 +138,7 @@ it has one. Details: [Buttons and chains](docs/manual/chains.md).
    **Runs** you see who started it, for example `FLEX demo rule "40 m band"`.
 
 A rule fires only once while the radio stays in its range, so turning the VFO knob across a band does not switch
-anything. See [FlexRadio and band rules](docs/manual/flex.md).
+anything. See [The Listener](docs/manual/listener.md).
 
 ### Example 4: Make your own button for 15 m
 

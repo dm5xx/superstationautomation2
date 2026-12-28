@@ -389,7 +389,8 @@ test('guided first start: network, simulated device, simulated radio, band switc
 
   const cfg = await cfgOf(page);
   expect(cfg.devices.map((d) => [d.id, d.simulated, d.banks, d.host])).toEqual([['antenna-switch', true, 2, '127.0.0.1']]);
-  expect(cfg.flexRadios.map((r) => [r.id, r.simulated, r.rulesEnabled, r.rules.length])).toEqual([['flex-sim', true, true, 0]]);
+  expect(cfg.flexRadios.map((r) => [r.id, r.simulated, r.enabled, r.rulesEnabled])).toEqual([['flex-sim', true, true, true]]);
+  expect(cfg.rules).toEqual([]);
   expect(cfg.buttons.map((b) => [b.id, b.steps.length])).toEqual([['20-m', 2]]);
   expect(cfg.settings.network.lan).toBe(true);
   expect(cfg.settings.network.port).toBe((await (await page.request.get('/api/network')).json()).port);
@@ -533,8 +534,8 @@ test('token wizard: "Emergency stop key" ticks only stop; Flex rule form fills a
   await page.click('#tokWizardNext');
   await expect(page.locator('#tokRows tr[data-token="Stop key"] .tokrights')).toHaveText('emergency stop');
 
-  await page.click('#tabs button[data-tab="flex"]');
-  await page.click('#flexList button:has-text("New rule")');
+  await page.click('#tabs button[data-tab="listener"]');
+  await page.click('#ruleAdd');
   await page.selectOption('#rBand', { label: '20 m' });
   await expect(page.locator('#rName')).toHaveValue('20 m');
   await expect(page.locator('#rMin')).toHaveValue('14');
@@ -542,8 +543,8 @@ test('token wizard: "Emergency stop key" ticks only stop; Flex rule form fills a
   await expect(page.locator('#rButton')).toHaveValue('20-m');
   await page.click('dialog[open] button.p');
   await expect(page.locator('dialog[open]')).toHaveCount(0);
-  const rules = (await cfgOf(page)).flexRadios[0].rules;
-  expect(rules.map((r) => [r.name, r.minHz, r.maxHz, r.buttonId])).toEqual([['20 m', 14000000, 14350000, '20-m']]);
+  const rules = (await cfgOf(page)).rules;
+  expect(rules.map((r) => [r.name, r.minHz, r.maxHz, r.onButtonId])).toEqual([['20 m', 14000000, 14350000, '20-m']]);
 });
 
 test('recovery page: data newer than the software -> list with the matching backup, admin restores, SSA² starts', async ({ page }) => {
@@ -555,7 +556,7 @@ test('recovery page: data newer than the software -> list with the matching back
   const { ScryptHasher } = require('../src/adapters/ScryptHasher');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ssa2-recovery-'));
   const write = (n, d) => fs.writeFileSync(path.join(dir, n), JSON.stringify(d));
-  const cfg = { ...validConfig(), devices: [], flexRadios: [], buttons: [], groups: [] };
+  const cfg = { ...validConfig(), devices: [], flexRadios: [], rules: [], buttons: [], groups: [] };
   write('config.json', cfg);
   write('users.json', { schemaVersion: 1, users: [{ name: 'admin', role: 'admin', hash: await new ScryptHasher().hash('geheim123') }] });
   write('meta.json', { schemaVersion: 1, appVersion: '0.5.0' });

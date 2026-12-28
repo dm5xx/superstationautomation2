@@ -41,7 +41,7 @@ async function applyConfig(live, fn) {
  * Puts a dialog result into `list` by id (user decision 2026-12-16, several admins at once): `original` is the
  * item as the dialog opened it, null for a new one. Refused (the dialog stays open) when that item was changed or
  * deleted by someone else meanwhile, or when a new id was taken meanwhile. Fields in `keep` are taken from the
- * current item and not compared (e.g. the Overview place, rules switched in the Flex tab).
+ * current item and not compared (e.g. the Overview place, the switches of a radio on the Listener tab).
  */
 function putItem(list, item, original, { what = 'item', keep = [] } = {}) {
   const i = list.findIndex((x) => x.id === (original ? original.id : item.id));
@@ -344,7 +344,7 @@ class ButtonsCard {
     const cfg = this.live.config;
     const users = [
       ...cfg.devices.filter((d) => d.offlineButtonId === b.id || d.onlineButtonId === b.id).map((d) => `device ${d.name}`),
-      ...cfg.flexRadios.flatMap((r) => r.rules.filter((x) => x.buttonId === b.id).map((x) => `rule "${x.name}" of ${r.name}`)),
+      ...cfg.rules.filter((x) => x.onButtonId === b.id || x.offButtonId === b.id).map((x) => `rule "${x.name}"`),
     ];
     if (users.length) {
       Toast.show(`${b.title} is used by: ${users.join(', ')}. Change those first.`, 'warn', 7000);

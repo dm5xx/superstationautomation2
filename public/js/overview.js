@@ -129,14 +129,15 @@ class OverviewView {
     const st = n.st || {};
     if (n.kind === 'flex') {
       const online = Boolean(st.online);
+      const away = n.cfg.enabled ? 'offline' : 'out of service';
       const tx = st.transmitting;
       const freq = st.txHz ? `${fmtMHz(st.txHz)} ${st.mode || ''}`.trim() : '';
       return {
         line: !online ? 'off' : tx ? 'tx' : 'ok',
         dot: !online || !st.usable ? 'unknown' : tx ? 'tx' : 'idle',
-        label: online ? (tx ? 'TX' : '') : 'offline',
-        sub: online ? `${freq || 'no TX slice'}${st.interlock ? ` · ${st.interlock}` : ''}` : 'offline',
-        title: `${n.cfg.name} (FlexRadio): ${online ? `online${freq ? `, TX ${freq}` : ''}, interlock ${st.interlock || '?'}, rules ${st.rulesEnabled ? 'on' : 'off'}` : 'offline'}`,
+        label: online ? (tx ? 'TX' : '') : away,
+        sub: online ? `${freq || 'no TX slice'}${st.interlock ? ` · ${st.interlock}` : ''}` : away,
+        title: `${n.cfg.name} (FlexRadio): ${online ? `online${freq ? `, TX ${freq}` : ''}, interlock ${st.interlock || '?'}, rules ${st.rulesEnabled ? 'on' : 'off'}` : away}`,
       };
     }
     const tx = st.tx || 'idle';

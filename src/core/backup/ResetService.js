@@ -37,9 +37,9 @@ class ResetService {
       cfg.buttons = [];
       cfg.groups = [];
       for (const d of cfg.devices) Object.assign(d, { offlineButtonId: null, onlineButtonId: null });
-      for (const r of cfg.flexRadios) r.rules = [];
+      cfg.rules = [];
     } else if (area === 'devices') {
-      Object.assign(cfg, { devices: [], flexRadios: [], buttons: [], groups: [] });
+      Object.assign(cfg, { devices: [], flexRadios: [], rules: [], buttons: [], groups: [] });
       delete cfg.settings.network;
     } else {
       cfg = emptyConfig();

@@ -39,7 +39,7 @@ class FlexConnection extends EventEmitter {
     this.online = false;
     this.interlock = null; // last interlock state of the radio (READY, PTT_REQUESTED, TRANSMITTING, ...)
     this.interlockId = null; // own interlock on this connection
-    this.slices = new Map(); // index -> {hz, mode, tx, letter}
+    this.slices = new Map(); // index -> {hz, mode, tx, letter, rxAnt, txAnt}
     this.seq = 0;
     this.pending = new Map(); // seq -> {resolve, reject, timer}
     this.attempt = 0;
@@ -51,10 +51,15 @@ class FlexConnection extends EventEmitter {
 
   /** @returns {{index:number, letter:string|null, hz:number|null, mode:string|null}|null} */
   get tx() {
-    for (const [index, s] of this.slices) {
+    for (const { index, ...s } of this.sliceList) { // lowest index, the same one the listener rules use
       if (s.tx) return { index, letter: s.letter || null, hz: Number.isInteger(s.hz) ? s.hz : null, mode: s.mode || null };
     }
     return null;
+  }
+
+  /** Every open slice, by index. @returns {{index, letter, hz, mode, tx, rxAnt, txAnt}[]} */
+  get sliceList() {
+    return [...this.slices].sort((a, b) => a[0] - b[0]).map(([index, s]) => ({ index, ...s }));
   }
 
   start() {
@@ -207,13 +212,15 @@ class FlexConnection extends EventEmitter {
         if (this.slices.delete(index)) this.emit('state');
         return;
       }
-      const s = this.slices.get(index) || { hz: null, mode: null, tx: false, letter: null };
+      const s = this.slices.get(index) || { hz: null, mode: null, tx: false, letter: null, rxAnt: null, txAnt: null };
       if (f.RF_frequency !== undefined) {
         const mhz = Number(f.RF_frequency); // decimal separator is always "." (SmartSDR-TCPIP-API.md)
         if (Number.isFinite(mhz)) s.hz = Math.round(mhz * 1e6);
       }
       if (f.mode !== undefined) s.mode = f.mode;
       if (f.tx !== undefined) s.tx = f.tx === '1';
+      if (f.rxant !== undefined) s.rxAnt = f.rxant || null;
+      if (f.txant !== undefined) s.txAnt = f.txant || null;
       if (f.index_letter !== undefined) s.letter = f.index_letter;
       this.slices.set(index, s);
       this.emit('state');

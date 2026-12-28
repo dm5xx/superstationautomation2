@@ -51,8 +51,20 @@
     flex: {
       title: 'FlexRadio',
       text: ['SSA² connects to the radio over the SmartSDR API (TCP port 4992) and sees its TX frequency, mode and whether it transmits.',
-        'Frequency rules fire a button when the TX frequency enters a range, e.g. "20 m" switches antenna and filters for 20 m. While SSA² switches, the radio\'s interlock is held at "not ready", so it cannot transmit into a half-switched station.'],
+        'Rules on the Listener tab fire a button when the frequency enters a range. While SSA² switches, the radio\'s interlock is held at "not ready", so it cannot transmit into a half-switched station.'],
       manual: 'flex.md',
+    },
+    listener: {
+      title: 'Listener: radios',
+      text: ['SSA² listens to up to 8 FlexRadios at the same time. Each box shows the open slices of a radio, their frequency and antenna, and the rule a slice is in.',
+        'Switch "in service" off for a radio that is turned off: it then blocks no device. "rules automatic" stops only the rules of this radio.'],
+      manual: 'listener.md#the-radios',
+    },
+    'listener.rules': {
+      title: 'Listener: rules',
+      text: ['Each rule fires a button when a slice enters its frequency range. There is no limit on the number of rules. The list is also the priority: if two rules fit, the upper one wins.',
+        'The filter shows only the rules you look for, e.g. of one radio or one frequency range. It changes nothing in the rules.'],
+      manual: 'listener.md#find-rules-with-the-filter',
     },
     buttons: {
       title: 'Buttons (chains)',
@@ -204,14 +216,32 @@
     },
     'flex.quiet': {
       title: 'Rule quiet time',
-      text: ['A frequency rule fires only when the TX frequency has stayed inside its range for this long (default 500 ms). This avoids switching while you turn the VFO knob across a band.'],
-      manual: 'flex.md#band-rules',
+      text: ['A frequency rule fires only when the frequency has stayed inside its range for this long (default 500 ms). This avoids switching while you turn the VFO knob across a band.'],
+      manual: 'listener.md#what-a-rule-does',
     },
-    'flex.rule': {
+    // ---------- listener rules ----------
+    'listener.rule': {
       title: 'Frequency rule',
-      text: ['When the TX frequency of the radio enters the range From-To (MHz, "To" included), the chosen button fires. Pick a band to fill in the range of the IARU Region 1 band plan; check your own licence.',
+      text: ['When a slice of the radio enters the range From-To (MHz, "To" included) and stays there for the quiet time, the chosen button fires. Pick a band to fill in the range of the IARU Region 1 band plan; check your own licence.',
         'If ranges overlap, the first rule in the list wins.'],
-      manual: 'flex.md#band-rules',
+      manual: 'listener.md#what-a-rule-does',
+    },
+    'listener.slices': {
+      title: 'Which slice',
+      text: ['"The TX slice" follows the slice you transmit on, whichever letter it has. This is right for antennas and amplifiers.',
+        'With chosen slices the rule also follows a slice you only listen on, e.g. to switch a receive antenna. If several slices are in different rules, the one you moved last wins.'],
+      manual: 'listener.md#what-a-rule-does',
+    },
+    'listener.antenna': {
+      title: 'Antenna',
+      text: ['Optional: the rule only fits while the slice uses this antenna of the radio, e.g. ANT1. Empty means any antenna. The list offers the names your radios report right now.'],
+      manual: 'listener.md#what-a-rule-does',
+    },
+    'listener.off': {
+      title: 'OFF button',
+      text: ['Optional: this button runs before another rule of the same radio switches on. SSA² waits until it has finished. If it fails, the new rule is not switched on and you get a warning.',
+        'Leaving the range without entering another rule does not run it.'],
+      manual: 'listener.md#on-and-off-button',
     },
 
     // ---------- button editor ----------

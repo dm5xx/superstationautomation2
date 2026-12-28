@@ -158,6 +158,7 @@ class Shell {
     this.bankView = new BankView(this, this.live);
     this.snapshotView = new SnapshotView(this, this.live);
     this.flexView = new FlexView(this, this.live);
+    this.listenerView = new ListenerView(this, this.live);
     this.discovery = new DiscoveryDialog(this.devicesCard, this.flexView);
     this.tokensCard = new TokensCard(this);
     this.backupCard = new BackupCard(this);
@@ -249,7 +250,7 @@ class Shell {
   #badges() {
     const cfg = this.live.config;
     const devs = cfg ? cfg.devices : [];
-    const radios = cfg ? cfg.flexRadios : [];
+    const radios = cfg ? cfg.flexRadios.filter((r) => r.enabled) : []; // out of service: not in the header
     $('flexBadges').replaceChildren(...radios.map((r) => {
       const info = this.live.radios.get(r.id);
       const state = !info || !info.usable ? 'unknown' : info.transmitting ? 'tx' : 'idle';
@@ -317,6 +318,7 @@ class Shell {
     if (tab === 'devices') this.bankView.show(); else this.bankView.hide();
     if (tab === 'snapshots') this.snapshotView.show(); else this.snapshotView.hide();
     if (tab === 'flex') this.flexView.show(); else this.flexView.hide();
+    if (tab === 'listener') this.listenerView.show(); else this.listenerView.hide();
     if (tab === 'overview') this.overview.show(); else this.overview.hide();
   }
 }

@@ -61,6 +61,8 @@
  * @property {boolean} online     TCP connected and greeted (V/H)
  * @property {string|null} interlock  last interlock state of the radio (READY, PTT_REQUESTED, TRANSMITTING ...)
  * @property {RadioTx|null} tx    the slice with tx=1
+ * @property {{index:number, letter:string|null, hz:number|null, mode:string|null, tx:boolean, rxAnt:string|null,
+ *   txAnt:string|null}[]} sliceList  every open slice
  * @property {(text:string, opts?:{timeoutMs?:number}) => Promise<{code:number, hex:string, message:string}>} command
  *   rejects when offline or without answer; code 0 = success
  * @property {(ready:boolean) => Promise<void>} setInterlockReady  own ANT interlock; rejects on refusal

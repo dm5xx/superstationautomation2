@@ -88,7 +88,7 @@ test('status service: devices, Flex, runs, counters since start and today; no ho
     apiVersion: '1.0', apiState: 'ok', banks: [5, 6], tx: 'tx', ptt: { active: true, pttBanks: [0], flex: ['flex'] },
   });
   assert.deepStrictEqual(st.flex[0], {
-    id: 'flex', name: 'FLEX-6600', simulated: false, online: true, usable: true, txHz: 14200000, mode: 'USB',
+    id: 'flex', name: 'FLEX-6600', simulated: false, enabled: true, online: true, usable: true, txHz: 14200000, mode: 'USB',
     transmitting: true, interlock: 'TRANSMITTING', ssaReady: true, rulesEnabled: true, rule: { fired: 'r20', pending: null },
   });
   assert.deepStrictEqual([st.runs.active.map((r) => r.id), st.runs.last.map((r) => r.id)], [['r1'], ['r0', 'rc', 're']], 'test runs are left out');
@@ -142,7 +142,7 @@ async function station(t) {
   const cfg = validConfig();
   cfg.buttons[0].steps = [pin('remotius', 0, 1, true, 60000)];
   cfg.buttons[0].errorSteps = [];
-  cfg.flexRadios[0].rules = []; // the radio is offline here: as a TX source it would make remotius "unknown"
+  cfg.rules = []; // the radio is offline here: as a TX source it would make remotius "unknown"
   assert.strictEqual((await admin.call('PUT', '/api/config', { revision: 1, config: cfg })).status, 200);
   await admin.call('POST', '/api/users', { name: 'op', password: 'bediener1', role: 'operator' });
   const op = client(base);
