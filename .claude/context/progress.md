@@ -504,4 +504,7 @@ Plan: `plan-ssa2.md`. Phase 0 done (../station-sim, tag v0.1.0).
   (npm start, Docker with an older compose.yml).
 - Dashboard: a button is gray with the reason as tooltip when its chain would certainly fail now. Own choices: TX does not make it gray
   (TX queue), "test" stays usable, a click on a gray button only shows the reason; /execute and rules are unchanged.
+- Lit button = relays are as its chain leaves them (state, not "last pressed"; no strand field, user chose this 2026-12-28).
+- Runs card: bottom of the dashboard, folded even with runs in it, at most 5 (active ones always); own choice: the heading says
+  "1 running" / "1 waiting for TX". UI specs open it with web-tests/tabs.js runsOpen().
 - Playwright: every call starts all three web servers, so never run the projects as separate parallel calls: one call with --workers=3.

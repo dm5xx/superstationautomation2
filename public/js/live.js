@@ -7,7 +7,7 @@ const fmtMHz = (hz) => (Number.isInteger(hz) ? (hz / 1e6).toFixed(6).replace(/(\
 /**
  * Store + /live client. Events (CustomEvent, detail): 'link' (state 'online'|'connecting'|'offline'),
  * 'devices' (devices or TX states changed), 'radios', 'runs', 'run' (run), 'warning' (text), 'notice' (text), 'config' (config),
- * 'blocked' (buttons whose chain would fail now), 'loggers' (contest loggers changed), 'loggedout', 'update' (UpdateChecker state), 'simulator' (built-in simulator state).
+ * 'buttons' (blocked / active buttons), 'loggers' (contest loggers changed), 'loggedout', 'update' (UpdateChecker state), 'simulator' (built-in simulator state).
  */
 class Live extends EventTarget {
   constructor() {
@@ -18,7 +18,7 @@ class Live extends EventTarget {
     this.radios = new Map(); // id -> {id, name, online, usable, interlock, ssaReady, tx, slices, transmitting, enabled, rule}
     this.runs = new Map(); // id -> public run object
     this.queued = 0;
-    this.blocked = {}; // button id -> {text, pin?}: its chain would fail now
+    this.buttons = { blocked: {}, active: [] }; // blocked: id -> {text, pin?}, the chain would fail now; active: ids, relays are as the chain leaves them
     this.simulator = null; // {status, controlUrl, error, devices, radios}
     this.loggers = { state: null, at: 0 }; // contest loggers: LoggerRegistry.state() with rules, and when it came (Date.now)
     this.config = null;
@@ -181,13 +181,13 @@ class Live extends EventTarget {
         this.radios = new Map((m.radios || []).map((r) => [r.id, r]));
         this.runs = new Map(m.runs.map((r) => [r.id, r]));
         this.queued = m.queued;
-        this.blocked = m.blocked || {};
+        if (m.buttons) this.buttons = m.buttons;
         this.loggers = { state: m.loggers || null, at: Date.now() };
         this.emit('devices');
         this.emit('radios');
         this.emit('loggers');
         this.emit('runs');
-        this.emit('blocked');
+        this.emit('buttons');
         if (m.update) this.emit('update', m.update);
         this.simulator = m.simulator || null;
         this.emit('simulator', this.simulator);
@@ -219,9 +219,9 @@ class Live extends EventTarget {
         this.#trim();
         this.emit('run', m.run);
         break;
-      case 'blocked':
-        this.blocked = m.blocked;
-        this.emit('blocked');
+      case 'buttons':
+        this.buttons = m.buttons;
+        this.emit('buttons');
         break;
       case 'warning':
         this.emit('warning', m.text);

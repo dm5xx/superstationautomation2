@@ -58,7 +58,7 @@ const { addSystemRoutes } = require('../server/SystemRoutes');
 const { addSimulatorRoutes } = require('../server/SimulatorRoutes');
 const { addNotifyRoutes } = require('../server/NotifyRoutes');
 const { ChainForecast } = require('../core/exec/ChainForecast');
-const { BlockedButtons } = require('../core/exec/BlockedButtons');
+const { ButtonStates } = require('../core/exec/ButtonStates');
 const { RestartService } = require('../core/system/RestartService');
 const { LiveHub } = require('../server/LiveHub');
 const pkg = require('../../package.json');
@@ -187,7 +187,7 @@ async function createStation({
   const restarter = new RestartService({ restart, installer, engine, guard, config, radios });
   applyDevices(config.get());
   config.onChange((cfg) => applyDevices(cfg));
-  const blocked = new BlockedButtons({ forecast: new ChainForecast({ devices, guard, radios }), config, devices, guard, radios, timer, onError: log });
+  const buttonStates = new ButtonStates({ forecast: new ChainForecast({ devices, guard, radios }), config, devices, guard, radios, timer, onError: log });
 
   const router = buildApiRoutes({ health, users, sessions, throttle, config, audit });
   addExecRoutes(router, { devices, guard, engine, config, runLog });
@@ -203,7 +203,7 @@ async function createStation({
   addNotifyRoutes(router, { notifier, watch, devices });
   addDataRoutes(router, { backups, backup, transfer, reset, clone, tokens, throttle: new LoginThrottle(clock), audit });
   const server = new HttpServer({ router, publicDir, sessions, users, sharedFiles: SHARED_FILES, sharedDirs: SHARED_DIRS, log });
-  const live = new LiveHub({ httpServer: server, devices, radios, programs, rules, loggers, loggerRules, guard, engine, config, updates, simulator, watch, blocked, log });
+  const live = new LiveHub({ httpServer: server, devices, radios, programs, rules, loggers, loggerRules, guard, engine, config, updates, simulator, watch, buttonStates, log });
   users.onChange(() => live.recheckNow()); // after the sessions were ended (listener above): close their sockets now
   updates.start();
   return {
@@ -224,7 +224,7 @@ async function createStation({
       const httpClosed = server.close();
       updates.stop();
       live.close();
-      blocked.close();
+      buttonStates.close();
       rules.close();
       loggerRules.close();
       await loggers.close();

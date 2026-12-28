@@ -103,12 +103,12 @@
     </div>
   </section>
   <section id="tab-dashboard">
-    <div class="card" id="runs" hidden>
-      <h2 data-help-at="runs">Runs <button class="x mini" id="runsClear" title="Hide the finished runs">Clear finished</button></h2>
-      <div id="runList"></div>
-    </div>
     <div id="groups"></div>
     <div class="card" id="dashEmpty" hidden><h2>Dashboard</h2><p class="l">No buttons yet. An admin creates devices and buttons under Settings.</p></div>
+    <div class="card" id="runs" hidden>
+      <h2 data-help-at="runs">Runs <span class="l" id="runsNow"></span> <button class="x mini" id="runsClear" title="Hide the finished runs">Clear finished</button></h2>
+      <div id="runList"></div>
+    </div>
   </section>
   <section id="tab-devices">
     <p data-help-at="bankview" class="l" id="bankHint">One click switches one relay. While a device transmits (or is in TX hold) clicks are refused.</p>

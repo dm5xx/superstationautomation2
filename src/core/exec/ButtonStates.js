@@ -4,17 +4,18 @@ const { EventEmitter } = require('node:events');
 const SETTLE_MS = 100; // relay states arrive in bursts while a chain runs
 
 /**
- * The buttons whose chain would fail now, kept up to date from the devices, radios, TX states and the configuration.
- * Event 'change' (blocked) only when something changed.
+ * What the dashboard shows on the buttons, kept up to date from the devices, radios, TX states and the configuration:
+ * blocked = the chain would fail now (gray), active = the relays are as the chain leaves them (lit).
+ * Event 'change' (state) only when something changed.
  */
-class BlockedButtons extends EventEmitter {
+class ButtonStates extends EventEmitter {
   /** @param {{forecast:import('./ChainForecast').ChainForecast, config, devices, guard, radios, timer:import('../ports').ITimer, onError?:(m:string)=>void}} deps */
   constructor({ forecast, config, devices, guard, radios, timer, onError = () => {} }) {
     super();
     Object.assign(this, { forecast, config, timer, onError });
     this.waiting = false;
     this.closing = new AbortController();
-    this.blocked = this.#compute();
+    this.current = this.#compute();
     const later = () => this.#later();
     devices.on('device', later);
     devices.on('removed', later);
@@ -24,9 +25,9 @@ class BlockedButtons extends EventEmitter {
     this.unsubscribe = config.onChange(later);
   }
 
-  /** @returns {Object<string, {text:string, pin?:object}>} button id -> reason */
+  /** @returns {{blocked:Object<string, {text:string, pin?:object}>, active:string[]}} button id -> reason; button ids */
   state() {
-    return this.blocked;
+    return this.current;
   }
 
   close() {
@@ -40,20 +41,21 @@ class BlockedButtons extends EventEmitter {
     this.timer.sleep(SETTLE_MS, this.closing.signal).then(() => {
       this.waiting = false;
       const next = this.#compute();
-      if (JSON.stringify(next) === JSON.stringify(this.blocked)) return;
-      this.blocked = next;
+      if (JSON.stringify(next) === JSON.stringify(this.current)) return;
+      this.current = next;
       this.emit('change', next);
-    }).catch((e) => { if (!this.closing.signal.aborted) this.onError(`blocked buttons: ${e.message}`); });
+    }).catch((e) => { if (!this.closing.signal.aborted) this.onError(`button states: ${e.message}`); });
   }
 
   #compute() {
-    const out = {};
+    const out = { blocked: {}, active: [] };
     for (const b of this.config.get().buttons) {
       const reason = this.forecast.blocker(b.steps);
-      if (reason) out[b.id] = reason;
+      if (reason) out.blocked[b.id] = reason;
+      if (this.forecast.active(b.steps)) out.active.push(b.id);
     }
     return out;
   }
 }
 
-module.exports = { BlockedButtons };
+module.exports = { ButtonStates };

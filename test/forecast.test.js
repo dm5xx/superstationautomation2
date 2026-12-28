@@ -1,5 +1,5 @@
 'use strict';
-// Gray dashboard buttons: ChainForecast (would the chain fail now?) and BlockedButtons / LiveHub (kept up to date).
+// Gray dashboard buttons: ChainForecast (would the chain fail now?) and ButtonStates / LiveHub (kept up to date).
 // The band buttons of two stations are compared with real runs from every state in two-stations.test.js.
 const test = require('node:test');
 const assert = require('node:assert');
@@ -96,7 +96,29 @@ test('forecast: Flex radio offline or its check not met', () => {
   assert.match(setup(null).why(cmd), /not configured/);
 });
 
-test('blocked buttons: pushed to the browsers when a relay changes, only when something changed', async (t) => {
+test('active: the relays are as the chain leaves them; only the last command per relay counts', () => {
+  const h = setup();
+  const on = (...steps) => h.f.active(steps);
+  h.values('a', 0b0100, 8);
+  assert.strictEqual(on(pin('a', 0, 2, true)), true);
+  assert.strictEqual(on(pin('a', 0, 2, true), pin('a', 1, 3, false)), false);
+  assert.strictEqual(on(pin('a', 0, 2, true), off('a', 1, [0, 1])), true);
+  assert.strictEqual(on(bankStep('a', 0, 0), pin('a', 0, 2, true)), true, 'all off first, then this one');
+  assert.strictEqual(on(pin('a', 0, 5, true), pin('a', 0, 5, false)), true, 'a pulse');
+  assert.strictEqual(on(bankStep('a', 0, 0b0110)), false);
+  assert.strictEqual(on(relay('a', 0, 2, false), pin('a', 0, 2, true)), true, 'a check asks for the time before the run');
+  assert.strictEqual(on(relay('a', 0, 2, true)), false, 'no relay step: nothing to say');
+  const only = (cond) => ({ ...pin('a', 1, 0, true), onlyIf: [cond] });
+  assert.strictEqual(on(pin('a', 0, 2, true), only({ bank: 0, pin: 2, on: false })), true, 'the step is left out');
+  assert.strictEqual(on(pin('a', 0, 2, true), only({ bank: 0, pin: 2, on: true })), false);
+  assert.strictEqual(on(only({ bank: 0, pin: 2, on: false })), false, 'every step left out');
+  h.conns.n.setLink(false);
+  assert.strictEqual(on(pin('a', 0, 2, true), pin('n', 0, 1, true)), false, 'state of the other board not known');
+  assert.strictEqual(on(pin('a', 0, 2, true), only({ deviceId: 'n', bank: 0, pin: 2, on: true })), false);
+  assert.strictEqual(on(pin('a', 9, 2, false)), false, 'no such bank');
+});
+
+test('button states: pushed to the browsers when a relay changes, only when something changed', async (t) => {
   const { app, port, admin, conns } = await appHarness(t);
   const cfg = { ...emptyConfig(), devices: [dev('a', { txSource: 'none' })], buttons: [btn('x', [relay('a', 1, 3, false), pin('a', 0, 1, true)])] };
   await app.config.replace(cfg);
@@ -104,17 +126,17 @@ test('blocked buttons: pushed to the browsers when a relay changes, only when so
   const got = [];
   const ws = new WebSocket(`ws://127.0.0.1:${port}/live`, { headers: { Cookie: cookie } });
   t.after(() => ws.terminate());
-  ws.on('message', (m) => { const d = JSON.parse(m); if (d.blocked) got.push(d); });
+  ws.on('message', (m) => { const d = JSON.parse(m); if (d.buttons) got.push(d); });
   const until = async (fn, what) => { for (let i = 0; i < 200; i++) { if (fn()) return; await new Promise((r) => { setTimeout(r, 20); }); } assert.fail(what); };
   await until(() => got.length, 'hello');
-  assert.deepStrictEqual([got[0].type, got[0].blocked], ['hello', {}]);
+  assert.deepStrictEqual([got[0].type, got[0].buttons], ['hello', { blocked: {}, active: [] }]);
   const set = (v) => { conns.a.status = { ...conns.a.status, values: v }; conns.a.emit('status', conns.a.status); };
   set([0, 8]);
   await until(() => got.length === 2, 'blocked');
-  assert.deepStrictEqual(got[1], { type: 'blocked', blocked: { x: { text: 'A: bank 1: pin 3 is on', pin: { deviceId: 'a', bank: 1, pin: 3, on: true } } } });
+  assert.deepStrictEqual(got[1], { type: 'buttons', buttons: { blocked: { x: { text: 'A: bank 1: pin 3 is on', pin: { deviceId: 'a', bank: 1, pin: 3, on: true } } }, active: [] } });
   set([1, 8]); // another relay: same result, no message
-  set([1, 0]);
+  set([2, 0]);
   await until(() => got.length === 3, 'free again');
-  assert.deepStrictEqual(got[2].blocked, {});
+  assert.deepStrictEqual(got[2].buttons, { blocked: {}, active: ['x'] });
   assert.ok(admin);
 });

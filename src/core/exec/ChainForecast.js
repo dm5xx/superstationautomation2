@@ -42,6 +42,47 @@ class ChainForecast {
     }
   }
 
+  /**
+   * Tells whether the relays are now as this chain leaves them (user decision 2026-12-28: such a button is lit). Only the
+   * last command for each relay counts, steps whose onlyIf does not hold now are left out. Checks, web addresses and Flex
+   * commands say nothing about relays: a chain without a relay step is never active. Neither is one that depends on a
+   * device without a known state.
+   * @returns {boolean}
+   */
+  active(steps) {
+    const now = new Map(); // relay states while going through the chain
+    const goal = new Map(); // 'device:bank' -> {mask, value}: relays the chain sets and how it leaves them
+    const real = (id, bank) => {
+      const d = this.devices.info(id);
+      const v = d && d.online && d.status ? d.status.values[bank] : undefined;
+      return Number.isInteger(v) ? v : null;
+    };
+    for (const step of steps) {
+      if (step.type !== 'dc3') continue;
+      const states = (step.onlyIf || []).map((c) => {
+        const key = `${c.deviceId || step.deviceId}:${c.bank}`;
+        const v = now.has(key) ? now.get(key) : real(c.deviceId || step.deviceId, c.bank);
+        return v === null ? null : Boolean(v & (1 << c.pin)) === c.on;
+      });
+      if (states.includes(false)) continue;
+      const key = `${step.deviceId}:${step.bank}`;
+      const before = now.has(key) ? now.get(key) : real(step.deviceId, step.bank);
+      if (before === null || states.includes(null)) return false;
+      const { mask, value } = ChainForecast.#target(step);
+      const g = goal.get(key) || { mask: 0, value: 0, real: before };
+      goal.set(key, { mask: g.mask | mask, value: (g.value & ~mask) | value, real: g.real });
+      now.set(key, (before & ~mask) | value);
+    }
+    return goal.size > 0 && [...goal.values()].every((g) => (g.real & g.mask) === g.value);
+  }
+
+  /** Relays a step sets (mask) and how (value). */
+  static #target(step) {
+    if (step.action === 'bank') return { mask: ALL, value: step.value };
+    const mask = (step.action === 'off' ? step.pins : [step.pin]).reduce((m, p) => m | (1 << p), 0);
+    return { mask, value: step.action === 'pin' && step.on ? mask : 0 };
+  }
+
   #step(step, w) {
     if (step.type === 'dc3') this.#relays(step, w);
     else if (step.type === 'flex') {
@@ -99,10 +140,7 @@ class ChainForecast {
 
   /** Bank after a relay step. */
   static #switched(b, step) {
-    if (step.action === 'bank') return { value: step.value, known: ALL };
-    const pins = step.action === 'off' ? step.pins : [step.pin];
-    const mask = pins.reduce((m, p) => m | (1 << p), 0);
-    const value = step.action === 'pin' && step.on ? mask : 0;
+    const { mask, value } = ChainForecast.#target(step);
     const stillOff = b.known & ~b.value; // the board only ever clears other relays, it never sets them
     return { value, known: (mask | stillOff) & ALL };
   }

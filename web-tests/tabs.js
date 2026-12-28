@@ -10,4 +10,7 @@ async function openTab(page, tab, { unfold = true } = {}) {
   if (tab === 'settings' && unfold) await page.evaluate(() => document.querySelectorAll('.card.folded > h2 > .cfold').forEach((b) => b.click()));
 }
 
-module.exports = { openTab };
+/** The runs card of the dashboard starts folded: open it for every page of this browser context. */
+const runsOpen = (page) => page.addInitScript(() => localStorage.setItem('ssa-runs', 'open'));
+
+module.exports = { openTab, runsOpen };

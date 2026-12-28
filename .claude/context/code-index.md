@@ -90,9 +90,9 @@ Types and public methods per header, line counts, constants and UI functions. Op
 
 - **BankSwitcher.js (82)**
   classes: `BankSwitcher`
-- **BlockedButtons.js (59)**
-  classes: `BlockedButtons`
-- **ChainForecast.js (163)**
+- **ButtonStates.js (61)**
+  classes: `ButtonStates`
+- **ChainForecast.js (201)**
   classes: `Stop, ChainForecast`
 - **ChainPlanner.js (54)**
   classes: `ChainPlanner`
@@ -215,7 +215,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
 - **flex-link.test.js (201)**
 - **flex-sim.test.js (132)**
 - **flex.test.js (255)**
-- **forecast.test.js (120)**
+- **forecast.test.js (142)**
 - **harness.js (69)**
 - **health.test.js (11)**
 - **help.test.js (51)**
@@ -233,7 +233,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
 - **system.test.js (404)**
 - **templates.test.js (104)**
 - **transfer.test.js (357)**
-- **two-stations.test.js (177)**
+- **two-stations.test.js (184)**
 - **ui-constants.test.js (22)**
 - **update.test.js (226)**
 - **watch.test.js (238)**
@@ -244,13 +244,13 @@ Types and public methods per header, line counts, constants and UI functions. Op
 
 ### web-tests/
 
-- **demo.spec.js (626)**
+- **demo.spec.js (627)**
 - **logger-packets.js (17)**
-- **manual.spec.js (412)**
+- **manual.spec.js (414)**
 - **serve-demo.js (18)**
 - **serve.js (48)**
-- **tabs.js (13)**
-- **ui.spec.js (994)**
+- **tabs.js (16)**
+- **ui.spec.js (1031)**
 
 ### tools/
 
@@ -265,15 +265,15 @@ Types and public methods per header, line counts, constants and UI functions. Op
 
 - **index.html (386)**
 - **recovery.html (44)**
-- style.css (431)
+- style.css (435)
 
 ### public/js/
 
-- **app.js (330)**
+- **app.js (331)**
   classes: `LoginView, PasswordDialog, UsersCard, Shell`
 - **core.js (204)**
   classes: `ApiError`
-- **dashboard.js (210)**
+- **dashboard.js (224)**
   classes: `Dashboard`
 - **data.js (320)**
   classes: `BackupList, TransferCard, CloneCard, ResetCard, AuditCard`
@@ -283,8 +283,8 @@ Types and public methods per header, line counts, constants and UI functions. Op
   classes: `ButtonEditor`
 - **flex.js (174)**
   classes: `FlexView`
-- **fold.js (32)**
-  classes: `SettingsFold`
+- **fold.js (36)**
+  classes: `CardFold, SettingsFold`
 - **header.js (75)**
   classes: `HeaderMenu`
 - **heard.js (67)**

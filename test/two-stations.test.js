@@ -157,6 +157,13 @@ test('two radios: from every state no button changes what the other radio uses; 
         const extra = x.band === 'WARC' ? ':warc1' : port && `:${port}`;
         assert.strictEqual(route(end, RADIOS[x.id]), `${x.amp}:${BANDS[x.band][x.amp]}${extra}${x.amp === 'b' ? `:ptt${1 << RADIOS[x.id].ptt}` : ''}`, what);
       } else assert.strictEqual(route(end, RADIOS[x.id]), 'free', what);
+      // lit = exactly the button of what each radio uses now
+      for (const [id, r] of Object.entries(RADIOS)) {
+        const lit = buttons.filter((y) => y.id === id && forecast.active(y.btn.steps)).map((y) => y.btn.id);
+        const own = id === x.id && !busy ? [x.btn.id] : null;
+        if (own) assert.deepStrictEqual(lit, own, `lit after ${what}`);
+        else assert.strictEqual(lit.length, 1, `lit of ${id} (${route(end, r)}): ${lit} after ${what}`);
+      }
       if (!seen.has(String(end))) seen.set(String(end), end);
     }
   }

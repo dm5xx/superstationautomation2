@@ -1,9 +1,10 @@
 'use strict';
 const { test, expect } = require('@playwright/test');
-const { openTab } = require('./tabs');
+const { openTab, runsOpen } = require('./tabs');
 
 // Phase 8: fresh SSA² (web-tests/serve-demo.js) -> first-run demo setup on the built-in simulator. Serial.
 test.describe.configure({ mode: 'serial' });
+test.beforeEach(({ page }) => runsOpen(page));
 
 async function login(page) {
   await page.goto('/#dashboard');

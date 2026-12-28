@@ -58,6 +58,8 @@ const RunView = {
   },
 };
 
+const MAX_RUNS = 5; // active ones first and always all of them (Stop, Override)
+
 class Dashboard {
   constructor(shell, live) {
     this.shell = shell;
@@ -66,7 +68,7 @@ class Dashboard {
     this.clearedAt = Number(localStorage.getItem('ssa.runsCleared')) || 0;
     live.on('config', () => this.render());
     live.on('runs', () => { this.render(); });
-    live.on('blocked', () => this.#marks());
+    live.on('buttons', () => this.#marks());
     live.on('run', () => { this.renderRuns(); this.#marks(); });
     $('runsClear').addEventListener('click', () => {
       this.clearedAt = Date.now();
@@ -125,7 +127,7 @@ class Dashboard {
 
   /** "TX to PA: FTDX10 to PK is on (DK3BK)": why the chain would fail now, with the names stored in the device. */
   #why(id) {
-    const r = this.live.blocked[id];
+    const r = this.live.buttons.blocked[id];
     if (!r || !r.pin) return r ? r.text : '';
     const { deviceId, bank, pin, on } = r.pin;
     const labels = DeviceLabels.get(deviceId, () => this.#marks());
@@ -150,7 +152,13 @@ class Dashboard {
     }
   }
 
-  /** Running / waiting / blocked state on the dashboard buttons. */
+  /** "Active, last run 22:14:03 by op": tooltip of a lit button (the run may be older than what the server remembers). */
+  #activeText(id) {
+    const run = [...this.live.runs.values()].filter((r) => r.buttonId === id && r.final && !r.dryRun && r.state === 'done').sort((a, b) => b.endedAt - a.endedAt)[0];
+    return `Active: the relays are set like this${run ? `, last run ${fmtTime(run.startedAt)}${run.user ? ` by ${run.user}` : ''}` : ''}`;
+  }
+
+  /** Running / waiting / blocked / active state on the dashboard buttons. */
   #marks() {
     document.querySelectorAll('#groups .bw').forEach((w) => {
       const run = this.live.activeRunOf(w.dataset.button);
@@ -159,7 +167,11 @@ class Dashboard {
       const why = run ? '' : this.#why(w.dataset.button); // while it runs, its own steps change the relays
       const main = w.querySelector('.mbtn');
       w.classList.toggle('blocked', Boolean(why));
-      main.title = why ? `Blocked: ${why}` : main.dataset.title;
+      const lit = !run && this.live.buttons.active.includes(w.dataset.button);
+      w.classList.toggle('lit', lit);
+      if (lit) main.setAttribute('aria-current', 'true'); else main.removeAttribute('aria-current');
+      const notes = [lit ? this.#activeText(w.dataset.button) : '', why ? `Blocked: ${why}` : ''].filter(Boolean);
+      main.title = (why ? notes : [main.dataset.title, ...notes]).join('\n');
       if (why) main.setAttribute('aria-disabled', 'true'); else main.removeAttribute('aria-disabled');
     });
   }
@@ -167,9 +179,11 @@ class Dashboard {
   renderRuns() {
     const all = [...this.live.runs.values()];
     const active = all.filter((r) => !r.final).sort((a, b) => b.startedAt - a.startedAt);
-    const done = all.filter((r) => r.final && r.endedAt > this.clearedAt).sort((a, b) => b.endedAt - a.endedAt).slice(0, 6);
+    const done = all.filter((r) => r.final && r.endedAt > this.clearedAt).sort((a, b) => b.endedAt - a.endedAt).slice(0, Math.max(0, MAX_RUNS - active.length));
     const list = [...active, ...done];
     $('runs').hidden = list.length === 0;
+    const waiting = active.filter((r) => r.waiting).length; // the heading tells it while the card is folded
+    $('runsNow').textContent = [active.length > waiting ? `${active.length - waiting} running` : '', waiting ? `${waiting} waiting for TX` : ''].filter(Boolean).join(' · ');
     const newestDone = done[0] && done[0].id;
     patchChildren($('runList'), list.map((r) => this.#run(r, !r.final || r.id === newestDone)));
   }

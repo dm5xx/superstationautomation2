@@ -1,18 +1,15 @@
 'use strict';
-/* exported SettingsFold */
+/* exported SettingsFold, CardFold */
 
 /**
- * The cards of the Settings tab start folded (user decision 2026-12-28): a click on the heading unfolds a card, and the
- * browser remembers it, like the groups of the dashboard. Buttons in a heading keep working while the card is folded.
+ * A card that starts folded (user decisions 2026-12-28: Settings cards, runs on the dashboard): a click on the heading
+ * unfolds it, and the browser remembers it under `key`, like the groups of the dashboard. Buttons in the heading keep
+ * working while the card is folded.
  */
-class SettingsFold {
-  constructor(root) {
-    for (const card of root.querySelectorAll(':scope > .card')) this.#wire(card);
-  }
-
-  #wire(card) {
+class CardFold {
+  constructor(card, key) {
+    card.classList.add('foldable');
     const head = card.querySelector(':scope > h2');
-    const key = `ssa.settings.${head.dataset.helpAt}`;
     const chev = el('button', { type: 'button', className: 'cfold', title: 'Show or hide this card' }, el('span', { className: 'chev' }));
     const set = (folded) => {
       card.classList.toggle('folded', folded);
@@ -28,5 +25,12 @@ class SettingsFold {
       set(folded);
       localStorage.setItem(key, folded ? 'folded' : 'open');
     });
+  }
+}
+
+/** Every card of the Settings tab. */
+class SettingsFold {
+  constructor(root) {
+    for (const card of root.querySelectorAll(':scope > .card')) new CardFold(card, `ssa.settings.${card.querySelector(':scope > h2').dataset.helpAt}`);
   }
 }

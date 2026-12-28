@@ -1,12 +1,13 @@
 'use strict';
 const { test, expect } = require('@playwright/test');
-const { openTab } = require('./tabs');
+const { openTab, runsOpen } = require('./tabs');
 const dgram = require('node:dgram');
 const { freeUdpPort, radioInfo } = require('./logger-packets');
 const { multiFlex, B } = require('../test/fake-multiflex');
 
 // One server, fresh data dir (web-tests/serve.js); the tests run in order and build on each other.
 test.describe.configure({ mode: 'serial' });
+test.beforeEach(({ page }) => runsOpen(page));
 
 async function login(page, name, password) {
   await page.goto('/#dashboard');
@@ -297,6 +298,41 @@ test('operator fires the button: live step cards turn green, relays switched', a
   expect(values[4]).toBe(12);
 });
 
+test('lit button: glows while its relays are set, also for another user; goes out when a relay is switched elsewhere', async ({ page }) => {
+  await login(page, 'op', 'bediener2');
+  const wrap = page.locator('#groups .bw[data-button="20-m"]');
+  await expect(wrap).toHaveClass(/lit/); // fired by the test before
+  await expect(wrap.locator('.mbtn')).toHaveAttribute('title', /Active: the relays are set like this, last run .+ by op/);
+  await expect(wrap.locator('.mbtn')).toHaveAttribute('aria-current', 'true');
+  const relay = async (on) => expect((await page.request.post('/api/devices/remotius/switch', { data: { bank: 1, pin: 3, on } })).ok()).toBe(true);
+  await relay(false);
+  await expect(wrap).not.toHaveClass(/lit/);
+  await expect(wrap.locator('.mbtn')).not.toHaveAttribute('title', /Active/);
+  await relay(true);
+  await expect(wrap).toHaveClass(/lit/);
+});
+
+test('runs card: below the buttons, folded with data in it, at most 5 runs, open state is remembered', async ({ browser, baseURL }) => {
+  const ctx = await browser.newContext({ baseURL }); // without the opened card of the other specs
+  const page = await ctx.newPage();
+  await login(page, 'op', 'bediener2');
+  await expect(page.locator('#shell')).toBeVisible();
+  for (let i = 0; i < 6; i++) {
+    const { id } = await (await page.request.post('/api/buttons/20-m/fire')).json();
+    await expect.poll(async () => (await (await page.request.get('/api/runs')).json()).runs.find((r) => r.id === id).final).toBe(true);
+  }
+  await expect(page.locator('#runList details.run')).toHaveCount(5);
+  await expect(page.locator('#runList')).toBeHidden();
+  await expect(page.locator('#runsClear')).toBeHidden();
+  const y = async (sel) => (await page.locator(sel).boundingBox()).y;
+  expect(await y('#runs')).toBeGreaterThan(await y('#groups'));
+  await page.click('#runs .cfold');
+  await expect(page.locator('#runList details.run').first()).toBeVisible();
+  await page.reload();
+  await expect(page.locator('#runList details.run').first()).toBeVisible();
+  await ctx.close();
+});
+
 test('TX queue: PTT pressed -> run waits (orange, warning, header count), runs after release', async ({ page, request }) => {
   await login(page, 'op', 'bediener2');
   await expect(page.locator('#devBadges .dev[data-device="remotius"]')).toHaveClass(/connected/);
@@ -305,6 +341,7 @@ test('TX queue: PTT pressed -> run waits (orange, warning, header count), runs a
   await page.click('#runsClear');
   await page.locator('#groups .bw[data-button="20-m"] .mbtn').click();
   await expect(page.locator('#queue')).toHaveText('1 waiting for TX');
+  await expect(page.locator('#runsNow')).toHaveText('1 waiting for TX');
   const run = liveRun(page);
   await expect(run.locator('.rs')).toContainText('waits: REMOTIUS is transmitting');
   await expect(run.locator('.sc.wait')).toHaveCount(1);

@@ -41,7 +41,7 @@ After loading the demo you see the dashboard:
   moves away from you.
 - **At the top right** every device and radio has a small badge. A blue badge means "online", an orange one
   "connecting", a dashed grey one "offline", a red one "transmits". **SIM** means "simulated".
-- **Runs** shows what SSA² is doing or just did. Here the simulated FlexRadio is on 14.200 MHz, so the frequency
+- **Runs** at the bottom shows what SSA² is doing or just did; click it to open it. Here the simulated FlexRadio is on 14.200 MHz, so the frequency
   rule "20 m band" switched the station to 20 m by itself. Each step turned green when the device confirmed it.
 - **Bands** and **Amplifier** are groups of buttons. Click a button and SSA² runs its steps one after the other.
   The small **test** corner runs the button as a dry run: SSA² shows the steps but switches nothing.

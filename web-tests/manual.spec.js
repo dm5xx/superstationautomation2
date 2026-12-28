@@ -1,7 +1,7 @@
 'use strict';
 const path = require('node:path');
 const { test, expect } = require('@playwright/test');
-const { openTab } = require('./tabs');
+const { openTab, runsOpen } = require('./tabs');
 const dgram = require('node:dgram');
 const { freeUdpPort, radioInfo } = require('./logger-packets');
 
@@ -150,6 +150,7 @@ test('backups and moving data: backup card, import dialog, clone, reset, audit l
 });
 
 test('overview, emergency stop, snapshot preview, token rights, make real', async ({ page }) => {
+  await runsOpen(page);
   await login(page);
   // overview: the first tab after a plain start
   await openTab(page, 'overview');
@@ -283,6 +284,7 @@ test('wizards and help: help popover, device, radio, button and check wizards', 
 });
 
 test('phase 14: chains, bank view, FlexRadio, settings, log and the Help tab', async ({ page }) => {
+  await runsOpen(page);
   await login(page);
   const clean = () => page.evaluate(() => document.querySelectorAll('.toast').forEach((t) => t.remove()));
   // buttons and chains: a finished run with green steps, a run waiting for TX, the editor
@@ -314,7 +316,7 @@ test('phase 14: chains, bank view, FlexRadio, settings, log and the Help tab', a
   };
   await put(withGray);
   await expect(page.locator('#groups .bw.blocked[data-button="gray"]')).toBeVisible();
-  await shot(page.locator('#groups .grp').first(), 'gray-button');
+  await shot(page.locator('#groups .grp').first(), 'gray-button'); // the 40 m button glows: fired above
   await put(before.config);
   await expect(page.locator('#groups .bw[data-button="gray"]')).toHaveCount(0);
   await ptt(false);

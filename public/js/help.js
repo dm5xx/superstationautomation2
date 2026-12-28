@@ -26,7 +26,7 @@
     },
     runs: {
       title: 'Runs',
-      text: ['Every button you press starts a run: its steps are worked off one after the other. Here you see each step, what it waits for (TX, a check) and the result.',
+      text: ['Every button you press starts a run: its steps are worked off one after the other. Unfold the card to see the last 5 runs with each step, what it waits for (TX, a check) and the result.',
         'If a run must wait because a device is transmitting, it shows "queued" and starts by itself when TX is over. "Clear finished" hides finished runs on this browser only.'],
       manual: 'chains.md#watch-a-run',
     },

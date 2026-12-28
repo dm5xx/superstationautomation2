@@ -25,9 +25,18 @@ of a group to fold it.
 - Click the small **test** corner for a **dry run**: SSA² shows every step but switches nothing. Use it to try a new
   button safely.
 
-### Gray buttons
+### Glowing and gray buttons
 
-![A gray button next to buttons that can be pressed](img/gray-button.png)
+![40 m glows because it is set; the gray button cannot be pressed now](img/gray-button.png)
+
+A button **glows** and shows a green dot while the relays are set the way it sets them. So you see at once what is switched
+now: with one station one band glows, with two stations two bands. Rest the mouse on it to see when it ran last and who
+pressed it.
+
+- SSA² looks at the relays, not at who pressed what. If a relay is switched somewhere else, for example in the bank view, the
+  button goes dark; if everything fits again, it glows again.
+- "Off" buttons glow too, while everything they switch off is off.
+- A button that only calls web addresses or sends FlexRadio commands never glows: it sets no relay.
 
 A button turns **gray** when its chain would fail right now, for example because the other station uses that band, a board
 is locked or a device is offline. Rest the mouse on the button to read the reason, for example "Blocked: TX to PA: Flex to
@@ -41,7 +50,9 @@ OM is on". On a tablet, tap the button. As soon as the reason is gone, the butto
 
 ## Watch a run
 
-The **Runs** card at the top of the dashboard shows every run. Click a run to see its steps:
+The **Runs** card at the bottom of the dashboard shows the last 5 runs. It is folded: click its heading to open it (your
+browser remembers that). While it is folded, the heading still says when a run is going or waiting. Click a run to see its
+steps:
 
 ![A finished run: every step is green](img/run-done.png)
 
