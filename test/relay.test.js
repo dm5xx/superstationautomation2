@@ -141,7 +141,7 @@ test('RelayService: pairing made once, kept on later saves, new on request; brok
 
 test('through the portal: login, cookies, PUT with a body, /execute as the portal user, large answers, /live', async (t) => {
   const portal = await miniPortal(t);
-  const { app, base, admin } = await appHarness(t, { relayTimes: FAST });
+  const { app, base, admin } = await appHarness(t, { relayTimes: { ...FAST, silence: 10000 } }); // a busy computer stalls longer than FAST.silence
   const cfg = validConfig();
   cfg.flexRadios = [];
   cfg.rules = [];
@@ -175,9 +175,10 @@ test('through the portal: login, cookies, PUT with a body, /execute as the porta
   app.router.get('/api/big', { public: true }, () => ({ pad: 'x'.repeat(5 * 1024 * 1024) }));
   app.router.post('/api/len', { public: true, maxBody: 8 * 1024 * 1024 }, (ctx) => ({ n: ctx.body.pad.length, ip: ctx.ip, user: ctx.portalUser }));
   const i = portal.start('GET', '/api/big');
-  await new Promise((res) => setTimeout(res, 300));
-  const sent = portal.frames.filter((m) => m.i === i && m.t === 'b').reduce((n, m) => n + Buffer.from(m.b, 'base64').length, 0);
-  assert.ok(sent >= 1024 * 1024 && sent < 2 * 1024 * 1024, `window: ${sent}`);
+  const arrived = () => portal.frames.filter((m) => m.i === i && m.t === 'b').reduce((n, m) => n + Buffer.from(m.b, 'base64').length, 0);
+  await until(() => arrived() >= 1024 * 1024, 'the first window', 10000);
+  await new Promise((res) => setTimeout(res, 300)); // time for more, if it did not stop
+  assert.ok(arrived() < 2 * 1024 * 1024, `window: ${arrived()}`);
   assert.strictEqual((await portal.answer(i)).data.pad.length, 5 * 1024 * 1024);
   r = await portal.json('POST', '/api/len', { pad: 'y'.repeat(3 * 1024 * 1024) });
   assert.deepStrictEqual(r.data, { n: 3 * 1024 * 1024, ip: '203.0.113.9', user: 'mike' });

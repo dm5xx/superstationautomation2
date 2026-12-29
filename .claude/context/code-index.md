@@ -236,7 +236,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
 - **manual.test.js (99)**
 - **model.test.js (244)**
 - **overview.test.js (234)**
-- **relay.test.js (271)**
+- **relay.test.js (272)**
 - **restart.test.js (83)**
 - **routes.test.js (38)**
 - **sim.test.js (252)**
