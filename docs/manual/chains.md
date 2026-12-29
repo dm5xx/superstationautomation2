@@ -153,6 +153,10 @@ other amplifier does not have this antenna, and give your own relay back when yo
 relay for several bands (for example 80 m SSB, 80 m CW and 160 m), make one button per band and switch the tuning relay after
 that check, before you connect the antenna.
 
+If several bands share one feed line, list all of them in the check of step 4. Example: 10, 15 and 20 m share a line with WARC. The
+WARC button then checks that the other amplifier uses neither WARC nor 10, 15 or 20 m, and the buttons for 10, 15 and 20 m
+check their own band and WARC.
+
 If the band or the amplifier is in use, the run fails at the check, SSA² switches back, and both radios stay where they were.
 Never switch the other amplifier's antenna off without a condition: that is how one station loses its band.
 

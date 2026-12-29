@@ -245,14 +245,14 @@ Types and public methods per header, line counts, constants and UI functions. Op
 - **system.test.js (338)**
 - **templates.test.js (104)**
 - **transfer.test.js (356)**
-- **two-stations.test.js (193)**
+- **two-stations.test.js (203)**
 - **ui-constants.test.js (19)**
 - **update.test.js (226)**
 - **watch.test.js (238)**
 
 ### test/fixtures-data/
 
-- **two-stations.js (70)**
+- **two-stations.js (78)**
 
 ### web-tests/
 

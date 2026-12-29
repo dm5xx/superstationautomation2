@@ -94,6 +94,9 @@ function firmware(id, values, ws) {
   }
   return next;
 }
+const LINE = { '10m': 'high', '15m': 'high', '20m': 'high', WARC: 'warc' };
+const HIGH = 0b000111000111; // relays of 10/15/20 m, both amplifiers
+const WARC = 0b001000001000;
 /** What a radio uses: amplifier, antenna relay, WARC when its antenna needs it, the second board on 40 m. v = [...a, ...s] */
 function route(v, r) {
   const amp = v[2] & (1 << r.a) ? 'a' : v[2] & (1 << r.b) ? 'b' : null;
@@ -141,6 +144,7 @@ test('two radios: from every state no button changes what the other radio uses; 
   // everything off, and a forgotten relay of the second board for either amplifier
   const seen = new Map([[0, 0], [1, 0], [0, 1], [2, 0], [0, 4]].map((s) => [0, 0, 0, 0, ...s]).map((v) => [String(v), v]));
   let refused = 0;
+  const lineRefused = new Set();
   for (const start of seen.values()) { // grows while it runs
     for (const x of buttons) {
       set(start);
@@ -154,7 +158,12 @@ test('two radios: from every state no button changes what the other radio uses; 
       const [otherAmp, otherAnt, otherPort] = route(start, other).split(':');
       const band = BANDS[x.band];
       const port = band && band.port !== undefined ? `port${1 << band.port}` : '';
-      const busy = x.amp && (otherAmp === x.amp || (otherAnt === String(band[x.amp === 'a' ? 'b' : 'a']) && (!port || otherPort.split('/')[0] === port)));
+      // 10/15/20 m and WARC share one feed line: while one radio is on it, the other radio cannot have the other side of it
+      const otherBand = Object.keys(LINE).find((k) => otherAmp !== 'free' && String(BANDS[k][otherAmp]) === otherAnt);
+      const line = Boolean(x.band && otherBand && LINE[x.band] && LINE[x.band] !== LINE[otherBand]);
+      const busy = x.amp && (otherAmp === x.amp || line || (otherAnt === String(band[x.amp === 'a' ? 'b' : 'a']) && (!port || otherPort.split('/')[0] === port)));
+      if (line && otherAmp !== x.amp) lineRefused.add(`${x.id} ${x.amp} ${x.band} while ${otherBand}`);
+      assert.ok(!(end[1] & HIGH && end[1] & WARC), `WARC and 10/15/20 m at the same time: ${what}`);
       assert.strictEqual(run.state, busy ? 'failed' : 'done', what);
       assert.strictEqual(Boolean(gray), Boolean(busy), `gray exactly when the chain is refused: ${what}, forecast ${JSON.stringify(gray)}`);
       if (busy) {
@@ -176,6 +185,7 @@ test('two radios: from every state no button changes what the other radio uses; 
       if (!seen.has(key)) seen.set(key, end);
     }
   }
+  assert.strictEqual(lineRefused.size, 24, [...lineRefused].join(', ')); // 2 radios x 2 amplifiers x (3 bands against WARC + WARC against 3 bands)
   assert.ok(seen.size > 50 && refused > 100, `${seen.size} states, ${refused} refused`);
 });
 

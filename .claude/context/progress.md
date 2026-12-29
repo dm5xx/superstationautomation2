@@ -526,3 +526,8 @@ Plan: `plan-ssa2.md`. Phase 0 done (../station-sim, tag v0.1.0).
 - Relay step option `ignoreState: true` (editor "Button glow: does not count"): the relay is switched, ChainForecast.active() does not
   compare it. Reason: the PTT relays (bank 3 pins 1/2) are not in use, but kept the OM band buttons from being lit when the relays were
   set without them. No schema bump (optional field). two-stations.js sets it on the PTT steps.
+
+## WARC and 10/15/20 m share one feed line (user decision 2026-12-29)
+- While one radio is on WARC the other one gets none of 10/15/20 m and the other way round (refused, nothing changes); 10, 15 and 20 m
+  together stay allowed. two-stations.js conflicts(): one check on bank 1 of the other amplifier. Only the band buttons know this:
+  bank view and snapshots switch single relays without it.
