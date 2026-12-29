@@ -7,6 +7,7 @@ const WebSocket = require('ws');
 const { ChainForecast } = require('../src/core/exec/ChainForecast');
 const { emptyConfig } = require('../src/core/model/Migrations');
 const { dev, pin, bankStep, btn, guardHarness, appHarness } = require('./harness');
+const { builder } = require('./fixtures-data/two-stations');
 
 const check = (source, conditions, extra = {}) => ({ source, conditions, mode: 'once', intervalMs: 500, timeoutMs: 1000, fireAndForget: false, skipInTest: false, delayMs: 0, ...extra });
 const sub = (...checks) => ({ type: 'sub', delayMs: 0, checks });
@@ -116,6 +117,33 @@ test('active: the relays are as the chain leaves them; only the last command per
   assert.strictEqual(on(pin('a', 0, 2, true), pin('n', 0, 1, true)), false, 'state of the other board not known');
   assert.strictEqual(on(pin('a', 0, 2, true), only({ deviceId: 'n', bank: 0, pin: 2, on: true })), false);
   assert.strictEqual(on(pin('a', 9, 2, false)), false, 'no such bank');
+});
+
+test('active: a step with ignoreState switches but does not count', () => {
+  const h = setup();
+  const on = (...steps) => h.f.active(steps);
+  const quiet = (s) => ({ ...s, ignoreState: true });
+  h.values('a', 0b0100, 8);
+  assert.strictEqual(on(pin('a', 0, 2, true), pin('a', 1, 1, true)), false);
+  assert.strictEqual(on(pin('a', 0, 2, true), quiet(pin('a', 1, 1, true))), true);
+  assert.strictEqual(on(pin('a', 0, 5, true), quiet(pin('a', 1, 1, true))), false, 'the other relays still count');
+  assert.strictEqual(on(pin('a', 0, 2, true), pin('a', 0, 5, true), quiet(pin('a', 0, 5, true))), true, 'the last command of a relay decides');
+  assert.strictEqual(on(quiet(pin('a', 0, 2, true))), false, 'nothing left that counts');
+  assert.strictEqual(on(quiet(pin('a', 1, 1, true)), { ...pin('a', 0, 2, true), onlyIf: [{ bank: 1, pin: 1, on: true }] }), true, 'later conditions see it switched');
+  h.conns.n.setLink(false);
+  assert.strictEqual(on(pin('a', 0, 2, true), quiet(pin('n', 0, 1, true))), true, 'its device may be offline');
+});
+
+test('active: two radios, the band button is lit with and without the PTT relay (seen on the station 2026-12-29)', () => {
+  const h = setup();
+  const steps = builder('a', 'n').band({ a: 2, b: 8, ptt: 1 }, 'b', 'Loop');
+  h.values('n', 0, 2);
+  h.values('a', 0, 2048, 256, 0);
+  assert.strictEqual(h.f.active(steps), true);
+  h.values('a', 0, 2048, 256, 2);
+  assert.strictEqual(h.f.active(steps), true);
+  h.values('n', 0, 1);
+  assert.strictEqual(h.f.active(steps), false, 'another antenna');
 });
 
 test('button states: pushed to the browsers when a relay changes, only when something changed', async (t) => {

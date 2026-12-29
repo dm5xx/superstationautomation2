@@ -521,3 +521,8 @@ Plan: `plan-ssa2.md`. Phase 0 done (../station-sim, tag v0.1.0).
 - 2026-12-28: version 0.2.0 published (web folder: Windows installer + Linux package) and installed on the station server; portal 1.4.0
   deployed. This SSA² and two DC3 boards are paired; remote access switched off again on user request.
 - publish-web uploads the new packages before it deletes the old ones: the web space needs ~130 MB free, otherwise WinSCP hangs.
+
+## Relays that do not count for the lit button (user decision 2026-12-29)
+- Relay step option `ignoreState: true` (editor "Button glow: does not count"): the relay is switched, ChainForecast.active() does not
+  compare it. Reason: the PTT relays (bank 3 pins 1/2) are not in use, but kept the OM band buttons from being lit when the relays were
+  set without them. No schema bump (optional field). two-stations.js sets it on the PTT steps.

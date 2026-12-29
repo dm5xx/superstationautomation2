@@ -309,6 +309,12 @@
         'Example: switch the antennas of amplifier 2 off only if this radio is connected to amplifier 2.'],
       manual: 'chains.md#two-stations-without-taking-each-others-band',
     },
+    'editor.glow': {
+      title: 'Button glow',
+      text: ['A dashboard button glows while the relays are set the way its steps leave them. "Does not count": this step still switches its relay, but the button glows no matter how that relay is set.',
+        'Example: a PTT relay that is wired but not in use.'],
+      manual: 'chains.md#make-and-change-buttons',
+    },
     'editor.errorChain': {
       title: 'Error chain',
       text: ['Optional steps that run after a failed step, e.g. switch the amplifier off. They are not rolled back. A run you cancel yourself does not run the error chain.'],

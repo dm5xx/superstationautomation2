@@ -442,7 +442,8 @@ style.css = caesar CSS + SSA² additions; logo.svg.
 - core/exec/ChainForecast.blocker(steps) walks a chain on a copy of the relay states (three-valued: a pin command makes other set pins
   of the bank uncertain); only a certain failure blocks, TX/hold/unknown do not. ButtonStates recomputes (100 ms settle) on device /
   TX / radio / config events -> LiveHub 'buttons' {blocked: {id: {text, pin?}}, active: [id]} -> Dashboard gray / lit + title.
-  active(steps) = the real relays equal the end state of the chain (last command per relay, onlyIf evaluated now, checks ignored). Display only: /execute, rules and the
+  active(steps) = the real relays equal the end state of the chain (last command per relay, onlyIf evaluated now, checks ignored; relays of a dc3 step with
+  ignoreState: true are switched but not compared). Display only: /execute, rules and the
   run itself are unchanged.
 
 ## Restart button (2026-12-28)

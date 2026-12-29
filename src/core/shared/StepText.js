@@ -71,13 +71,14 @@
       const id = c.deviceId || step.deviceId;
       return onlyIfText(c, names.pinLabel ? names.pinLabel(id, c.bank, c.pin) : '', id === step.deviceId ? '' : dev(id));
     }).join(' and ')}: `;
+    const quiet = step.ignoreState ? ' (does not count for the glow)' : '';
     switch (step.type) {
       case 'dc3':
-        if (step.action === 'off') return `${cond}Bank ${step.bank} of ${dev(step.deviceId)}: pins ${step.pins.join(', ')} off${wait(step.delayMs)}`;
+        if (step.action === 'off') return `${cond}Bank ${step.bank} of ${dev(step.deviceId)}: pins ${step.pins.join(', ')} off${quiet}${wait(step.delayMs)}`;
         if (step.action === 'pin') {
-          return `${cond}Bank ${step.bank} of ${dev(step.deviceId)}: pin ${step.pin}${label(step, step.pin)} ${step.on ? 'on' : 'off'}${wait(step.delayMs)}`;
+          return `${cond}Bank ${step.bank} of ${dev(step.deviceId)}: pin ${step.pin}${label(step, step.pin)} ${step.on ? 'on' : 'off'}${quiet}${wait(step.delayMs)}`;
         }
-        return `${cond}Bank ${step.bank} of ${dev(step.deviceId)}: value ${step.value} (${pinsOf(step.value).length ? `pins ${pinsOf(step.value).join(', ')} on` : 'all off'})${wait(step.delayMs)}`;
+        return `${cond}Bank ${step.bank} of ${dev(step.deviceId)}: value ${step.value} (${pinsOf(step.value).length ? `pins ${pinsOf(step.value).join(', ')} on` : 'all off'})${quiet}${wait(step.delayMs)}`;
       case 'flex':
         return `${names.radio ? names.radio(step.radioId) : step.radioId}: "${step.command}"${wait(step.delayMs)}`;
       case 'http':

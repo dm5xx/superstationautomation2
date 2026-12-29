@@ -46,7 +46,7 @@ class ChainForecast {
    * Tells whether the relays are now as this chain leaves them (user decision 2026-12-28: such a button is lit). Only the
    * last command for each relay counts, steps whose onlyIf does not hold now are left out. Checks, web addresses and Flex
    * commands say nothing about relays: a chain without a relay step is never active. Neither is one that depends on a
-   * device without a known state.
+   * device without a known state. A step with `ignoreState` switches its relays, but they do not count here.
    * @returns {boolean}
    */
   active(steps) {
@@ -67,13 +67,16 @@ class ChainForecast {
       if (states.includes(false)) continue;
       const key = `${step.deviceId}:${step.bank}`;
       const before = now.has(key) ? now.get(key) : real(step.deviceId, step.bank);
+      if (step.ignoreState && (before === null || states.includes(null))) continue;
       if (before === null || states.includes(null)) return false;
       const { mask, value } = ChainForecast.#target(step);
       const g = goal.get(key) || { mask: 0, value: 0, real: before };
-      goal.set(key, { mask: g.mask | mask, value: (g.value & ~mask) | value, real: g.real });
+      if (step.ignoreState) goal.set(key, { mask: g.mask & ~mask, value: g.value & ~mask, real: g.real });
+      else goal.set(key, { mask: g.mask | mask, value: (g.value & ~mask) | value, real: g.real });
       now.set(key, (before & ~mask) | value);
     }
-    return goal.size > 0 && [...goal.values()].every((g) => (g.real & g.mask) === g.value);
+    const counted = [...goal.values()].filter((g) => g.mask);
+    return counted.length > 0 && counted.every((g) => (g.real & g.mask) === g.value);
   }
 
   /** Relays a step sets (mask) and how (value). */

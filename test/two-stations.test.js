@@ -52,6 +52,7 @@ test('texts and validation of onlyIf and "off"', () => {
     'Only if bank 2 pin 6 (Flex to B) is off: Bank 1 of Board: pins 6, 7 off');
   assert.strictEqual(StepText.describe(s, { bankTitle: () => 'Antennas', pinLabel: () => '' }), 'Antennas: pin 6, pin 7 → off');
   assert.strictEqual(StepText.commandOf(s), '');
+  assert.strictEqual(StepText.summarize({ ...pin('r', 3, 1, true, 50), ignoreState: true }), 'Bank 3 of r: pin 1 on (does not count for the glow), then wait 50 ms');
   const cfg = validConfig();
   const { deviceId } = cfg.buttons[0].steps.find((x) => x.type === 'dc3');
   const errors = (step) => {
@@ -61,10 +62,12 @@ test('texts and validation of onlyIf and "off"', () => {
   };
   const good = errors(off('', 0, [1, 2], { onlyIf: [{ bank: 0, pin: 1, on: true }] }));
   assert.doesNotMatch(good, /steps\[0\]/);
+  assert.doesNotMatch(errors(off('', 0, [1], { ignoreState: true })), /steps\[0\]/);
   for (const [step, path] of [
     [off('', 0, []), 'pins'], [off('', 0, [1, 1]), 'pins'], [off('', 0, [16]), 'pins[0]'], [off('', 0, 3), 'pins'],
     [off('', 0, [1], { onlyIf: [{ bank: 0, pin: 16, on: true }] }), 'onlyIf[0].pin'], [off('', 0, [1], { onlyIf: [{ bank: 63, pin: 1, on: true }] }), 'onlyIf[0].bank'],
     [off('', 0, [1], { onlyIf: [{ bank: 0, pin: 1 }] }), 'onlyIf[0].on'], [off('', 0, [1], { onlyIf: 'x' }), 'onlyIf'],
+    [off('', 0, [1], { ignoreState: 'yes' }), 'ignoreState'],
     [off('', 0, [1], { onlyIf: [{ deviceId: 'nope', bank: 0, pin: 1, on: true }] }), 'onlyIf[0].deviceId'],
   ]) assert.ok(errors(step).includes(`steps[0].${path}`), `${path}: ${errors(step)}`);
 });

@@ -97,3 +97,6 @@
 - Real-socket timing tests: wait for a positive marker (`until(...)`), never count events in a fixed window.
 - Remote access: test/relay.test.js plays a small portal; the real counterpart is `../caesar/relay` (`npm test` there). Frame changes
   need both repos. Portal server: `relay-server.local.md`.
+- 2026-12-29: `download.saveAs: canceled` in all three projects although `/download-check` is all ok (it only tests data: links). A bare HTTP
+  server without SSA² fails too (attachment and blob:, headless shell and Edge): this PC, not the app. Rest of the specs checked by a
+  temporary copy that fetches `download.url()` instead of saveAs (64 passed).

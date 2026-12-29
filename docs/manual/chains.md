@@ -134,6 +134,9 @@ The editor shows the whole chain:
 off". If that is not true at that moment, SSA² skips the step and goes on. This is different from a check in a sub-chain: a
 check that is not met stops the run and switches everything back.
 
+**Button glow** in a relay step: choose **does not count** for a relay that should not decide whether the button glows. The step
+still switches the relay. Example: a PTT relay that is wired but not in use.
+
 ### Two stations without taking each other's band
 
 Two radios that share two amplifiers on one relay board should never take a band or an amplifier away from each other. Build

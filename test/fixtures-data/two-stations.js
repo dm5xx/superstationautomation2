@@ -6,7 +6,7 @@
  * 40 m, loop and 6 m go through a second board (`switchId`, bank 0 = amplifier A, bank 1 = B; pin 0 = 40 m vertical, 1 = loop,
  * 2 = 6 m, 3 = 80/160 m): both amplifiers may use it, but never the same antenna.
  * The 80/160 m antenna is tuned by one of the relays 8 (160 m), 9 (80 m SSB), 11 (80 m CW) of bank 3 (`tune`; the board keeps
- * 8-11 exclusive). Only who owns the antenna switches them; they stay as they are when the antenna is given back.
+ * 8-11 exclusive). The PTT relays are switched but do not count for the lit button (not in use, user 2026-12-29). Only who owns the antenna switches them; they stay as they are when the antenna is given back.
  */
 const AMP_A = { antennas: [0, 1, 2, 3, 4, 5], inputs: [0, 1, 2, 3] };
 const AMP_B = { antennas: [6, 7, 8, 9, 10, 11], inputs: [6, 7, 8, 9] };
@@ -54,7 +54,7 @@ function builder(boardId, switchId) {
         ...(x.tune !== undefined ? [pin(3, x.tune, true)] : []), // before the antenna is connected
         ...(viaPort ? [pin(PORT[amp], x.port, true, { deviceId: switchId })] : []),
         pin(1, x[amp], true),
-        ...(amp === 'b' ? [pin(3, radio.ptt, true)] : []),
+        ...(amp === 'b' ? [pin(3, radio.ptt, true, { ignoreState: true })] : []),
         band === 'WARC' ? pin(3, 0, true, { delayMs: 0 }) : warcOff,
       ];
     },

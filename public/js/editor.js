@@ -381,6 +381,9 @@ class ButtonEditor {
     });
     if (s.action !== 'off') rows.push(...field('Free text', el('span', { className: 'row tight' }, free, freeMsg)));
     rows.push(...field('Only if', this.#onlyIf(s, redo), 'editor.onlyIf'));
+    const counts = el('select', { className: 'eGlow' }, opt('1', 'counts', !s.ignoreState), opt('0', 'does not count', Boolean(s.ignoreState)));
+    counts.addEventListener('change', () => { if (counts.value === '1') delete s.ignoreState; else s.ignoreState = true; redo(); });
+    rows.push(...field('Button glow', counts, 'editor.glow'));
     return rows;
   }
 

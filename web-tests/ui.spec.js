@@ -246,6 +246,14 @@ test('button editor: a relay step shows bank name and relay label of the device 
   await expect(sums.nth(0)).toHaveText(/^Bank 1 of REMOTIUS: pins 1, 3 off/);
   await card.locator('.eAction').selectOption('pin');
   await expect(card.locator('.eFree')).toHaveValue('s/1/1/1');
+  // the step switches its relay, but the relay does not decide whether the button glows
+  await expect(card.locator('.eGlow')).toHaveValue('1');
+  await card.locator('.eGlow').selectOption('0');
+  await expect(sums.nth(0)).toContainText('does not count for the glow');
+  await page.click('#eTestBtn');
+  await expect(page.locator('#eTest .rs')).toHaveText('done');
+  await card.locator('.eGlow').selectOption('1');
+  await expect(sums.nth(0)).not.toContainText('does not count');
 });
 
 test('editor shows server validation issues on the step card', async ({ page }) => {

@@ -288,6 +288,7 @@ class ConfigValidator {
     const dev = this.#deviceRef(is, s.deviceId, `${p}.deviceId`, ctx);
     if (!is.oneOf(s.action, `${p}.action`, ['pin', 'bank', 'off'])) return;
     this.#bank(is, s.bank, `${p}.bank`, dev);
+    if (s.ignoreState !== undefined) is.bool(s.ignoreState, `${p}.ignoreState`);
     if (s.onlyIf !== undefined && is.array(s.onlyIf, `${p}.onlyIf`)) {
       if (s.onlyIf.length > L.PINS_PER_BANK) is.add(`${p}.onlyIf`, `at most ${L.PINS_PER_BANK} conditions`);
       s.onlyIf.forEach((c, i) => {
