@@ -100,3 +100,5 @@
 - 2026-12-29: `download.saveAs: canceled` in all three projects although `/download-check` is all ok (it only tests data: links). A bare HTTP
   server without SSA² fails too (attachment and blob:, headless shell and Edge): this PC, not the app. Rest of the specs checked by a
   temporary copy that fetches `download.url()` instead of saveAs (64 passed).
+- Chromium downloads hang on this PC (~/knowledge/gotchas.md, 2026-12-30; not SSA²): `SSA_UI_BROWSER=firefox` for the UI tests and
+  publish:web, plus once in Chromium with the temporary copy above. Do not leave the download tests out: later specs need their files.

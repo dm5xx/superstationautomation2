@@ -7,6 +7,7 @@ const { defineConfig } = require('@playwright/test');
 module.exports = defineConfig({
   testDir: 'web-tests',
   workers: 1,
+  use: { browserName: process.env.SSA_UI_BROWSER || 'chromium' }, // 'firefox': when Chromium downloads hang on this PC (workflows.md)
   webServer: [
     { command: 'node web-tests/serve.js', env: { PORT: '3100' }, url: 'http://127.0.0.1:3100/api/health', reuseExistingServer: false },
     { command: 'node web-tests/serve-demo.js', env: { PORT: '3101' }, url: 'http://127.0.0.1:3101/api/health', reuseExistingServer: false },
