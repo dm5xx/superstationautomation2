@@ -1,6 +1,6 @@
 {
   "name": "superstationautomation2",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "private": true,
   "description": "SuperStationAutomation²: one-click station control for amateur radio (qro.cz / DeviceClass3 controllers, FlexRadio)",
   "license": "SEE LICENSE IN LICENSE",
