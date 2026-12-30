@@ -42,7 +42,7 @@ function addDataRoutes(r, { backups, backup, transfer, reset, clone, users, thro
   r.get('/api/export/:kind', { perm: 'config.write' }, async (ctx) => {
     const kind = ctx.params.kind;
     const doc = await transfer.export(kind, { id: ctx.query.get('id'), name: ctx.query.get('name'), user: ctx.user.name });
-    const what = kind === 'chain' ? doc.buttons[0].title : kind === 'snapshot' ? doc.snapshot.name : '';
+    const what = kind === 'chain' ? doc.buttons[0].title : kind === 'dashboard' ? doc.dashboards[0].name : kind === 'snapshot' ? doc.snapshot.name : '';
     const safe = what.replace(/[^A-Za-z0-9_-]+/g, '_').slice(0, 40);
     attach(ctx, `ssa2-${kind}${safe ? `-${safe}` : ''}-${doc.createdAt.slice(0, 10)}.json`);
     return doc;

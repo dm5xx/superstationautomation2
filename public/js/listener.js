@@ -152,7 +152,7 @@ class ListenerView {
   /** Radio and button lists of the filter follow the configuration; a deleted choice falls back to "any". */
   #filterChoices(cfg) {
     for (const [id, key, any, list] of [['rfRadio', 'radioId', 'any radio', [...cfg.flexRadios.map((r) => [`flex:${r.id}`, r.name]), ...cfg.loggers.map((l) => [`logger:${l.id}`, l.name])]],
-      ['rfButton', 'buttonId', 'any button', cfg.buttons.map((b) => [b.id, b.title])]]) {
+      ['rfButton', 'buttonId', 'any button', cfg.buttons.map((b) => [b.id, Dashboards.buttonLabel(cfg, b)])]]) {
       if (this.filter[key] && !list.some(([v]) => v === this.filter[key])) delete this.filter[key];
       if (patchChildren($(id), [opt('', any), ...list.map(([v, t]) => opt(v, t))], JSON.stringify(list))) $(id).value = this.filter[key] || '';
     }
@@ -297,7 +297,7 @@ class ListenerView {
   #renderRules(cfg, admin) {
     const activeIds = this.#activeIds();
     this.activeKey = [...activeIds].sort().join();
-    const titles = new Map(cfg.buttons.map((b) => [b.id, b.title]));
+    const titles = new Map(cfg.buttons.map((b) => [b.id, Dashboards.buttonLabel(cfg, b)]));
     const buttonTitle = (id) => titles.get(id) || id;
     const shown = FlexRules.filter(cfg.rules, this.filter, { activeIds, buttonTitle, radioName: (id, source) => this.live.sourceName(id, source) });
     const sort = this.filter.sort || 'order';
@@ -419,8 +419,8 @@ class ListenerView {
     const mhz = (hz, id) => el('input', { id, type: 'number', min: 0, max: 100, step: 0.000001, value: hz ? hz / 1e6 : '', required: true, placeholder: 'MHz' });
     const min = mhz(x.minHz, 'rMin');
     const max = mhz(x.maxHz, 'rMax');
-    const button = el('select', { id: 'rButton' }, ...cfg.buttons.map((b) => opt(b.id, b.title, b.id === x.onButtonId)));
-    const off = el('select', { id: 'rOff' }, opt('', 'none'), ...cfg.buttons.map((b) => opt(b.id, b.title, b.id === x.offButtonId)));
+    const button = el('select', { id: 'rButton' }, ...cfg.buttons.map((b) => opt(b.id, Dashboards.buttonLabel(cfg, b), b.id === x.onButtonId)));
+    const off = el('select', { id: 'rOff' }, opt('', 'none'), ...cfg.buttons.map((b) => opt(b.id, Dashboards.buttonLabel(cfg, b), b.id === x.offButtonId)));
     // band presets (IARU Region 1): fill name, range and, if a button carries the band name, that button
     const band = el('select', { id: 'rBand' }, opt('', 'Choose a band to fill in …'), ...ChainTemplates.BANDS.map((b, i) => opt(String(i), b.name)));
     band.addEventListener('change', () => {
@@ -516,7 +516,7 @@ class ListenerView {
     const pickers = { flex: radioPicker(cfg.flexRadios, null), logger: radioPicker(cfg.loggers, null, 'logger') };
     const picks = ChainTemplates.BANDS.map((b) => {
       const hit = bandButton(cfg.buttons, b.name);
-      const sel = el('select', {}, opt('', 'no rule'), ...cfg.buttons.map((x) => opt(x.id, x.title, Boolean(hit) && hit.id === x.id)));
+      const sel = el('select', {}, opt('', 'no rule'), ...cfg.buttons.map((x) => opt(x.id, Dashboards.buttonLabel(cfg, x), Boolean(hit) && hit.id === x.id)));
       sel.dataset.band = b.name;
       return sel;
     });

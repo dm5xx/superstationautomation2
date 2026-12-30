@@ -1,5 +1,5 @@
 'use strict';
-// Settings (admin): devices, groups and the button list. Every change is written at once (PUT /api/config with
+// Settings (admin): devices, dashboards with their groups and the button list. Every change is written at once (PUT /api/config with
 // the revision it was read with); the button editor lives in editor.js.
 
 /** Readable form of a validation path: steps[2].checks[0].url -> "step 3 › check 1 › url". */
@@ -162,7 +162,7 @@ class DevicesCard {
     const beat = el('input', { id: 'dBeat', type: 'number', min: 1000, max: 60000, step: 500, value: d.heartbeatMs, required: true });
     const fails = el('input', { id: 'dFails', type: 'number', min: 1, max: 10, value: d.failLimit, required: true });
     const chainSelect = (sid, current) => el('select', { id: sid }, opt('', '(none)', !current),
-      ...cfg.buttons.map((b) => opt(b.id, b.title, b.id === current)));
+      ...cfg.buttons.map((b) => opt(b.id, Dashboards.buttonLabel(cfg, b), b.id === current)));
     const offChain = chainSelect('dOffChain', d.offlineButtonId);
     const offAfter = el('input', { id: 'dOffAfter', type: 'number', min: 0, max: 3600, value: Math.round(d.offlineAfterMs / 1000), required: true });
     const onChain = chainSelect('dOnChain', d.onlineButtonId);
@@ -222,12 +222,23 @@ class DevicesCard {
   }
 }
 
+/** Dashboards and the groups of the chosen one. `open(file, name, mode)`: the import dialog (TransferCard). */
 class GroupsCard {
-  constructor(live) {
+  constructor(live, importFile) {
     this.live = live;
+    this.dash = null; // id of the dashboard shown in this card
+    const choose = (id) => { this.dash = id; this.render(); };
+    const now = () => Dashboards.pick(live.config, this.dash);
+    $('dbSel').addEventListener('change', () => choose($('dbSel').value));
+    $('dbAdd').addEventListener('click', () => DashboardDialogs.create(live, choose));
+    $('dbCopy').addEventListener('click', () => DashboardDialogs.copy(live, now(), choose));
+    $('dbRename').addEventListener('click', () => DashboardDialogs.rename(live, now()));
+    $('dbDel').addEventListener('click', () => DashboardDialogs.remove(live, now()));
+    $('dbExport').addEventListener('click', () => { location.href = `/api/export/dashboard?id=${encodeURIComponent(now().id)}`; });
+    $('dbImport').addEventListener('click', importFile);
     $('grpAdd').addEventListener('click', () => this.#change((c) => {
-      const name = `Group ${c.groups.length + 1}`;
-      c.groups.push({ id: idFrom(name, c.groups.map((g) => g.id), 'group'), name, collapsed: false, buttonIds: [] });
+      const name = `Group ${c.groups.filter((g) => g.dashboardId === Dashboards.pick(c, this.dash).id).length + 1}`;
+      c.groups.push({ id: idFrom(name, c.groups.map((g) => g.id), 'group'), dashboardId: Dashboards.pick(c, this.dash).id, name, collapsed: false, buttonIds: [] });
     }));
     live.on('config', () => this.render());
   }
@@ -246,9 +257,14 @@ class GroupsCard {
     const cfg = this.live.config;
     if (!cfg) return;
     const titles = new Map(cfg.buttons.map((b) => [b.id, b.title]));
-    const groupOf = new Map(cfg.groups.flatMap((g) => g.buttonIds.map((id) => [id, g.name])));
-    $('grpEmpty').hidden = cfg.groups.length > 0;
-    $('grpList').replaceChildren(...cfg.groups.map((g, gi) => {
+    const groupOf = new Map(cfg.groups.flatMap((g) => g.buttonIds.map((id) => [id, Dashboards.groupLabel(cfg, g)])));
+    const dash = Dashboards.pick(cfg, this.dash);
+    const groups = cfg.groups.filter((g) => g.dashboardId === dash.id);
+    $('dbSel').replaceChildren(...cfg.dashboards.map((d) => opt(d.id, d.name, d.id === dash.id)));
+    $('dbDel').disabled = cfg.dashboards.length < 2;
+    $('dbDel').title = cfg.dashboards.length < 2 ? 'The last dashboard cannot be deleted' : '';
+    $('grpEmpty').hidden = groups.length > 0;
+    $('grpList').replaceChildren(...groups.map((g, gi) => {
       // every change finds its group and button by id in the newest config (not by the position drawn here)
       const at = (c) => {
         const x = c.groups.find((y) => y.id === g.id);
@@ -266,8 +282,9 @@ class GroupsCard {
       };
       const move = (c, d) => {
         const i = c.groups.indexOf(at(c));
-        const j = i + d;
-        if (j < 0 || j >= c.groups.length) return;
+        const same = c.groups.filter((x) => x.dashboardId === c.groups[i].dashboardId); // the neighbour on this dashboard
+        const j = c.groups.indexOf(same[same.indexOf(c.groups[i]) + d]);
+        if (j < 0) return;
         [c.groups[i], c.groups[j]] = [c.groups[j], c.groups[i]];
       };
       const chips = g.buttonIds.map((id, bi) => {
@@ -298,7 +315,7 @@ class GroupsCard {
       });
       const card = el('div', { className: 'grow' },
         el('div', { className: 'row' }, name, el('label', { className: 'chk' }, fold, 'starts folded'),
-          tool('▲', 'Move up', (c) => move(c, -1), gi === 0), tool('▼', 'Move down', (c) => move(c, 1), gi === cfg.groups.length - 1),
+          tool('▲', 'Move up', (c) => move(c, -1), gi === 0), tool('▼', 'Move down', (c) => move(c, 1), gi === groups.length - 1),
           tool('Delete', 'Delete group (the buttons stay)', (c) => { c.groups = c.groups.filter((x) => x.id !== g.id); })),
         el('div', { className: 'chips' }, ...chips, add));
       card.dataset.group = g.id;
@@ -322,7 +339,7 @@ class ButtonsCard {
     $('btnRows').replaceChildren(...cfg.buttons.map((b) => {
       const prev = el('span', { className: 'mbtn ssa mini', textContent: b.title });
       Color.apply(prev, b.style);
-      const groups = cfg.groups.filter((g) => g.buttonIds.includes(b.id)).map((g) => g.name).join(', ');
+      const groups = cfg.groups.filter((g) => g.buttonIds.includes(b.id)).map((g) => Dashboards.groupLabel(cfg, g)).join(', ');
       const edit = el('button', { className: 'x', textContent: 'Edit' });
       edit.addEventListener('click', () => this.editor.open(b));
       const dup = el('button', { className: 'x', textContent: 'Copy' });

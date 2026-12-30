@@ -36,12 +36,14 @@ const { AuditTrail } = require('../core/AuditTrail');
 const { TransferService } = require('../core/backup/TransferService');
 const { ResetService } = require('../core/backup/ResetService');
 const { CloneService } = require('../core/backup/CloneService');
+const { AssistantService } = require('../core/assistant/AssistantService');
+const { addAssistantRoutes } = require('../server/AssistantRoutes');
 const { addDataRoutes } = require('../server/DataRoutes');
 const { addOverviewRoutes } = require('../server/OverviewRoutes');
 const { StatusService } = require('../core/StatusService');
 const { OverviewLayout } = require('../core/OverviewLayout');
 const { JsonFileStore } = require('../adapters/JsonFileStore');
-const { ScryptHasher, cryptoRandom } = require('../adapters/ScryptHasher');
+const { ScryptHasher, cryptoRandom, cryptoDigest } = require('../adapters/ScryptHasher');
 const { Dc3Connection } = require('../adapters/Dc3Connection');
 const { FlexConnection } = require('../adapters/FlexConnection');
 const { LoggerUdpReceiver } = require('../adapters/LoggerUdpReceiver');
@@ -72,6 +74,7 @@ const PUBLIC_DIR = path.join(__dirname, '..', '..', 'public');
 const SHARED_FILES = {
   '/shared/StepText.js': path.join(__dirname, '..', 'core', 'shared', 'StepText.js'),
   '/shared/ChainTemplates.js': path.join(__dirname, '..', 'core', 'shared', 'ChainTemplates.js'),
+  '/shared/Dashboards.js': path.join(__dirname, '..', 'core', 'shared', 'Dashboards.js'),
   '/shared/FlexRules.js': path.join(__dirname, '..', 'core', 'shared', 'FlexRules.js'),
   '/shared/ManualLinks.js': path.join(__dirname, '..', 'core', 'shared', 'ManualLinks.js'),
   // Markdown renderer of the Help tab (phase 14; marked exports only its ESM build)
@@ -180,6 +183,7 @@ async function createStation({
   };
   const backup = new BackupService({ store, config, users, engine, clock, app: appInfo, backups, log: eventLog, audit, onLogError });
   const transfer = new TransferService({ config, store, backup, engine, clock, app: appInfo, audit });
+  const assistant = new AssistantService({ config, devices, transfer, digest: cryptoDigest() });
   // address in use (set by start/listen); the Settings "Network" card compares it with the stored settings
   const listening = { host: null, port: null, requestedPort: null, env: {} };
   // remote access over the Caesar Portal: its requests come back in through the own web server, marked with this key
@@ -212,6 +216,7 @@ async function createStation({
   addSimulatorRoutes(router, { simulator, config });
   addNotifyRoutes(router, { notifier, watch, devices });
   addDataRoutes(router, { backups, backup, transfer, reset, clone, users, throttle, audit });
+  addAssistantRoutes(router, { assistant });
   const server = new HttpServer({ router, publicDir, sessions, users, sharedFiles: SHARED_FILES, sharedDirs: SHARED_DIRS, tunnelKey, log });
   const live = new LiveHub({ httpServer: server, devices, radios, programs, rules, loggers, loggerRules, guard, engine, config, updates, simulator, watch, buttonStates, log });
   users.onChange(() => live.recheckNow()); // after the sessions were ended (listener above): close their sockets now

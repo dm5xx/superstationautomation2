@@ -139,15 +139,26 @@ const Api = {
   del: (p) => Api.call('DELETE', p),
 };
 
-/** Copies `text` and says so on `btn`; without a clipboard (plain http from another host) selects `span` instead. */
+/** The old way of copying: works without https too (plain http from another host has no navigator.clipboard). */
+function copyOldWay(text) {
+  const t = el('textarea', { value: text });
+  document.body.append(t);
+  t.select();
+  try { return document.execCommand('copy'); } catch { return false; } finally { t.remove(); }
+}
+
+/** Copies `text` and says so on `btn`; when the browser does not allow it, selects `span` instead. */
 async function copyText(text, btn, span) {
   const label = btn.textContent;
   try {
     await navigator.clipboard.writeText(text);
     btn.textContent = 'Copied';
   } catch {
-    getSelection().selectAllChildren(span);
-    btn.textContent = 'Ctrl+C';
+    const ok = copyOldWay(text);
+    if (!ok) {
+      if (span.select) span.select(); else getSelection().selectAllChildren(span);
+    }
+    btn.textContent = ok ? 'Copied' : 'Ctrl+C';
   }
   setTimeout(() => { btn.textContent = label; }, 1500);
 }
@@ -204,6 +215,22 @@ function pinLabelText(labels, bank, pin) {
   if (Array.isArray(l)) return l.filter(Boolean).join(' ');
   return typeof l === 'string' ? l : '';
 }
+
+/**
+ * Names for StepText: devices, radios and what is loaded of the relay names. `deviceOf` / `radioOf` = id here for the id in
+ * the step (import: the choice in the dialog).
+ */
+const stationNames = (live, deviceOf = (id) => id, radioOf = (id) => id) => {
+  const labels = (dev) => DeviceLabels.peek(deviceOf(dev));
+  return {
+    device: (id) => live.deviceName(deviceOf(id)),
+    radio: (id) => { const r = live.config.flexRadios.find((x) => x.id === radioOf(id)); return r ? r.name : id; },
+    bankTitle: (dev, bank) => { const l = labels(dev); return ((l && l.titles[bank]) || '').trim(); },
+    pinLabel: (dev, bank, pin) => pinLabelText(labels(dev), bank, pin),
+    buttonLabel: (dev, bank, button) => buttonLabelText(labels(dev), bank, button),
+    codeLabel: (dev, bank, group, code) => codeLabelText(labels(dev), bank, group, code),
+  };
+};
 
 /** Two-line caesar label as one text. */
 const labelText = (lines) => (Array.isArray(lines) ? lines.filter(Boolean).join(' ') : '');

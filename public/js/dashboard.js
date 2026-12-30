@@ -1,5 +1,5 @@
 'use strict';
-// Dashboard: groups with buttons (fire / test) and the run panel with live step cards.
+// Dashboard: the chosen dashboard (dashboards.js) with its groups and buttons (fire / test) and the run panel with live step cards.
 
 const RUN_STATE = {
   running: 'running', done: 'done', failed: 'failed', cancelled: 'stopped', replaced: 'replaced', shutdown: 'server stopped',
@@ -64,6 +64,7 @@ class Dashboard {
   constructor(shell, live) {
     this.shell = shell;
     this.live = live;
+    this.bar = new DashboardBar(shell, live);
     this.open = new Map(); // run id -> details open (user choice)
     this.clearedAt = Number(localStorage.getItem('ssa.runsCleared')) || 0;
     live.on('config', () => this.render());
@@ -84,12 +85,11 @@ class Dashboard {
       box.replaceChildren();
       return;
     }
-    const byId = new Map(cfg.buttons.map((b) => [b.id, b]));
-    const grouped = new Set(cfg.groups.flatMap((g) => g.buttonIds));
-    const groups = cfg.groups.map((g) => ({ id: g.id, name: g.name, collapsed: g.collapsed, buttons: g.buttonIds.map((id) => byId.get(id)).filter(Boolean) }));
-    const rest = cfg.buttons.filter((b) => !grouped.has(b.id));
-    if (rest.length) groups.push({ id: '_other', name: groups.length ? 'Other' : 'Buttons', collapsed: false, buttons: rest });
-    $('dashEmpty').hidden = cfg.buttons.length > 0;
+    const shown = this.bar.render();
+    const groups = Dashboards.sections(cfg, shown.id);
+    $('dashEmpty').hidden = groups.some((g) => g.buttons.length);
+    $('dashEmptyText').textContent = cfg.buttons.length ? `"${shown.name}" has no buttons yet. An admin adds them under Settings.`
+      : 'No buttons yet. An admin creates devices and buttons under Settings.';
     box.replaceChildren(...groups.map((g) => this.#group(g)));
     this.#marks();
     this.renderRuns();

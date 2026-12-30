@@ -29,7 +29,9 @@ class Migrations {
   }
 }
 
-const CONFIG_VERSION = 9;
+const CONFIG_VERSION = 10;
+/** The dashboard every station starts with; there is always at least one. */
+const MAIN_DASHBOARD = Object.freeze({ id: 'main', name: 'Main' });
 /** Contest loggers (N1MM format over UDP): off until the admin switches the listening on. */
 const LOGGER_DEFAULTS = Object.freeze({ enabled: false, port: 12060 });
 const SIM_CONTROL_PORT = 15900; // default port of the simulator page (phase 8); simulated devices use the ports above it
@@ -37,7 +39,7 @@ const SIM_CONTROL_PORT = 15900; // default port of the simulator page (phase 8);
 const DEVICE_LINK_DEFAULTS = Object.freeze({
   heartbeatMs: 5000, failLimit: 3, offlineAfterMs: 30000, offlineButtonId: null, onlineButtonId: null,
 });
-const USERS_VERSION = 1;
+const USERS_VERSION = 2;
 const SNAPSHOT_VERSION = 1;
 
 const configMigrations = new Migrations('config', CONFIG_VERSION, {
@@ -93,18 +95,30 @@ const configMigrations = new Migrations('config', CONFIG_VERSION, {
     rules: (doc.rules || []).map((r) => ({ source: 'flex', run: '', role: '', ...r })),
     settings: { logger: { ...LOGGER_DEFAULTS }, ...(doc.settings || {}) },
   }),
+  // v10 (custom dashboards, user decisions 2026-12-30): the groups so far are the dashboard "Main"; settings.stationRules =
+  // the station's own rules (Markdown) for the AI assistant
+  9: (doc) => ({
+    ...doc,
+    dashboards: [{ ...MAIN_DASHBOARD }],
+    groups: (doc.groups || []).map((g) => ({ dashboardId: MAIN_DASHBOARD.id, ...g })),
+    settings: { stationRules: '', ...(doc.settings || {}) },
+  }),
 });
-const usersMigrations = new Migrations('users', USERS_VERSION);
+const usersMigrations = new Migrations('users', USERS_VERSION, {
+  // v2 (custom dashboards): the dashboard a user sees after the login, null = none
+  1: (doc) => ({ ...doc, users: Array.isArray(doc.users) ? doc.users.map((u) => ({ dashboardId: null, ...u })) : doc.users }),
+});
 const snapshotMigrations = new Migrations('snapshot', SNAPSHOT_VERSION);
 
 function emptyConfig() {
   return {
-    schemaVersion: CONFIG_VERSION, devices: [], flexRadios: [], loggers: [], rules: [], buttons: [], groups: [],
-    settings: { updateCheck: true, logger: { ...LOGGER_DEFAULTS }, simulator: { controlPort: SIM_CONTROL_PORT }, notifications: { webhooks: [] } },
+    schemaVersion: CONFIG_VERSION, devices: [], flexRadios: [], loggers: [], rules: [], buttons: [],
+    dashboards: [{ ...MAIN_DASHBOARD }], groups: [],
+    settings: { updateCheck: true, stationRules: '', logger: { ...LOGGER_DEFAULTS }, simulator: { controlPort: SIM_CONTROL_PORT }, notifications: { webhooks: [] } },
   };
 }
 
 module.exports = {
   Migrations, configMigrations, usersMigrations, snapshotMigrations, emptyConfig,
-  CONFIG_VERSION, DEVICE_LINK_DEFAULTS, LOGGER_DEFAULTS, USERS_VERSION, SIM_CONTROL_PORT, SNAPSHOT_VERSION,
+  CONFIG_VERSION, MAIN_DASHBOARD, DEVICE_LINK_DEFAULTS, LOGGER_DEFAULTS, USERS_VERSION, SIM_CONTROL_PORT, SNAPSHOT_VERSION,
 };

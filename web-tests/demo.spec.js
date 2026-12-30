@@ -48,6 +48,109 @@ test('demo buttons switch the simulated relays; the 20 m rule fired on connect',
   expect(devs.find((d) => d.id === 'demo-amp').status.values[0] & 1).toBe(1);
 });
 
+// Custom dashboards (user decisions 2026-12-30)
+test('dashboards: save as new gets its own buttons; choose, address, start dashboard after the login, delete', async ({ page }) => {
+  await login(page);
+  await expect(page.locator('#dashBar')).toBeVisible();
+  await page.click('#dashCopy');
+  await page.fill('#dbName', 'Contest');
+  await page.locator('dialog[open] button.p').click();
+  await expect(page).toHaveURL(/#dashboard\/contest$/);
+  await expect(page.locator('#dashPick')).toHaveValue('contest');
+  await expect(page.locator('#groups .bw')).toHaveCount(5);
+  await expect(page.locator('#groups .bw[data-button="demo-20m"]')).toHaveCount(0);
+  await page.locator('#groups .bw[data-button="amp-on"] .mbtn').click();
+  await expect(liveRun(page).locator('.rs')).toHaveText('done');
+
+  // edit the copy: a group goes, the original keeps it
+  await openTab(page, 'settings');
+  await page.selectOption('#dbSel', 'contest');
+  await expect(page.locator('#grpList .grow')).toHaveCount(2);
+  await page.locator('#grpList .grow').first().locator('button', { hasText: '▼' }).click();
+  await expect(page.locator('#grpList .gname').first()).toHaveValue('Amplifier');
+  await page.locator('#btnRows tr[data-button="40-m"] button.d').waitFor();
+  page.once('dialog', (d) => d.accept());
+  await page.locator('#btnRows tr[data-button="40-m"] button.d').click();
+  await expect(page.locator('#btnRows tr[data-button="40-m"]')).toHaveCount(0);
+  await page.locator('#users tr', { hasText: 'admin' }).locator('.ustart').selectOption('contest');
+  await expect(page.locator('.toast', { hasText: 'Start dashboard of admin changed' })).toBeVisible();
+  await openTab(page, 'dashboard');
+  await expect(page.locator('#groups .bw')).toHaveCount(4);
+  await page.selectOption('#dashPick', 'main');
+  await expect(page).toHaveURL(/#dashboard\/main$/);
+  await expect(page.locator('#groups .bw')).toHaveCount(5);
+  await openTab(page, 'log');
+  await openTab(page, 'dashboard');
+  await expect(page.locator('#dashPick'), 'the tab comes back to the chosen one').toHaveValue('main');
+
+  // logout and login: the start dashboard; an address wins; an unknown one is named
+  const enter = async (hash) => {
+    await page.hover('header h1');
+    await page.click('#logout');
+    await page.goto('about:blank');
+    await page.goto(`/${hash}`);
+    await page.fill('#lName', 'admin');
+    await page.fill('#lPass', 'geheim123');
+    await page.click('#loginBtn');
+    await expect(page.locator('#dashPick')).toBeVisible();
+  };
+  await enter('');
+  await expect(page.locator('#dashPick')).toHaveValue('contest');
+  await enter('#dashboard/main');
+  await expect(page.locator('#dashPick')).toHaveValue('main');
+  await enter('#dashboard/nothing');
+  await expect(page.locator('#dashPick')).toHaveValue('contest');
+  await expect(page.locator('#dashMissing')).toContainText('no dashboard with the address "nothing"');
+});
+
+test('AI assistant: text without addresses, errors to copy back, import after reading, clean up', async ({ page }) => {
+  await login(page);
+  await openTab(page, 'settings');
+  await page.selectOption('#aiWhat', 'change:contest');
+  await page.fill('#aiRules', '- Amplifier off before the antenna changes.');
+  await page.click('#aiMake');
+  await expect(page.locator('#aiMsg')).toContainText('describe what the dashboard should do');
+  await page.fill('#aiWish', 'Nur noch 20 m');
+  await page.click('#aiMake');
+  await expect(page.locator('#aiOut')).toBeVisible();
+  const text = await page.locator('#aiText').inputValue();
+  expect(text).toContain('Amplifier off before the antenna changes.');
+  expect(text).not.toContain('127.0.0.1');
+  const doc = JSON.parse([...text.matchAll(/```json\n([\s\S]*?)\n```/g)].at(-1)[1]);
+  const keep = doc.buttons.find((b) => b.title === '20 m');
+  const answer = { ...doc, groups: [{ name: 'Bands', buttonIds: [keep.id] }], buttons: [{ ...keep, alt: 'by AI' }] };
+  const bad = { ...answer, buttons: [{ ...answer.buttons[0], steps: [{ ...keep.steps[0], deviceId: 'invented' }] }] };
+  await page.fill('#aiAnswer', `Done!\n\`\`\`json\n${JSON.stringify(bad)}\n\`\`\``);
+  await page.click('#aiCheck');
+  await expect(page.locator('#aiIssues li')).toHaveText('buttons[0].steps[0].deviceId: device "invented" does not exist');
+  await page.fill('#aiAnswer', `Done!\n\`\`\`json\n${JSON.stringify(answer)}\n\`\`\``);
+  await page.click('#aiCheck');
+  const dlg = page.locator('dialog.import');
+  await expect(dlg.locator('#impDetails summary')).toHaveText('20 m');
+  await expect(page.locator('#aiIssueBox')).toBeHidden();
+  await dlg.locator('#impDetails summary').click();
+  await expect(dlg.locator('#impDetails li').first()).toContainText('(');
+  await expect(dlg.locator('#impReplaced')).toBeHidden();
+  await dlg.locator('.impconf').selectOption('replace');
+  await expect(dlg.locator('#impReplaced')).toContainText('Button "Amp on" is not in the file and is deleted');
+  await dlg.locator('button.p').click();
+  await expect(dlg).toHaveCount(0);
+  await openTab(page, 'dashboard');
+  await expect(page.locator('#dashPick')).toHaveValue('contest');
+  await expect(page.locator('#groups .bw')).toHaveCount(1);
+  await expect(page.locator('#groups .bw small')).toHaveText('by AI');
+
+  await openTab(page, 'settings');
+  await page.selectOption('#dbSel', 'contest');
+  await page.click('#dbDel');
+  await page.locator('dialog[open] button.p').click();
+  await expect(page.locator('#dbSel option')).toHaveCount(1);
+  await expect(page.locator('#dbDel')).toBeDisabled();
+  await expect(page.locator('#btnRows tr')).toHaveCount(5);
+  await page.locator('#users tr', { hasText: 'admin' }).locator('.ustart').selectOption('');
+  await expect(page.locator('.toast', { hasText: 'Start dashboard of admin changed' })).toBeVisible();
+});
+
 test('simulator card: running, page link, demo only for an empty station; a new simulated device gets its port', async ({ page }) => {
   await login(page);
   await openTab(page, 'settings');

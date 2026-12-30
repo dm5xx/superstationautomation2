@@ -149,12 +149,13 @@
 
   const OPS = { eq: '=', ne: '≠', lt: '<', gt: '>', le: '≤', ge: '≥' };
 
-  function conditionText(c) {
+  /** `label` = name of the relay of a "pin" condition. */
+  function conditionText(c, label = '') {
     switch (c.kind) {
       case 'status': return c.op === '2xx' ? 'status 2xx' : `status = ${c.value}`;
       case 'json': return `${c.path} ${OPS[c.op] || c.op} ${JSON.stringify(c.value)}`;
       case 'text': return c.op === 'regex' ? `text matches /${c.value}/` : `text ${c.op} "${c.value}"`;
-      case 'pin': return `pin ${c.pin} ${c.on ? 'on' : 'off'}`;
+      case 'pin': return `pin ${c.pin}${label ? ` (${label})` : ''} ${c.on ? 'on' : 'off'}`;
       case 'bankValue': return `bank value ${OPS[c.op] || c.op} ${c.value}`;
       case 'txFreq': return `TX frequency ${c.minHz}-${c.maxHz} Hz`;
       case 'mode': return `mode ${c.value}`;
@@ -176,7 +177,7 @@
     }[s.kind];
     const head = src ? src() : '?';
     if (check.fireAndForget) return `Call ${head} (fire and forget)${wait(check.delayMs)}`;
-    const conds = (check.conditions || []).map(conditionText).join(' and ');
+    const conds = (check.conditions || []).map((c) => conditionText(c, c.kind === 'pin' && names.pinLabel ? names.pinLabel(s.deviceId, s.bank, c.pin) : '')).join(' and ');
     const how = check.mode === 'repeat' ? `every ${check.intervalMs} ms up to ${check.timeoutMs} ms` : `once (max ${check.timeoutMs} ms)`;
     return `Check ${head}: ${conds || '(no condition)'}, ${how}${wait(check.delayMs)}`;
   }

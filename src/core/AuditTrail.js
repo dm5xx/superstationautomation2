@@ -7,6 +7,7 @@ const COLLECTIONS = [
   ['loggers', 'Logger', (x) => x.name],
   ['rules', 'Rule', (x) => x.name],
   ['buttons', 'Button', (x) => x.title],
+  ['dashboards', 'Dashboard', (x) => x.name],
   ['groups', 'Group', (x) => x.name],
 ];
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);

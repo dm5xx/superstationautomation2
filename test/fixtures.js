@@ -11,7 +11,8 @@ const listenerRule = (id, minHz, maxHz, onButtonId, extra = {}) => ({
 /** A complete, valid configuration that uses every step, check and condition type once. */
 function validConfig() {
   return {
-    schemaVersion: 9,
+    schemaVersion: 10,
+    dashboards: [{ id: 'main', name: 'Main' }],
     devices: [
       { id: 'remotius', name: 'REMOTIUS', kind: 'dc3', host: '127.0.0.1', port: 5901, transport: 'ws', banks: 5, txSource: 'ptt', holdMs: 1000, simulated: false, heartbeatMs: 5000, failLimit: 3, offlineAfterMs: 30000, offlineButtonId: null, onlineButtonId: null, pos: null },
       { id: 'wt32', name: 'WT32', kind: 'dc3', host: 'wt32.local', port: 5904, transport: 'http', banks: 2, txSource: 'none', holdMs: 0, simulated: false, heartbeatMs: 5000, failLimit: 3, offlineAfterMs: 30000, offlineButtonId: null, onlineButtonId: null, pos: null },
@@ -69,8 +70,8 @@ function validConfig() {
         errorSteps: [{ type: 'dc3', deviceId: 'remotius', action: 'bank', bank: 0, value: 0, delayMs: 0 }],
       },
     ],
-    groups: [{ id: 'bands', name: 'Bänder', collapsed: false, buttonIds: ['b20'] }],
-    settings: { updateCheck: true, logger: { enabled: false, port: 12060 }, simulator: { controlPort: 15900 }, notifications: { webhooks: [] } },
+    groups: [{ id: 'bands', name: 'Bänder', dashboardId: 'main', collapsed: false, buttonIds: ['b20'] }],
+    settings: { updateCheck: true, stationRules: '', logger: { enabled: false, port: 12060 }, simulator: { controlPort: 15900 }, notifications: { webhooks: [] } },
   };
 }
 

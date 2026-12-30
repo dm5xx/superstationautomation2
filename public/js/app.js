@@ -41,7 +41,7 @@ class LoginView {
     try {
       const r = await Api.post(this.setup ? '/api/auth/setup' : '/api/auth/login', { name, password });
       $('login').hidden = true;
-      this.onLoggedIn(r.user, this.setup);
+      this.onLoggedIn(r.user, { firstRun: this.setup, login: true });
     } catch (e) {
       $('loginMsg').textContent = e.status === 401 ? 'Wrong name or password.' : e.message;
     }
@@ -85,6 +85,7 @@ class UsersCard {
   constructor(shell, pwDialog) {
     this.shell = shell;
     this.pwDialog = pwDialog;
+    shell.live.on('config', () => { if (Shell.tabOf(location.hash) === 'settings' && shell.can('users.manage')) this.load(); });
     $('userForm').addEventListener('submit', (e) => {
       e.preventDefault();
       this.#create();
@@ -99,7 +100,11 @@ class UsersCard {
       $('userMsg').textContent = e.message;
       return;
     }
+    const boards = this.shell.live.config ? this.shell.live.config.dashboards : [];
     const rows = users.map((u) => {
+      const url = `/api/users/${encodeURIComponent(u.name)}`;
+      const start = el('select', { className: 'ustart' }, opt('', 'none (overview)', !boards.some((d) => d.id === u.dashboardId)), ...boards.map((d) => opt(d.id, d.name, d.id === u.dashboardId)));
+      start.addEventListener('change', () => this.#act(() => Api.put(url, { dashboardId: start.value || null }), `Start dashboard of ${u.name} changed.`));
       const role = el('select', {}, ...Object.entries(ROLE_LABEL).map(([v, t]) => el('option', { value: v, textContent: t, selected: v === u.role })));
       role.addEventListener('change', () => this.#act(() => Api.put(`/api/users/${encodeURIComponent(u.name)}`, { role: role.value }), `Role of ${u.name} changed.`));
       const pw = el('button', { className: 'x', textContent: 'Password' });
@@ -110,7 +115,7 @@ class UsersCard {
       del.addEventListener('click', () => {
         if (confirm(`Delete user ${u.name}?`)) this.#act(() => Api.del(`/api/users/${encodeURIComponent(u.name)}`), `${u.name} deleted.`);
       });
-      return el('tr', {}, el('td', { textContent: u.name }), el('td', {}, role),
+      return el('tr', {}, el('td', { textContent: u.name }), el('td', {}, role), el('td', {}, start),
         el('td', { className: 'l', textContent: new Date(u.createdAt).toLocaleString() }), el('td', {}, pw), el('td', {}, del));
     });
     $('users').replaceChildren(...rows);
@@ -154,7 +159,7 @@ class Shell {
     this.dashboard = new Dashboard(this, this.live);
     this.editor = new ButtonEditor(this.live);
     this.devicesCard = new DevicesCard(this.live);
-    this.groupsCard = new GroupsCard(this.live);
+    this.groupsCard = new GroupsCard(this.live, () => $('xpFile').click());
     this.buttonsCard = new ButtonsCard(this.live, this.editor);
     this.logView = new LogView();
     this.manual = new ManualView();
@@ -173,11 +178,12 @@ class Shell {
     this.notifyCard = new NotifyCard(this.live);
     this.backupList = new BackupList(this);
     this.transferCard = new TransferCard(this);
+    this.assistantCard = new AssistantCard(this, this.live);
     this.cloneCard = new CloneCard(this);
     this.resetCard = new ResetCard(this);
     this.auditCard = new AuditCard();
     this.overview = new OverviewView(this, this.live);
-    this.login = new LoginView((user, firstRun) => this.enter(user, firstRun));
+    this.login = new LoginView((user, how) => this.enter(user, how));
     Api.onUnauthorized = () => this.start();
     this.linkState = 'connecting';
     // a failed fetch shows "offline"; the next answer restores what the WebSocket says
@@ -198,6 +204,8 @@ class Shell {
     window.addEventListener('hashchange', () => this.#showTab());
     $('logout').addEventListener('click', async () => {
       try { await Api.post('/api/auth/logout'); } catch { /* session already gone */ }
+      // the next user of this browser gets their own start dashboard, not this one
+      if (DashboardBar.hashId()) history.replaceState(null, '', '#dashboard');
       this.start();
     });
     $('who').addEventListener('click', () => this.pwDialog.open());
@@ -230,8 +238,13 @@ class Shell {
     if (state.user) this.#apply(state.user);
   }
 
-  /** `firstRun`: the admin was just created -> offer the demo setup (phase 8). */
-  enter(user, firstRun = false) {
+  /**
+   * `firstRun`: the admin was just created -> offer the demo setup (phase 8). `login`: came from the login form: the start
+   * dashboard of the user opens, unless the address names a dashboard or a help page.
+   */
+  enter(user, { firstRun = false, login = false } = {}) {
+    if (login) this.dashboard.bar.chosen = null; // maybe another user than before
+    if (user.dashboardId && !DashboardBar.hashId() && (login || !location.hash) && Shell.tabOf(location.hash) !== 'help') history.replaceState(null, '', '#dashboard');
     this.#apply(user);
     $('login').hidden = true;
     $('shell').hidden = false;
@@ -314,6 +327,7 @@ class Shell {
     if (tab === 'settings') {
       this.devicesCard.render();
       this.groupsCard.render();
+      this.assistantCard.render();
       this.buttonsCard.render();
     }
     if (tab === 'log') this.logView.show();

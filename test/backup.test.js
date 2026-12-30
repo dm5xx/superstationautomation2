@@ -80,7 +80,7 @@ test('BackupStore: names with kind, label and UTC stamp; newest first; keeps 5 p
   assert.strictEqual(BackupStore.parse('pre-reset-20261315-103000-123'), null);
 });
 
-for (const configFile of ['config-v1.json', 'config-v2.json', 'config-v3.json', 'config-v4.json', 'config-v5.json', 'config-v6.json', 'config-v7.json', 'config-v8.json']) {
+for (const configFile of ['config-v1.json', 'config-v2.json', 'config-v3.json', 'config-v4.json', 'config-v5.json', 'config-v6.json', 'config-v7.json', 'config-v8.json', 'config-v9.json']) {
   test(`data upgrade: ${configFile} + users/tokens/snapshot v1 -> current, pre-update backup with the old files first`, async (t) => {
     const dir = oldData(t, { configFile });
     const before = readJson(dir, 'config.json');
@@ -89,7 +89,8 @@ for (const configFile of ['config-v1.json', 'config-v2.json', 'config-v3.json', 
     const backups = new BackupStore({ store, clock });
     const res = await new DataUpgrade({ store, backups, clock, app: APP }).run();
     assert.strictEqual(res.from, '0.1.2');
-    assert.deepStrictEqual(res.migrated, ['config.json']);
+    assert.deepStrictEqual(res.migrated, ['config.json', 'users.json']);
+    assert.deepStrictEqual(readJson(dir, 'users.json').users.map((u) => u.dashboardId), [null, null]);
     assert.strictEqual(fs.existsSync(path.join(dir, 'tokens.json')), false, 'the API tokens of older versions are deleted');
     assert.match(res.backup, /^pre-update-0\.1\.2-0\.2\.0-20261215-100000-000\.json$/);
     const saved = readJson(dir, `backups/${res.backup}`);
@@ -139,7 +140,7 @@ test('data upgrade: fresh dir = no backup; same version = no backup; version cha
 test('data upgrade refuses newer, invalid and unreadable data and changes nothing on disk', async (t) => {
   const cases = [
     ['config.json', { ...validConfig(), schemaVersion: CONFIG_VERSION + 1 }, 'newer'],
-    ['users.json', { schemaVersion: 2, users: [] }, 'newer'],
+    ['users.json', { schemaVersion: 3, users: [] }, 'newer'],
     ['snapshots/x.json', { schemaVersion: 7, name: 'x' }, 'newer'],
     ['config.json', { ...validConfig(), devices: [{ id: 'broken' }] }, 'invalid'],
     ['users.json', { schemaVersion: 1, users: 'x' }, 'invalid'],
@@ -168,7 +169,7 @@ test('data upgrade refuses newer, invalid and unreadable data and changes nothin
   fs.writeFileSync(path.join(ok, 'snapshots', 'bad.json'), 'nope');
   const s2 = new JsonFileStore(ok);
   const r = await new DataUpgrade({ store: s2, backups: new BackupStore({ store: s2, clock: fakeClock() }), clock: fakeClock(), app: APP }).run();
-  assert.deepStrictEqual(r.migrated, ['config.json']);
+  assert.deepStrictEqual(r.migrated, ['config.json', 'users.json']);
 });
 
 test('recovery service: matching pre-update backup on a downgrade, restore only for an admin, pre-restore backup', async (t) => {

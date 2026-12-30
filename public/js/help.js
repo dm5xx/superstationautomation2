@@ -84,9 +84,21 @@
         '"New button" starts the wizard with ready-made templates. "Edit" opens the full editor; "Copy" starts a new button from an existing one.'],
       manual: 'chains.md#make-and-change-buttons',
     },
+    dashboards: {
+      title: 'Dashboards',
+      text: ['Choose which dashboard you see. Each one has its own groups and buttons. "Copy address" gives you a link that always opens this one, e.g. for a tablet at the second radio.',
+        '"Save as new" makes a copy with buttons of its own, which you can change without touching the original. An admin can give every user a start dashboard (Settings, Users).'],
+      manual: 'dashboards.md',
+    },
+    assistant: {
+      title: 'AI assistant',
+      text: ['SSA² writes a text with the rules, your devices and your wish. Paste it into any AI chat, also a free one, and paste the answer back. SSA² checks it and shows what every button would do before anything is saved.',
+        'The text holds the names of your devices, buttons and relays. Web and network addresses are hidden from the chat. An AI can be wrong: read the steps and use "test" before you press a new button.'],
+      manual: 'dashboards.md#let-an-ai-build-it',
+    },
     groups: {
-      title: 'Groups',
-      text: ['Groups arrange the buttons on the dashboard, e.g. "Bands", "Antennas", "Amplifier". A button can be in one group; a button without a group is shown under "Other".',
+      title: 'Dashboards and groups',
+      text: ['A dashboard is one view with its own groups and buttons. "Save as new" copies all of it, "Save as a file" and "Load from a file" move one dashboard to another SSA².', 'Groups arrange the buttons on the dashboard, e.g. "Bands", "Antennas", "Amplifier". A button can be in one group; a button without a group is shown under "Other".',
         '"starts folded" shows the group closed when the dashboard opens. Deleting a group keeps its buttons.'],
       manual: 'wizards.md#buttons',
     },

@@ -34,7 +34,7 @@ function otherConfig() {
   c.flexRadios = [{ ...c.flexRadios[0], id: 'f2', name: 'Flex 2' }];
   c.rules = [];
   c.buttons = [{ id: 'b20', title: '20 m', alt: '', style: c.buttons[0].style, steps: [{ type: 'dc3', deviceId: 'ant', action: 'bank', bank: 0, value: 1, delayMs: 0 }], errorSteps: [] }];
-  c.groups = [{ id: 'bands', name: 'Bänder', collapsed: false, buttonIds: ['b20'] }];
+  c.groups = [{ id: 'bands', name: 'Bänder', dashboardId: 'main', collapsed: false, buttonIds: ['b20'] }];
   return c;
 }
 

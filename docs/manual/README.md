@@ -23,5 +23,7 @@ they always match what you see.
 12. [Settings, users and the log](settings.md): the Settings tab, users and roles, network, updates, the log.
 13. [Backups, moving and resetting your station](backup-and-data.md): backups, export/import, clone, reset, audit
     log, the recovery page.
+14. [Your own dashboards](dashboards.md): several views with their own buttons, a start dashboard for every user, let an
+    AI build one.
 
 How to install SSA² (Windows app or Docker): see [INSTALL.md](../INSTALL.md).

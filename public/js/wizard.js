@@ -414,7 +414,7 @@ const FlexWizard = {
                 }
                 wz.redraw();
               });
-              const sel = chosen ? W.select(chosen, 'buttonId', cfg.buttons.map((x) => [x.id, x.title])) : el('span');
+              const sel = chosen ? W.select(chosen, 'buttonId', cfg.buttons.map((x) => [x.id, Dashboards.buttonLabel(cfg, x)])) : el('span');
               return [el('label', { className: 'chk' }, box, `${b.name} (${b.minHz / 1e6}-${b.maxHz / 1e6} MHz)`), sel];
             });
             return [W.form(...rows.flat())];
@@ -553,7 +553,7 @@ const ChainWizard = {
         {
           key: 'group', title: 'Group', help: 'groups', when: () => data.template !== 'empty',
           text: 'Which dashboard group shall show the new button(s)?',
-          build: () => [W.form(...field('Group', W.select(data, 'group', [['', '(no group)'], ...cfg.groups.map((g) => [g.id, g.name])])))],
+          build: () => [W.form(...field('Group', W.select(data, 'group', [['', '(no group)'], ...cfg.groups.map((g) => [g.id, Dashboards.groupLabel(cfg, g)])])))],
         },
         {
           key: 'done', title: 'Check and save', when: () => data.template !== 'empty',

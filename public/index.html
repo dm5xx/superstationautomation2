@@ -10,10 +10,12 @@
 <script src="/shared/ChainTemplates.js" defer></script>
 <script src="/shared/ManualLinks.js" defer></script>
 <script src="/shared/FlexRules.js" defer></script>
+<script src="/shared/Dashboards.js" defer></script>
 <script src="js/core.js" defer></script>
 <script src="js/help.js" defer></script>
 <script src="js/live.js" defer></script>
 <script src="js/dashboard.js" defer></script>
+<script src="js/dashboards.js" defer></script>
 <script src="js/settings.js" defer></script>
 <script src="js/editor.js" defer></script>
 <script src="js/log.js" defer></script>
@@ -26,6 +28,7 @@
 <script src="js/system.js" defer></script>
 <script src="js/notify.js" defer></script>
 <script src="js/data.js" defer></script>
+<script src="js/assistant.js" defer></script>
 <script src="js/overview.js" defer></script>
 <script src="js/wizard.js" defer></script>
 <script src="js/manual.js" defer></script>
@@ -103,8 +106,16 @@
     </div>
   </section>
   <section id="tab-dashboard">
+    <div class="row dashbar" id="dashBar" hidden>
+      <label for="dashPick" data-help-at="dashboards">Dashboard</label><select id="dashPick" class="gsel wide"></select>
+      <button class="x" type="button" id="dashLink" title="The address that opens this dashboard, e.g. for a bookmark or a tablet">Copy address</button>
+      <button class="x" type="button" id="dashCopy" data-perm="config.write">Save as new ...</button>
+      <span class="pv br" id="dashUrl" hidden></span>
+      <span class="l warn" id="dashLocal" hidden>This address works on this computer only. On another one, use the address of this computer in the network.</span>
+      <span class="l warn" id="dashMissing" hidden></span>
+    </div>
     <div id="groups"></div>
-    <div class="card" id="dashEmpty" hidden><h2>Dashboard</h2><p class="l">No buttons yet. An admin creates devices and buttons under Settings.</p></div>
+    <div class="card" id="dashEmpty" hidden><h2>Dashboard</h2><p class="l" id="dashEmptyText">No buttons yet. An admin creates devices and buttons under Settings.</p></div>
     <div class="card" id="runs" hidden>
       <h2 data-help-at="runs">Runs <span class="l" id="runsNow"></span> <button class="x mini" id="runsClear" title="Hide the finished runs">Clear finished</button></h2>
       <div id="runList"></div>
@@ -202,8 +213,15 @@
       </table>
     </div>
     <div class="card">
-      <h2 data-help-at="groups">Groups <button class="x mini" id="grpAdd">New group</button></h2>
-      <p class="l">Dashboard sections in this order. Buttons in no group are shown under "Other".</p>
+      <h2 data-help-at="groups">Dashboards and groups <button class="x mini" id="grpAdd">New group</button><button class="x mini" id="dbAdd">New dashboard</button></h2>
+      <p class="l">Every dashboard has its own groups and buttons. Buttons in no group are shown on the first dashboard under "Other".</p>
+      <div class="row">
+        <label for="dbSel">Dashboard</label><select id="dbSel" class="gsel wide"></select>
+        <button class="x" type="button" id="dbCopy">Save as new ...</button><button class="x" type="button" id="dbRename">Rename ...</button>
+        <button class="x" type="button" id="dbExport" title="One file with this dashboard, its buttons and the rules that press them">Save as a file</button>
+        <button class="x" type="button" id="dbImport" data-perm="config.write">Load from a file ...</button>
+        <button class="x d" type="button" id="dbDel">Delete ...</button>
+      </div>
       <p class="l" id="grpEmpty" hidden>No groups yet.</p>
       <div id="grpList"></div>
     </div>
@@ -219,7 +237,7 @@
       <h2 data-help-at="users">Users</h2>
       <p class="l">Admin: everything. Operator: runs the station (buttons, relays, snapshots, Flex rules on/off, TX question, emergency stop, overview places), but cannot change the setup, users, remote access or backups.</p>
       <table>
-        <thead><tr><th>Name</th><th>Role</th><th>Created</th><th class="w1"></th><th class="w1"></th></tr></thead>
+        <thead><tr><th>Name</th><th>Role</th><th>Start dashboard</th><th>Created</th><th class="w1"></th><th class="w1"></th></tr></thead>
         <tbody id="users"></tbody>
       </table>
       <form id="userForm" class="row">
@@ -296,6 +314,33 @@
         <button class="x" id="xpDevices">Export devices + network</button>
         <button class="x p" id="xpImport">Import from file ...</button>
         <input type="file" id="xpFile" accept=".json,application/json" hidden>
+      </div>
+    </div>
+    <div class="card" data-perm="config.write" id="aiCard">
+      <h2 data-help-at="assistant">AI assistant (copy and paste)</h2>
+      <p class="l">Let an AI chat of your choice build or change a dashboard with its buttons and rules. SSA² writes the
+        text for the chat, you copy the answer back. SSA² itself sends nothing; you decide what you paste where.</p>
+      <h3>1. What do you want?</h3>
+      <div class="form">
+        <label for="aiWhat">Task</label><select id="aiWhat"></select>
+        <label for="aiWish">Your wish</label><textarea id="aiWish" rows="4" placeholder="In any language. For example: a dashboard for the 40 m CW contest with only the Yagi, the beverages and amplifier off."></textarea>
+        <label for="aiRules">Rules of your station</label><textarea id="aiRules" rows="6" maxlength="20000" spellcheck="false" placeholder="Saved with your station, for every request. For example:&#10;- Never connect both amplifiers to the same antenna.&#10;- Switch the amplifier off before the antenna changes."></textarea>
+      </div>
+      <div class="row"><button class="x p" type="button" id="aiMake">Make the text</button></div>
+      <div class="msg err" id="aiMsg"></div>
+      <div id="aiOut" hidden>
+        <h3>2. Paste this into the chat</h3>
+        <textarea id="aiText" rows="8" readonly spellcheck="false" aria-label="Text for the chat"></textarea>
+        <p class="l" id="aiSize"></p>
+        <div class="row"><button class="x p" type="button" id="aiCopy">Copy</button></div>
+      </div>
+      <h3>3. Paste the answer here</h3>
+      <textarea id="aiAnswer" rows="6" spellcheck="false" aria-label="Answer of the chat"></textarea>
+      <div class="row"><button class="x p" type="button" id="aiCheck">Check the answer ...</button></div>
+      <div id="aiIssueBox" hidden>
+        <p class="l warn">Nothing was changed. The answer has these errors; copy them into the chat and try the next answer:</p>
+        <ul class="issues err" id="aiIssues"></ul>
+        <div class="row"><button class="x" type="button" id="aiCopyIssues">Copy the errors</button></div>
       </div>
     </div>
     <div class="card" data-perm="backup.manage" id="clCard">

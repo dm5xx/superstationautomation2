@@ -545,3 +545,16 @@ Plan: `plan-ssa2.md`. Phase 0 done (../station-sim, tag v0.1.0).
 ## Shut down two PCs from the dashboard (2026-12-30)
 - Done: ping check, exec/Independence, deploy/windows agent; on the station server with the two power-off buttons
   (details in station-server.local.md). Both agents installed and answering HEAD from the server (2026-12-30). User confirmed it works (2026-12-30).
+
+## Custom dashboards + AI by copy and paste (user decisions 2026-12-30)
+- Only buttons on a dashboard (no other tiles); "save as new" copies the view AND the buttons; the login binding is a start view, not a
+  lock; AI only by copy and paste (no service, no key, no local model). This replaces Q3 "no AI" of round 2 and "one dashboard page".
+- Own choices (revert on request): address form `#dashboard/<id>`; copies keep the titles, so title calls (StreamDeck) press the original;
+  rules in a dashboard file arrive switched off; only admins set the start dashboard and use the assistant; station rules at most 20000
+  characters, stored in config.json; addresses are hidden from the chat; deleting a dashboard deletes its buttons unless "keep" is chosen.
+- Free AI APIs checked 2026-12-30 and not used: small, changing limits; Google allows only paid use for API clients offered to users in the EEA
+  (https://aistudio.google.com/docs/terms, effective 2026-03-23).
+- Review by the crew 2026-12-31, fixed: false TX statement in the text for the AI, misspelled fields / missing errorSteps accepted, changed
+  buttons pressed by rules that are on (now named before the import), rule moved to another button, GET/POST mixed up by the mask,
+  fingerprints without a key, relay names in the preview. 336 unit tests, 68 UI tests in Chromium. Not published (no release).
+- Offered, not done: one table "check source -> address fields" (ChainWalk) and TransferService split per export kind.

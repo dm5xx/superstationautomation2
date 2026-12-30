@@ -430,3 +430,8 @@ header.auto.open{box-shadow:0 10px 24px rgba(0,0,0,.6)}
 .cfold{background:none;border:0;padding:4px 8px 4px 0;color:inherit;cursor:pointer;vertical-align:middle}
 .cfold .chev{display:inline-block;width:9px;height:9px;border-right:2px solid var(--gray);border-bottom:2px solid var(--gray);transform:rotate(45deg);transition:transform .2s;margin:0 4px 4px}
 .card.folded .cfold .chev{transform:rotate(-45deg);margin:2px 4px 2px}
+/* custom dashboards, AI assistant */
+.dashbar{align-items:center;flex-wrap:wrap;margin:0 0 10px}
+#aiCard textarea{width:100%;box-sizing:border-box;font-family:inherit;resize:vertical}
+#aiCard #aiText,#aiCard #aiAnswer{font-family:monospace;font-size:12px}
+#impDetails details{margin:4px 0}

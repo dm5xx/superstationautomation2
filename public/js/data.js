@@ -131,7 +131,7 @@ class TransferCard {
     }
     const rows = [
       ...line2('File', fileName),
-      ...line2('Contains', `${p.kindText}, written ${p.createdAt ? new Date(p.createdAt).toLocaleString() : '?'}${p.createdBy ? ` by ${p.createdBy}` : ''}${p.app ? ` (SSA² ${p.app.version})` : ''}`),
+      ...line2('Contains', `${p.kindText}, written ${p.createdBy === 'AI assistant' ? 'just now' : p.createdAt ? new Date(p.createdAt).toLocaleString() : '?'}${p.createdBy ? ` by ${p.createdBy}` : ''}${p.app ? ` (SSA² ${p.app.version})` : ''}`),
       ...line2('Items', p.items.join(', ') || 'none'),
     ];
     let dlg = null;
@@ -172,6 +172,11 @@ class TransferCard {
       rows.push(el('span'), el('label', { className: 'chk' }, net,
         ` Also take the network setting (${p.network.lan ? 'LAN access' : 'this computer only'}, port ${p.network.port}; applies after a restart)`));
     }
+    if (p.addresses && p.addresses.length) {
+      rows.push(el('h3', { className: 'full warn', textContent: 'Calls addresses that your station has not used so far' }),
+        el('ul', { className: 'full l warn', id: 'impAddresses' }, ...p.addresses.map((a) => el('li', { textContent: a }))));
+    }
+    if (p.kind === 'dashboard') rows.push(...this.#whatItDoes(p, devSel, radioSel), ...this.#ifReplaced(p, decide));
     if (p.dropped.length) {
       rows.push(el('h3', { className: 'full warn', textContent: 'Will be left out' }),
         el('ul', { className: 'full l warn' }, ...p.dropped.map((d) => el('li', { textContent: d }))));
@@ -188,11 +193,59 @@ class TransferCard {
         });
         const parts = [res.added.length ? `${res.added.length} added` : '', res.replaced.length ? `${res.replaced.length} replaced` : ''].filter(Boolean);
         Toast.show(`Imported: ${parts.join(', ') || 'nothing changed'}.`, 'ok', 6000);
+        if (res.dropped.length) Toast.show(res.dropped.join(' '), 'warn', 8000);
         if (p.kind === 'snapshot' && this.shell.snapshotView) this.shell.snapshotView.load(); // reload only: the tab stays hidden
         refreshDataCards(this.shell);
       },
     });
     dlg.classList.add('import');
+  }
+
+  /** Every chain and rule of a dashboard file in plain words, with the devices chosen in the dialog and the names of their relays. */
+  #whatItDoes(p, devSel, radioSel) {
+    const live = this.shell.live;
+    const here = (sel) => (id) => (sel.get(id) && sel.get(id).value) || id;
+    const names = stationNames(live, here(devSel), here(radioSel));
+    const device = names.device;
+    names.device = (id) => (devSel.get(id) && !devSel.get(id).value ? `${id} (not chosen yet)` : device(id));
+    const title = (id) => (p.buttons.find((b) => b.id === id) || p.refButtons.find((b) => b.id === id) || live.config.buttons.find((b) => b.id === id) || { title: id }).title;
+    const step = (s, path) => {
+      const named = s.type === 'dc3' && ['bank', 'off'].includes(s.action) ? StepText.describe(s, names) : '';
+      return [`${path}. ${StepText.summarize(s, names)}${named ? ` [${named}]` : ''}`,
+        ...(s.type === 'sub' ? s.checks.map((c, i) => `${path}.${i + 1} ${StepText.summarizeCheck(c, names)}`) : [])];
+    };
+    const rule = (r) => {
+      const who = r.radioIds ? ` (${r.radioIds.map((id) => (r.source === 'flex' ? names.radio(id) : (live.config.loggers.find((l) => l.id === id) || { name: id }).name)).join(', ')})` : '';
+      return `${r.name}: ${fmtMHz(r.minHz)} – ${fmtMHz(r.maxHz)} MHz${who} presses "${title(r.onButtonId)}"${r.offButtonId ? `, "${title(r.offButtonId)}" when leaving` : ''}`;
+    };
+    const box = el('div', { className: 'full', id: 'impDetails' }, ...p.buttons.map((b) => el('details', {}, el('summary', { textContent: b.title }), el('ul', { className: 'l' }))));
+    const draw = () => {
+      for (const s of devSel.values()) if (s.value) DeviceLabels.get(s.value, draw);
+      p.buttons.forEach((b, i) => {
+        const lines = [...b.steps.flatMap((s, j) => step(s, String(j + 1))), ...b.errorSteps.flatMap((s, j) => step(s, `E${j + 1}`))];
+        box.children[i].querySelector('ul').replaceChildren(...lines.map((x) => el('li', { textContent: x })));
+      });
+    };
+    for (const s of [...devSel.values(), ...radioSel.values()]) s.addEventListener('change', draw);
+    draw();
+    const rows = [el('h3', { className: 'full', textContent: 'What the buttons do: read it before you import' }), box];
+    if (p.rules.length) {
+      rows.push(el('h3', { className: 'full', textContent: 'Rules' }), el('ul', { className: 'full l', id: 'impRules' }, ...p.rules.map((r) => el('li', { textContent: rule(r) }))),
+        el('span'), el('p', { className: 'l', textContent: 'New and changed rules arrive switched off. Switch them on in the Listener tab when you have checked them.' }));
+    }
+    return rows;
+  }
+
+  /** What replacing the dashboard of the same name changes; shown when that is chosen. */
+  #ifReplaced(p, decide) {
+    const sel = [...decide.values()][0];
+    if (!sel || !p.ifReplaced.length) return [];
+    const box = el('div', { className: 'full', id: 'impReplaced' }, el('h3', { className: 'warn', textContent: 'Because you replace yours' }),
+      el('ul', { className: 'l warn' }, ...p.ifReplaced.map((x) => el('li', { textContent: x }))));
+    const show = () => { box.hidden = sel.value !== 'replace'; };
+    sel.addEventListener('change', show);
+    show();
+    return [box];
   }
 }
 

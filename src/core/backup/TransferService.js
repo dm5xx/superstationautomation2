@@ -4,14 +4,25 @@ const { configMigrations, snapshotMigrations, CONFIG_VERSION } = require('../mod
 const { SnapshotValidator, SNAPSHOT_NAME } = require('../model/SnapshotValidator');
 const { withoutRadio } = require('../shared/FlexRules');
 const { nextSimPort } = require('../sim/SimSpec');
+const { freeId } = require('../shared/Dashboards');
+const { dashboardParts, newAddresses, checkParts, checkFile, putDashboard } = require('./DashboardTransfer');
 
 const FORMAT = 1;
-const KINDS = ['chain', 'setup', 'devices', 'snapshot'];
-const KIND_TEXT = { chain: 'chain', setup: 'chain setup', devices: 'devices + network', snapshot: 'snapshot' };
+const KINDS = ['chain', 'setup', 'dashboard', 'devices', 'snapshot'];
+const KIND_TEXT = { chain: 'chain', dashboard: 'dashboard', setup: 'chain setup', devices: 'devices + network', snapshot: 'snapshot' };
 const SNAP_DIR = 'snapshots';
 
 const fail = (path, message) => { throw new ValidationError([{ path, message }]); };
 const lower = (s) => String(s).toLowerCase();
+
+/** The item with this id, else the one with this name (names may look like the id of another one). */
+const byIdOrName = (list, wanted, key) => list.find((x) => x.id === wanted) || list.find((x) => lower(x[key]) === lower(wanted || ''));
+
+/** Is group `mine` of this station on the dashboard (by name) that group `g` of the file `f` is on? */
+function sameDashboard(cfg, mine, f, g) {
+  const name = (list, x) => { const d = list.find((y) => y.id === x.dashboardId); return d ? lower(d.name) : null; };
+  return name(cfg.dashboards, mine) === name(f.dashboards, g);
+}
 
 /** Every device (with the highest bank used) and radio a button reaches: steps, error steps, sub-chain checks. */
 function refsOfButtons(buttons) {
@@ -56,14 +67,6 @@ function remapButton(b, devMap, radioMap) {
   return { ...structuredClone(b), steps: b.steps.map(step), errorSteps: b.errorSteps.map(step) };
 }
 
-/** First free id of `name` among `taken` (as the UI's idFrom does). */
-function freeId(name, taken) {
-  const base = String(name).normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase()
-    .replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 34) || 'item';
-  if (!taken.has(base)) return base;
-  for (let i = 2; ; i++) if (!taken.has(`${base}-${i}`)) return `${base}-${i}`;
-}
-
 /** "Name (2)", "Name (3)", ... not in `used` (lower case), cut to `max` characters. */
 function freeName(name, used, max) {
   for (let i = 2; ; i++) {
@@ -75,13 +78,13 @@ function freeName(name, used, max) {
 
 /**
  * Export / import of parts of the station as files (plan phase 10, user decisions 2026-12-15):
- * - chain (one button), setup (all buttons + groups), devices (devices, Flex radios, network setting), snapshot.
+ * - chain (one button), setup (all buttons, groups, dashboards), dashboard (DashboardTransfer.js), devices (devices, Flex radios, network setting), snapshot.
  * - Import with a mapping dialog: every device / radio a chain or snapshot uses is mapped onto one here (suggested:
  *   same id, then same name); the target needs enough banks. Same names: rename or replace per item.
  * - Setup: "merge" (add) or "replace" (all chains replaced). Devices: always merged; Flex rules and offline/online
  *   chains whose button does not exist here are dropped / set to none; the network setting only when asked.
  * - Every import keeps the current state as a pre-import backup first, is validated as a whole and audited.
- * File: {ssaExport:1, kind, app, createdAt, createdBy, schemaVersion (config schema), buttons?, groups?, devices?,
+ * File: {ssaExport:1, kind, app, createdAt, createdBy, schemaVersion (config schema), buttons?, dashboards?, groups?, devices?,
  * flexRadios?, loggers?, rules? (listener rules), network?, snapshot?, refs:{devices:[{id, name, banks}], radios:[{id, name}], buttons:[{id, title}]}}.
  */
 class TransferService {
@@ -107,17 +110,33 @@ class TransferService {
     const radioRefs = (ids) => cfg.flexRadios.filter((r) => ids.has(r.id)).map((r) => ({ id: r.id, name: r.name }));
     if (kind === 'chain' || kind === 'setup') {
       let buttons = cfg.buttons;
-      let groups = cfg.groups;
+      let { groups, dashboards } = cfg;
       if (kind === 'chain') {
-        const b = cfg.buttons.find((x) => x.id === id || lower(x.title) === lower(id || ''));
+        const b = byIdOrName(cfg.buttons, id, 'title');
         if (!b) fail('id', `button "${id}" does not exist`);
         buttons = [b];
         groups = [];
+        dashboards = [];
       }
       const refs = refsOfButtons(buttons);
       return {
-        ...head, buttons, groups,
+        ...head, buttons, dashboards, groups,
         refs: { devices: deviceRefs(new Set(refs.devices.keys())), radios: radioRefs(refs.radios), buttons: [] },
+      };
+    }
+    if (kind === 'dashboard') {
+      const d = byIdOrName(cfg.dashboards, id, 'name');
+      if (!d) fail('id', `dashboard "${id}" does not exist`);
+      const parts = dashboardParts(cfg, d.id);
+      const need = this.#refsOf(parts);
+      const inside = new Set(parts.buttons.map((b) => b.id));
+      const outside = new Set(parts.rules.flatMap((r) => [r.onButtonId, r.offButtonId]).filter((x) => x && !inside.has(x)));
+      return {
+        ...head, ...parts,
+        refs: {
+          devices: deviceRefs(new Set(need.devices.keys())), radios: radioRefs(need.radios),
+          buttons: cfg.buttons.filter((b) => outside.has(b.id)).map((b) => ({ id: b.id, title: b.title })),
+        },
       };
     }
     if (kind === 'devices') {
@@ -165,7 +184,10 @@ class TransferService {
 
   // ---------------------------------------------------------------- import
 
-  /** What an import of `file` would do; nothing is changed. `mode`: 'merge' | 'replace' (setup only). */
+  /**
+   * What an import of `file` would do; nothing is changed. `mode`: 'merge' | 'replace' (setup only). A dashboard also has
+   * `ifReplaced` (what replacing the one of the same name does), `buttons` / `rules` of the file and new `addresses`.
+   */
   async preview(file, { mode = 'merge' } = {}) {
     const f = this.#parse(file);
     const cfg = this.config.get();
@@ -178,14 +200,15 @@ class TransferService {
       },
     };
     const suggest = (ref, list) => (list.find((x) => x.id === ref.id) || list.find((x) => lower(x.name) === lower(ref.name)) || null);
-    const conflict = (type, name, list, key) => {
-      if (list.some((x) => lower(x[key]) === lower(name))) out.conflicts.push({ type, name, key: `${type}:${lower(name)}` });
+    const conflict = (type, name, list, key) => { // one question per name, also when several buttons have the same title
+      const k = `${type}:${lower(name)}`;
+      if (list.some((x) => lower(x[key]) === lower(name)) && !out.conflicts.some((c) => c.key === k)) out.conflicts.push({ type, name, key: k });
     };
-    if (f.kind === 'chain' || f.kind === 'setup' || f.kind === 'snapshot') {
+    if (f.kind !== 'devices') {
       const need = f.kind === 'snapshot'
         ? new Map(f.snapshot.devices.map((d) => [d.deviceId, d.banks.length - 1]))
-        : refsOfButtons(f.buttons).devices;
-      const radios = f.kind === 'snapshot' ? new Set() : refsOfButtons(f.buttons).radios;
+        : this.#refsOf(f).devices;
+      const radios = f.kind === 'snapshot' ? new Set() : this.#refsOf(f).radios;
       for (const [id, maxBank] of need) {
         const ref = f.refs.devices.find((d) => d.id === id) || { id, name: id, banks: maxBank + 1 };
         const s = suggest(ref, out.targets.devices.filter((d) => d.banks > maxBank));
@@ -201,10 +224,25 @@ class TransferService {
       out.items = [...f.buttons.map((b) => `Button "${b.title}"`), ...f.groups.map((g) => `Group "${g.name}"`)];
       if (mode !== 'replace' || f.kind === 'chain') {
         for (const b of f.buttons) conflict('button', b.title, cfg.buttons, 'title');
-        for (const g of f.groups) conflict('group', g.name, cfg.groups, 'name');
+        for (const g of f.groups) conflict('group', g.name, cfg.groups.filter((x) => sameDashboard(cfg, x, f, g)), 'name');
       } else {
         out.dropped = this.#replaceLosses(cfg, f.buttons);
       }
+    }
+    if (f.kind === 'dashboard') {
+      out.items = [`Dashboard "${f.dashboards[0].name}"`, ...f.buttons.map((b) => `Button "${b.title}"`), ...f.rules.map((r) => `Rule "${r.name}"`)];
+      conflict('dashboard', f.dashboards[0].name, cfg.dashboards, 'name');
+      const need = this.#refsOf(f);
+      const issues = checkParts(cfg, f, [...need.devices.keys()], [...need.radios]);
+      if (issues.length) throw new ValidationError(issues);
+      // the import itself on a copy, with the suggested devices: so the dialog tells exactly what will happen
+      const map = (refs) => Object.fromEntries(refs.map((r) => [r.id, r.suggestion || r.id]));
+      const res = { added: [], replaced: [], dropped: [], losses: [], automatic: [] };
+      this.#putDashboard(structuredClone(cfg), f, map(out.refs.devices), map(out.refs.radios), { exists: out.conflicts.length > 0, replace: true }, res);
+      Object.assign(out, {
+        dropped: res.dropped, ifReplaced: [...res.automatic, ...res.losses], addresses: newAddresses(cfg, f), buttons: f.buttons, rules: f.rules,
+        refButtons: f.refs.buttons,
+      });
     }
     if (f.kind === 'devices') {
       out.items = [...f.devices.map((d) => `Device "${d.name}"`), ...f.flexRadios.map((r) => `Flex radio "${r.name}"`),
@@ -266,13 +304,18 @@ class TransferService {
 
     // everything is built and checked first; the backup is only made for an import that will be written
     const cfg = this.config.get();
-    const res = { kind: f.kind, added: [], replaced: [], dropped: p.dropped, backup: null };
+    const res = { kind: f.kind, added: [], replaced: [], dropped: p.dropped, losses: [], automatic: [], backup: null };
     let write;
     if (f.kind === 'snapshot') {
       write = await this.#importSnapshot(f.snapshot, devMap, cfg, decisions, res, user);
     } else {
       if (f.kind === 'chain' || f.kind === 'setup') this.#importButtons(cfg, f, devMap, radioMap, decisions, mode, res);
       if (f.kind === 'devices') this.#importDevices(cfg, f, decisions, network, res);
+      if (f.kind === 'dashboard') {
+        const exists = p.conflicts.length > 0;
+        res.dropped = [];
+        this.#putDashboard(cfg, f, devMap, radioMap, { exists, replace: exists && decisions[p.conflicts[0].key] === 'replace' }, res);
+      }
       this.config.validator.assertValid({ ...cfg, schemaVersion: CONFIG_VERSION });
       const base = this.config.revision;
       write = () => this.config.save(cfg, base, { user, action: 'import' });
@@ -285,20 +328,33 @@ class TransferService {
         user, action: 'import',
         text: `Imported ${KIND_TEXT[f.kind]}${f.kind === 'setup' ? ` (${mode === 'replace' ? 'replaced all chains' : 'added'})` : ''} from a file of ${f.createdAt || 'unknown date'}: `
           + `${res.added.length} added, ${res.replaced.length} replaced${res.dropped.length ? `, ${res.dropped.length} references dropped` : ''}; previous state in backups/${saved}`,
-        lines: [...res.added.map((x) => `${x} added`), ...res.replaced.map((x) => `${x} replaced`), ...res.dropped],
+        lines: [...res.added.map((x) => `${x} added`), ...res.replaced.map((x) => `${x} replaced`), ...res.dropped, ...res.losses, ...res.automatic],
       });
     }
     return res;
+  }
+
+  #putDashboard(cfg, f, devMap, radioMap, { exists, replace }, res) {
+    const { name } = f.dashboards[0];
+    const loggerIds = new Set(cfg.loggers.map((l) => l.id));
+    putDashboard(cfg, f, {
+      remap: (b) => remapButton(b, devMap, radioMap),
+      radioIds: (r) => r.radioIds && r.radioIds.map((x) => (r.source === 'flex' ? radioMap[x] : loggerIds.has(x) && x)).filter(Boolean),
+      resolve: this.#buttonResolver(cfg, f.refs.buttons),
+      name: exists ? freeName(name, new Set(cfg.dashboards.map((d) => lower(d.name))), 60) : name, replace, res,
+    });
   }
 
   #importButtons(cfg, f, devMap, radioMap, decisions, mode, res) {
     const idMap = new Map(); // file button id -> id here
     if (mode === 'replace' && f.kind === 'setup') {
       const losses = this.#replaceLosses(cfg, f.buttons);
-      const byTitle = new Map(f.buttons.map((b) => [lower(b.title), b.id]));
+      const byTitle = new Map([...f.buttons].reverse().map((b) => [lower(b.title), b.id])); // the first one wins
+      const sameId = (id, title) => f.buttons.some((b) => b.id === id && lower(b.title) === lower(title));
       cfg.buttons = f.buttons.map((b) => remapButton(b, devMap, radioMap));
       cfg.groups = structuredClone(f.groups);
-      const keep = (id, title) => (title !== null && byTitle.has(lower(title)) ? byTitle.get(lower(title)) : null);
+      cfg.dashboards = structuredClone(f.dashboards);
+      const keep = (id, title) => (title !== null && sameId(id, title) ? id : title !== null && byTitle.has(lower(title)) ? byTitle.get(lower(title)) : null);
       const titleOf = new Map(this.config.get().buttons.map((b) => [b.id, b.title]));
       for (const d of cfg.devices) {
         d.offlineButtonId = d.offlineButtonId ? keep(d.offlineButtonId, titleOf.get(d.offlineButtonId) ?? null) : null;
@@ -314,10 +370,18 @@ class TransferService {
     }
     const buttonIds = new Set(cfg.buttons.map((b) => b.id));
     const titles = new Set(cfg.buttons.map((b) => lower(b.title)));
+    const mine = [...cfg.buttons]; // several buttons may have the same title (copied dashboards): each stands for one of the file
+    const twinOf = (b) => {
+      const same = mine.filter((x) => lower(x.title) === lower(b.title));
+      const twin = same.find((x) => x.id === b.id) || same[0];
+      if (twin) mine.splice(mine.indexOf(twin), 1);
+      return twin ? cfg.buttons.findIndex((x) => x.id === twin.id) : -1;
+    };
     for (const b of f.buttons) {
       const nb = remapButton(b, devMap, radioMap);
-      const existing = cfg.buttons.findIndex((x) => lower(x.title) === lower(b.title));
-      if (existing >= 0 && decisions[`button:${lower(b.title)}`] === 'replace') {
+      const replace = decisions[`button:${lower(b.title)}`] === 'replace';
+      const existing = replace ? twinOf(b) : cfg.buttons.findIndex((x) => lower(x.title) === lower(b.title));
+      if (existing >= 0 && replace) {
         nb.id = cfg.buttons[existing].id; // references (groups, rules, device chains) stay valid
         cfg.buttons[existing] = nb;
         res.replaced.push(`Button "${nb.title}"`);
@@ -331,12 +395,13 @@ class TransferService {
       titles.add(lower(nb.title));
       idMap.set(b.id, nb.id);
     }
+    const dashMap = this.#importDashboards(cfg, f, res);
     const imported = new Set(); // ids of the groups from the file (added or replaced)
     const groupIds = new Set(cfg.groups.map((g) => g.id));
     const groupNames = new Set(cfg.groups.map((g) => lower(g.name)));
     for (const g of f.groups) {
-      const ng = { ...structuredClone(g), buttonIds: g.buttonIds.map((id) => idMap.get(id)).filter(Boolean) };
-      const existing = cfg.groups.findIndex((x) => lower(x.name) === lower(g.name));
+      const ng = { ...structuredClone(g), dashboardId: dashMap.get(g.dashboardId), buttonIds: g.buttonIds.map((id) => idMap.get(id)).filter(Boolean) };
+      const existing = cfg.groups.findIndex((x) => lower(x.name) === lower(g.name) && x.dashboardId === ng.dashboardId && !imported.has(x.id));
       if (existing >= 0 && decisions[`group:${lower(g.name)}`] === 'replace') {
         ng.id = cfg.groups[existing].id;
         cfg.groups[existing] = ng;
@@ -354,6 +419,39 @@ class TransferService {
     // a button can only be in one group: imported groups take their buttons out of the others
     const moved = new Set(f.groups.flatMap((g) => g.buttonIds.map((id) => idMap.get(id))).filter(Boolean));
     for (const g of cfg.groups) if (!imported.has(g.id)) g.buttonIds = g.buttonIds.filter((id) => !moved.has(id));
+  }
+
+  /** Dashboards of a setup file: one of the same name is used, others are added. @returns {Map} file id -> id here */
+  #importDashboards(cfg, f, res) {
+    const map = new Map();
+    for (const d of f.kind === 'setup' ? f.dashboards : []) {
+      let here = cfg.dashboards.find((x) => lower(x.name) === lower(d.name));
+      if (!here) {
+        here = { id: freeId(d.name, new Set(cfg.dashboards.map((x) => x.id))), name: d.name };
+        cfg.dashboards.push(here);
+        res.added.push(`Dashboard "${d.name}"`);
+      }
+      map.set(d.id, here.id);
+    }
+    return map;
+  }
+
+  /** Devices (highest bank) and Flex radios that the buttons and, in a dashboard file, the rules need. */
+  #refsOf({ buttons, rules = [], kind = 'dashboard' }) {
+    const refs = refsOfButtons(buttons);
+    if (kind === 'dashboard') for (const r of rules) if (r.source === 'flex') for (const id of r.radioIds || []) refs.radios.add(id);
+    return refs;
+  }
+
+  /**
+   * Checks a dashboard file completely against this station (answer of the AI assistant), before anything is asked or
+   * imported: every device, bank, radio and button it names must exist. Throws ValidationError with paths into the file.
+   */
+  assertDashboard(file) {
+    const f = this.#parse(file);
+    if (f.kind !== 'dashboard') fail('kind', 'must be dashboard');
+    const issues = checkFile(this.config.get(), f);
+    if (issues.length) throw new ValidationError(issues);
   }
 
   #importDevices(cfg, f, decisions, network, res) {
@@ -531,6 +629,7 @@ class TransferService {
       doc = configMigrations.run({
         schemaVersion: file.schemaVersion, devices: file.devices || [], flexRadios: file.flexRadios || [], loggers: file.loggers || [],
         rules: file.rules || [], buttons: file.buttons || [], groups: file.groups || [], settings: {},
+        ...(Array.isArray(file.dashboards) ? { dashboards: file.dashboards } : {}),
       }).doc;
     } catch (e) {
       fail('schemaVersion', e.message);
@@ -538,17 +637,19 @@ class TransferService {
     const refs = file.refs && typeof file.refs === 'object' ? file.refs : {};
     const f = {
       kind: file.kind, app: file.app || null, createdAt: file.createdAt || null, createdBy: file.createdBy || null,
-      buttons: doc.buttons, groups: doc.groups, devices: doc.devices, flexRadios: doc.flexRadios, loggers: doc.loggers, rules: doc.rules,
+      buttons: doc.buttons, dashboards: doc.dashboards || [], groups: doc.groups, devices: doc.devices, flexRadios: doc.flexRadios, loggers: doc.loggers, rules: doc.rules,
       network: file.network && typeof file.network === 'object' ? file.network : null,
       refs: {
         devices: Array.isArray(refs.devices) ? refs.devices : [], radios: Array.isArray(refs.radios) ? refs.radios : [],
         buttons: Array.isArray(refs.buttons) ? refs.buttons : [],
       },
     };
-    const arrays = { chain: ['buttons'], setup: ['buttons', 'groups'], devices: ['devices', 'flexRadios'], snapshot: [] }[f.kind];
+    const arrays = { chain: ['buttons'], setup: ['buttons', 'groups'], dashboard: ['buttons', 'groups', 'dashboards'], devices: ['devices', 'flexRadios'], snapshot: [] }[f.kind];
     for (const k of arrays) if (!Array.isArray(file[k])) fail(k, 'must be a list');
     if (f.kind === 'chain' && f.buttons.length !== 1) fail('buttons', 'a chain file holds exactly one button');
+    if (f.kind === 'dashboard' && f.dashboards.length !== 1) fail('dashboards', 'a dashboard file holds exactly one dashboard');
     this.#checkShapes(f);
+    if (f.kind === 'dashboard') f.groups = f.groups.map((g) => ({ ...g, dashboardId: f.dashboards[0].id }));
     if (f.kind === 'snapshot') {
       if (!file.snapshot || typeof file.snapshot !== 'object') fail('snapshot', 'is missing');
       let snap;
@@ -574,6 +675,9 @@ class TransferService {
           && s.checks.every((c) => c && typeof c === 'object' && c.source && typeof c.source === 'object'))))) {
         issues.push({ path: `buttons[${i}]`, message: 'is not a valid button' });
       }
+    });
+    f.dashboards.forEach((d, i) => {
+      if (!d || typeof d !== 'object' || typeof d.name !== 'string' || typeof d.id !== 'string') issues.push({ path: `dashboards[${i}]`, message: 'is not a valid dashboard' });
     });
     f.groups.forEach((g, i) => {
       if (!g || typeof g !== 'object' || typeof g.name !== 'string' || typeof g.id !== 'string' || !Array.isArray(g.buttonIds)) {

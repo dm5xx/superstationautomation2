@@ -118,7 +118,7 @@ test('UserService: setup once, login, last admin protected, events', async (t) =
   assert.strictEqual(a.status, 'fulfilled');
   assert.strictEqual(b.status, 'rejected', 'a second setup at the same time is refused');
   assert.strictEqual(users.setupNeeded, false);
-  assert.deepStrictEqual(await users.authenticate('ADMIN', 'geheim123'), { name: 'admin', role: 'admin' });
+  assert.deepStrictEqual(await users.authenticate('ADMIN', 'geheim123'), { name: 'admin', role: 'admin', dashboardId: null });
   assert.strictEqual(await users.authenticate('admin', 'wrong'), null);
   assert.strictEqual(await users.authenticate('ghost', 'geheim123'), null);
   await assert.rejects(users.create('Admin', 'geheim123', 'operator'), /exists already/);

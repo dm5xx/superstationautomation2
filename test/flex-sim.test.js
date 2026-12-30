@@ -97,7 +97,7 @@ test('end to end: tuning the Flex into a rule switches the station with the inte
   t.after(() => app.close());
   const style = { accent: '#32cd32', bg: '#24272d', fg: '#ffffff' };
   await app.config.save({
-    schemaVersion: 9, devices: [remotius], groups: [], settings: { updateCheck: false, logger: { enabled: false, port: 12060 }, simulator: { controlPort: 15900 }, notifications: { webhooks: [] } },
+    schemaVersion: 10, dashboards: [{ id: 'main', name: 'Main' }], devices: [remotius], groups: [], settings: { updateCheck: false, stationRules: '', logger: { enabled: false, port: 12060 }, simulator: { controlPort: 15900 }, notifications: { webhooks: [] } },
     flexRadios: [radioOf(s)], loggers: [], rules: [listenerRule('r40', 7000000, 7200000, 'b40')],
     buttons: [{
       id: 'b40', title: '40 m', alt: '', style, errorSteps: [],

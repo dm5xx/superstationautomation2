@@ -9,7 +9,7 @@ const { ROLES } = require('../core/auth/Roles');
  */
 function buildApiRoutes({ health, users, sessions, throttle, config, audit = { record: async () => {} } }) {
   const r = new Router();
-  const me = (u) => (u ? { name: u.name, role: u.role, permissions: ROLES[u.role] } : null);
+  const me = (u) => (u ? { name: u.name, role: u.role, dashboardId: u.dashboardId, permissions: ROLES[u.role] } : null);
   const login = (ctx, name) => ctx.setSession(sessions.create(name), sessions.idleMs);
   const requireFields = (body, ...keys) => {
     if (!body || typeof body !== 'object') throw new HttpError(400, 'JSON body required');
@@ -75,6 +75,12 @@ function buildApiRoutes({ health, users, sessions, throttle, config, audit = { r
     if (body.role !== undefined) {
       await users.setRole(ctx.params.name, body.role);
       audit.record({ user: ctx.user.name, action: 'users', text: `User "${ctx.params.name}": role ${body.role}` });
+    }
+    if (body.dashboardId !== undefined) { // the dashboard after the login
+      const d = config.get().dashboards.find((x) => x.id === body.dashboardId);
+      if (body.dashboardId !== null && !d) throw new HttpError(400, `dashboard "${body.dashboardId}" does not exist`);
+      await users.setDashboard(ctx.params.name, body.dashboardId);
+      audit.record({ user: ctx.user.name, action: 'users', text: `User "${ctx.params.name}": start dashboard ${d ? `"${d.name}"` : 'none'}` });
     }
     if (body.password !== undefined) {
       await users.setPassword(ctx.params.name, body.password);

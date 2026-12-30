@@ -19,7 +19,7 @@ test('describeConfigChange: added, removed, changed fields, renamed, order, sett
   b.devices.pop();
   b.devices.push({ ...a.devices[1], id: 'new', name: 'Amp' });
   b.buttons[0].steps.pop();
-  b.groups.push({ id: 'g2', name: 'Amps', collapsed: false, buttonIds: [] });
+  b.groups.push({ id: 'g2', name: 'Amps', dashboardId: 'main', collapsed: false, buttonIds: [] });
   b.rules[0].maxHz = 14360000;
   b.settings.notifications.webhooks.push({ id: 'h', name: 'x', url: 'https://secret.example/hook', enabled: true, events: [] });
   b.settings.updateCheck = false;
@@ -45,7 +45,7 @@ test('AuditTrail: one entry per change, long lists cut at 30 lines, log errors n
   const trail = new AuditTrail({ log: { append: async (e) => { entries.push(e); } }, clock });
   const a = validConfig();
   const b = structuredClone(a);
-  for (let i = 0; i < 40; i++) b.groups.push({ id: `g${i}`, name: `G${i}`, collapsed: false, buttonIds: [] });
+  for (let i = 0; i < 40; i++) b.groups.push({ id: `g${i}`, name: `G${i}`, dashboardId: 'main', collapsed: false, buttonIds: [] });
   await trail.configChanged(a, b, { user: 'admin' });
   await trail.configChanged(a, structuredClone(a), { user: 'admin' }); // nothing changed: no entry
   assert.strictEqual(entries.length, 1);

@@ -16,7 +16,8 @@ class AuthError extends Error {
 }
 
 /**
- * Users in users.json: { name, role, hash, createdAt }. Names match case-insensitively. There is always at
+ * Users in users.json: { name, role, hash, createdAt, dashboardId } (the dashboard after the login or null; it may name
+ * one that was deleted meanwhile, the UI then shows the first). Names match case-insensitively. There is always at
  * least one admin once set up: the last admin can be neither removed nor demoted. Until the first admin exists
  * the UI offers the setup form (setupNeeded).
  */
@@ -52,7 +53,7 @@ class UserService {
   }
 
   list() {
-    return this.users.map(({ name, role, createdAt }) => ({ name, role, createdAt }));
+    return this.users.map(({ name, role, createdAt, dashboardId }) => ({ name, role, createdAt, dashboardId }));
   }
 
   find(name) {
@@ -71,11 +72,11 @@ class UserService {
     }
   }
 
-  /** @returns {Promise<{name:string, role:string}|null>} */
+  /** @returns {Promise<{name:string, role:string, dashboardId:string|null}|null>} */
   async authenticate(name, password) {
     const user = typeof name === 'string' ? this.find(name) : null;
     const ok = await this.hasher.verify(String(password), user ? user.hash : this.dummyHash);
-    return user && ok ? { name: user.name, role: user.role } : null;
+    return user && ok ? { name: user.name, role: user.role, dashboardId: user.dashboardId } : null;
   }
 
   async create(name, password, role) {
@@ -87,10 +88,10 @@ class UserService {
     if (this.find(name)) throw new AuthError(`user "${name}" exists already`, 409);
     const hash = await this.hasher.hash(password);
     if (this.find(name)) throw new AuthError(`user "${name}" exists already`, 409); // created while hashing
-    const user = { name, role, hash, createdAt: new Date(this.clock.now()).toISOString() };
+    const user = { name, role, hash, createdAt: new Date(this.clock.now()).toISOString(), dashboardId: null };
     this.users.push(user);
     await this.#persist();
-    return { name, role };
+    return { name, role, dashboardId: null };
   }
 
   async setPassword(name, password) {
@@ -115,6 +116,12 @@ class UserService {
     await this.#persist();
   }
 
+  /** The dashboard shown after the login (null = none); the caller checks that it exists. */
+  async setDashboard(name, dashboardId) {
+    this.#mustFind(name).dashboardId = dashboardId;
+    await this.#persist();
+  }
+
   async remove(name) {
     const user = this.#mustFind(name);
     if (user.role === 'admin' && this.#adminCount() === 1) throw new AuthError('the last admin cannot be removed', 409);
@@ -135,6 +142,7 @@ class UserService {
       is.string(u.name, `${p}.name`, { pattern: NAME });
       is.oneOf(u.role, `${p}.role`, ROLE_NAMES);
       is.string(u.hash, `${p}.hash`, { max: 500 });
+      if (u.dashboardId !== null) is.string(u.dashboardId, `${p}.dashboardId`, { max: 40 });
       if (u.createdAt !== undefined) is.string(u.createdAt, `${p}.createdAt`, { max: 40 });
     });
     const seen = new Set();

@@ -62,7 +62,7 @@ function flexHarness({ devices, radios = [radioCfg()], rules: ruleList = [], but
   const radioReg = new FlexRegistry({ createConnection: (r) => { rconns[r.id] = fakeRadio(r, events); return rconns[r.id]; } });
   const interlocks = new InterlockCoordinator({ radios: radioReg, timer });
   const guard = new TxGuard({ clock, timer, devices: registry, radios: radioReg, interlocks });
-  const cfg = { schemaVersion: 9, devices, flexRadios: radios, loggers, rules: ruleList, buttons, groups: [], settings: { updateCheck: false, logger: { enabled: loggers.length > 0, port: 12060 }, simulator: { controlPort: 15900 }, notifications: { webhooks: [] } } };
+  const cfg = { schemaVersion: 10, dashboards: [{ id: 'main', name: 'Main' }], devices, flexRadios: radios, loggers, rules: ruleList, buttons, groups: [], settings: { updateCheck: false, stationRules: '', logger: { enabled: loggers.length > 0, port: 12060 }, simulator: { controlPort: 15900 }, notifications: { webhooks: [] } } };
   const config = {
     revision: 1, get: () => structuredClone(cfg),
     async save(next) { Object.assign(cfg, next); this.revision += 1; apply(); return this.revision; },

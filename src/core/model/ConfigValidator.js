@@ -17,7 +17,7 @@ const WEBHOOK_EVENTS = ['device-offline', 'device-online', 'run-failed', 'overri
 
 /**
  * Validates the whole station configuration (config.json, schema version CURRENT): devices, Flex radios and contest
- * loggers (at most 8 each), listener rules (any number), buttons with their chains, dashboard groups, station settings {updateCheck, network?, simulator,
+ * loggers (at most 8 each), listener rules (any number), buttons with their chains, dashboards (at least one) and their groups, station settings {updateCheck, stationRules, network?, simulator,
  * notifications}. Devices carry their link watch (heartbeat, fail limit) and optional offline / online chains.
  * Cross references (device of a step, bank/pin inside the device limits, button of a rule or group) are checked too,
  * and so are simulated devices/radios (host 127.0.0.1, own unique port, at most 16 banks). Data shapes: architecture.md.
@@ -42,9 +42,19 @@ class ConfigValidator {
     const buttons = this.#list(is, config.buttons, 'buttons', (b, p) => this.#button(is, b, p, ctx));
     const buttonIds = new Set(buttons.filter((b) => b && typeof b.id === 'string').map((b) => b.id));
     const grouped = new Map(); // button id -> group name (a button belongs to one group at most)
-    this.#list(is, config.groups, 'groups', (g, p) => this.#group(is, g, p, buttonIds, grouped));
+    const dashboards = this.#list(is, config.dashboards, 'dashboards', (d, p) => {
+      is.string(d.id, `${p}.id`, { pattern: ID });
+      is.string(d.name, `${p}.name`, { max: 60 });
+    });
+    if (Array.isArray(config.dashboards) && !dashboards.length) is.add('dashboards', 'needs at least one dashboard');
+    const dashboardIds = new Set(dashboards.filter(Boolean).map((d) => d.id));
+    this.#list(is, config.groups, 'groups', (g, p) => {
+      this.#group(is, g, p, buttonIds, grouped);
+      if (is.string(g.dashboardId, `${p}.dashboardId`, { pattern: ID }) && !dashboardIds.has(g.dashboardId)) is.add(`${p}.dashboardId`, `dashboard "${g.dashboardId}" does not exist`);
+    });
     if (is.object(config.settings, 'settings')) {
       is.bool(config.settings.updateCheck, 'settings.updateCheck');
+      is.string(config.settings.stationRules, 'settings.stationRules', { max: L.MAX_STATION_RULES, allowEmpty: true });
       const net = config.settings.network; // optional (phase 6): where the server listens after the next start
       if (net !== undefined && is.object(net, 'settings.network')) {
         is.bool(net.lan, 'settings.network.lan');

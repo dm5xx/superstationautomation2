@@ -35,11 +35,11 @@ class ResetService {
     let cfg = this.config.get();
     if (area === 'chains') {
       cfg.buttons = [];
-      cfg.groups = [];
+      Object.assign(cfg, { groups: [], dashboards: emptyConfig().dashboards });
       for (const d of cfg.devices) Object.assign(d, { offlineButtonId: null, onlineButtonId: null });
       cfg.rules = [];
     } else if (area === 'devices') {
-      Object.assign(cfg, { devices: [], flexRadios: [], loggers: [], rules: [], buttons: [], groups: [] });
+      Object.assign(cfg, { devices: [], flexRadios: [], loggers: [], rules: [], buttons: [], groups: [], dashboards: emptyConfig().dashboards });
       cfg.settings.logger = { ...LOGGER_DEFAULTS };
       delete cfg.settings.network;
     } else {

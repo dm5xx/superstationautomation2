@@ -37,7 +37,7 @@ class ButtonEditor {
     title.addEventListener('input', () => { this.draft.title = title.value; this.#refresh(); });
     const alt = el('input', { id: 'eAlt', value: this.draft.alt, maxLength: 200, placeholder: 'second line, also the tooltip' });
     alt.addEventListener('input', () => { this.draft.alt = alt.value; this.#refresh(); });
-    this.group = el('select', { id: 'eGroup' }, opt('', '(no group)'), ...cfg.groups.map((g) => opt(g.id, g.name, g.id === this.groupBefore)));
+    this.group = el('select', { id: 'eGroup' }, opt('', '(no group)'), ...cfg.groups.map((g) => opt(g.id, Dashboards.groupLabel(cfg, g), g.id === this.groupBefore)));
     this.preview = el('span', { className: 'mbtn ssa' });
     this.contrast = el('p', { className: 'l warn' });
 
@@ -220,15 +220,7 @@ class ButtonEditor {
   }
 
   #names() {
-    const cfg = this.live.config;
-    return {
-      device: (id) => this.live.deviceName(id),
-      radio: (id) => { const r = cfg.flexRadios.find((x) => x.id === id); return r ? r.name : id; },
-      bankTitle: (dev, bank) => { const l = DeviceLabels.peek(dev); return ((l && l.titles[bank]) || '').trim(); },
-      pinLabel: (dev, bank, pin) => pinLabelText(DeviceLabels.peek(dev), bank, pin),
-      buttonLabel: (dev, bank, button) => buttonLabelText(DeviceLabels.peek(dev), bank, button),
-      codeLabel: (dev, bank, group, code) => codeLabelText(DeviceLabels.peek(dev), bank, group, code),
-    };
+    return stationNames(this.live);
   }
 
   #tool(text, title, fn, disabled = false) {

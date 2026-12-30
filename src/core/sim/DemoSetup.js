@@ -1,6 +1,6 @@
 'use strict';
 const L = require('../model/Limits');
-const { DEVICE_LINK_DEFAULTS } = require('../model/Migrations');
+const { DEVICE_LINK_DEFAULTS, MAIN_DASHBOARD } = require('../model/Migrations');
 
 const STYLE = {
   band: { accent: '#32cd32', bg: '#24272d', fg: '#ffffff' },
@@ -69,9 +69,10 @@ function demoConfig(controlPort) {
         steps: [bank('demo-amp', 0, 0), bank('demo-bpf', 0, 0), bank('demo-ant', 0, 0, 0)], errorSteps: [],
       },
     ],
+    dashboards: [{ ...MAIN_DASHBOARD }],
     groups: [
-      { id: 'demo-g-bands', name: 'Bands', collapsed: false, buttonIds: ['demo-20m', 'demo-40m'] },
-      { id: 'demo-g-amp', name: 'Amplifier', collapsed: false, buttonIds: ['demo-amp-on', 'demo-amp-off', 'demo-all-off'] },
+      { id: 'demo-g-bands', dashboardId: MAIN_DASHBOARD.id, name: 'Bands', collapsed: false, buttonIds: ['demo-20m', 'demo-40m'] },
+      { id: 'demo-g-amp', dashboardId: MAIN_DASHBOARD.id, name: 'Amplifier', collapsed: false, buttonIds: ['demo-amp-on', 'demo-amp-off', 'demo-all-off'] },
     ],
   };
 }

@@ -34,4 +34,13 @@ class ScryptHasher {
 /** IRandom with node:crypto. */
 const cryptoRandom = Object.freeze({ token: (bytes = 32) => crypto.randomBytes(bytes).toString('base64url') });
 
-module.exports = { ScryptHasher, cryptoRandom };
+/**
+ * A function that makes a short fingerprint of a text (IDigest); it stands for an address in the text for the AI assistant.
+ * With a random key of this process: without it, the few billion IPv4 addresses could simply be tried out.
+ */
+const cryptoDigest = () => {
+  const key = crypto.randomBytes(32);
+  return (text) => crypto.createHmac('sha256', key).update(text).digest('hex').slice(0, 16);
+};
+
+module.exports = { ScryptHasher, cryptoRandom, cryptoDigest };

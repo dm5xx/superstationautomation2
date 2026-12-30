@@ -102,3 +102,4 @@
   temporary copy that fetches `download.url()` instead of saveAs (64 passed).
 - Chromium downloads hang on this PC (~/knowledge/gotchas.md, 2026-12-30; not SSA²): `SSA_UI_BROWSER=firefox` for the UI tests and
   publish:web, plus once in Chromium with the temporary copy above. Do not leave the download tests out: later specs need their files.
+  The user's browser is Chrome (2026-12-30): the Chromium run is the one that counts.

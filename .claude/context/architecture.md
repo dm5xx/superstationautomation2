@@ -24,7 +24,8 @@ src/index.js CLI/Docker entry (env SSA_DATA_DIR, PORT, SSA_HOST, SSA_RELEASE_URL
 Core never requires adapters or server. node:crypto is only used in adapters.
 
 ## Persistence (data dir: SSA_DATA_DIR, default ./data, gitignored)
-- `config.json` {schemaVersion:9, devices, flexRadios, loggers, rules, buttons, groups, settings:{updateCheck, logger {enabled, port}, simulator, notifications, network?}}.
+- `config.json` {schemaVersion:10, devices, flexRadios, loggers, rules, buttons, dashboards, groups, settings:{updateCheck, stationRules, logger {enabled, port}, simulator, notifications, network?}}.
+  v9 -> v10 (custom dashboards) adds dashboards [{id:'main', name:'Main'}], groups[].dashboardId 'main', settings.stationRules ''.
   v8 -> v9 (contest loggers) adds loggers [], settings.logger {enabled:false, port:12060} and source 'flex', run '', role '' to every rule.
   v7 -> v8 (multiFLEX) adds program:null to every Flex radio.
   v6 -> v7 (listener) moves the rules of the radios into the top-level list `rules`, radios get enabled:true.
@@ -35,7 +36,7 @@ Core never requires adapters or server. node:crypto is only used in adapters.
   flexRadios[].rulesEnabled:false; v2 -> v3 adds settings {updateCheck:true}. Owned by ConfigService: load migrates +
   validates (invalid file = start fails with path list), save validates, revision counter; PUT /api/config needs
   the read revision, else 409.
-- `users.json` {schemaVersion:1, users:[{name, role, hash, createdAt}]}; hash = `scrypt$N$r$p$salt$key`.
+- `users.json` {schemaVersion:2, users:[{name, role, hash, createdAt, dashboardId|null}]} (v1 -> v2 adds dashboardId); hash = `scrypt$N$r$p$salt$key`.
 - `snapshots/<name>.json` {schemaVersion:1, name, createdAt, createdBy, devices:[{deviceId, name, banks:[values]}]};
   names `[A-Za-z0-9_-]{1,60}`, unique case-insensitively (Windows). `log/*.jsonl` (phase 2).
 - `relay.json` {schemaVersion:1, enabled, url, id 'r-'+8 hex, token 32 hex}: pairing with the Caesar Portal (RelayService). Secret:
@@ -70,7 +71,7 @@ Core never requires adapters or server. node:crypto is only used in adapters.
   conditions: http -> status{op eq|2xx, value} json{path a.b[0] or $.a, op eq ne lt gt le ge, value}
   text{op contains|equals|regex}; dc3 -> pin{pin,on} bankValue{op,value}; flex -> txFreq{minHz,maxHz}
   mode{value} txOff. fireAndForget only HTTP and without conditions/mode.
-- group {id, name, collapsed, buttonIds}
+- dashboard {id, name} (at least one); group {id, dashboardId, name, collapsed, buttonIds}
 - settings {updateCheck, simulator: {controlPort}, notifications: {webhooks:[{id, name, url http(s), enabled, events ⊂
   device-offline|device-online|run-failed|override|restore}] (max 20)}, network?: {lan, port 1-65535}} (network optional; missing = local
   only, 3000; no schema bump)
@@ -485,3 +486,22 @@ style.css = caesar CSS + SSA² additions; logo.svg.
 - exec/Independence: a live run with a ping check does not replace runs that switch OTHER single relays (pin/off steps only) of the
   same device; runs that went side by side roll back only their own relays. Everything else conflicts as before.
 - deploy/windows/shutdown-agent.ps1 (+ install script): GET /shutdown?key= from the server only -> shutdown /s /f /t 0; HEAD does nothing.
+
+## Custom dashboards + AI assistant (user decisions 2026-12-30)
+- Preview of a dashboard runs putDashboard() on a copy (dropped, ifReplaced = deleted buttons + changed buttons that rules / device
+  chains press automatically); the browser words the steps itself (StepText + stationNames with the mapping of the dialog).
+- The fingerprints of AddressMask are HMACs with a key per process (plain hashes of IPv4 addresses can be tried out). briefFormat.unknownFields
+  refuses fields the format does not have, ConfigValidator does not. The brief says per device "TX known from" / "TX unknown" (flexMembership, txSource).
+- core/shared/Dashboards.js (UMD): a dashboard owns groups, groups own buttons (one group per button), so copy() duplicates the
+  buttons (same title, new id). Buttons without a group = "Other" on the FIRST dashboard. Equal titles are normal now: fire by title
+  takes the first (= original); lists show buttonLabel() "20 m (Contest › Bands)"; import matches id first, then title.
+- UI js/dashboards.js: DashboardBar (address `#dashboard/<id>` > chosen in this window > user.dashboardId > first), DashboardDialogs;
+  GroupsCard shows one dashboard. Start dashboard: PUT /api/users/:name {dashboardId}; opens after the login form only. No lock.
+- Export kind `dashboard` (core/backup/DashboardTransfer.js): dashboard, groups, buttons, rules that press them. Import: replace (ids stay;
+  buttons missing in the file go unless a rule / device uses them) or free name. Rules ALWAYS arrive with enabled:false (a rule that is on
+  switches the station when it is saved); an unchanged rule stays as it is. Preview: steps in plain words, addresses new to the station.
+- core/assistant: AssistantService.brief() = Markdown for any chat (briefFormat RULES + station + settings.stationRules + dashboard + wish),
+  read() = JSON of the answer -> dashboard file, checked by TransferService.assertDashboard, then the normal import dialog. AddressMask
+  replaces URLs, POST bodies / headers and ping hosts by "kept:<sha256, 16 hex>" and finds them again in the station's own buttons.
+  SSA² calls no AI service. A new step or check type must be added to briefFormat.js (test/assistant.test.js plays its forms).
+- Routes: POST /api/assistant/brief {mode new|change, dashboardId|null, wish}, POST /api/assistant/answer {text} (config.write).

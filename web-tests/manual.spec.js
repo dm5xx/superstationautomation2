@@ -422,3 +422,37 @@ test('phase 14: chains, bank view, FlexRadio, settings, log and the Help tab', a
   await page.waitForTimeout(500);
   await shot(page, 'help-tab');
 });
+
+// Runs last: it adds a second dashboard (user decisions 2026-12-30)
+test('dashboards: bar, settings, AI assistant, import preview', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 1100 });
+  await login(page);
+  await page.click('#dashCopy');
+  await page.fill('#dbName', 'Contest');
+  await page.locator('dialog[open] button.p').click();
+  await expect(page.locator('#dashPick')).toHaveValue('contest');
+  const clean = () => page.evaluate(() => document.querySelectorAll('.toast').forEach((x) => x.remove()));
+  await clean();
+  await shot(page.locator('#tab-dashboard'), 'dashboard-bar');
+  await openTab(page, 'settings');
+  await page.selectOption('#dbSel', 'contest');
+  await clean();
+  await shot(page.locator('.card', { has: page.locator('#dbSel') }), 'dashboard-settings');
+  await page.selectOption('#aiWhat', 'change:contest');
+  await page.fill('#aiWish', 'Only 20 m and 40 m. The amplifier goes off first.');
+  await page.fill('#aiRules', '- Never connect both amplifiers to the same antenna.\n- Switch the amplifier off and wait 500 ms before the antenna changes.');
+  await page.click('#aiMake');
+  await expect(page.locator('#aiOut')).toBeVisible();
+  await clean();
+  await shot(page.locator('#aiCard'), 'ai-assistant');
+  const text = await page.locator('#aiText').inputValue();
+  const doc = JSON.parse([...text.matchAll(/```json\n([\s\S]*?)\n```/g)].at(-1)[1]);
+  const buttons = doc.buttons.filter((b) => ['20 m', '40 m'].includes(b.title)).map((b) => ({
+    ...b, steps: [{ type: 'dc3', deviceId: 'demo-amp', action: 'pin', bank: 0, pin: 0, on: false, delayMs: 500 }, ...b.steps],
+  }));
+  await page.fill('#aiAnswer', JSON.stringify({ ...doc, groups: [{ name: 'Bands', buttonIds: buttons.map((b) => b.id) }], buttons }));
+  await page.click('#aiCheck');
+  await page.locator('#impDetails details').first().locator('summary').click();
+  await page.locator('dialog.import .impconf').selectOption('replace');
+  await shot(page.locator('dialog.import'), 'ai-import');
+});

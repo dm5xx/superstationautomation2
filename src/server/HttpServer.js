@@ -100,7 +100,7 @@ class HttpServer {
     const sid = this.#cookie(req, COOKIE);
     const name = sid ? this.sessions.touch(sid) : null;
     const record = name ? this.users.find(name) : null;
-    return record ? { sid, user: { name: record.name, role: record.role } } : { sid: null, user: null };
+    return record ? { sid, user: { name: record.name, role: record.role, dashboardId: record.dashboardId } } : { sid: null, user: null };
   }
 
   /** Where a request comes from: {ip, portalUser}. */
