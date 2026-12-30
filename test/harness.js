@@ -34,7 +34,8 @@ function engineHarness(devices, buttons) {
       return { ms: 1, text: '', ...a };
     },
   };
-  const executor = new StepExecutor({ guard: h.guard, devices: h.registry, http });
+  const ping = { up: new Set(), async ping(host) { return { reply: this.up.has(host) }; } };
+  const executor = new StepExecutor({ guard: h.guard, devices: h.registry, http, ping });
   const log = [];
   const engine = new ExecutionEngine({ config: { get: () => structuredClone(cfg) }, executor, timer: h.timer, clock: h.clock, guard: h.guard, log: { append: async (e) => { log.push(e); } } });
   const warnings = [];
@@ -45,7 +46,7 @@ function engineHarness(devices, buttons) {
     await h.timer.advance(ms);
     return finished.get(id);
   };
-  return { ...h, cfg, http, engine, log, warnings, result };
+  return { ...h, cfg, http, ping, engine, log, warnings, result };
 }
 
 /**

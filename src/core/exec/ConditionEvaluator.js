@@ -22,7 +22,8 @@ const show = (v) => (typeof v === 'string' ? `"${v}"` : JSON.stringify(v));
 
 /**
  * Evaluates the conditions of a check (all must hold, AND) against one sample of its source:
- * HTTP {status, text}, DC3 {value} (bank value from the live status), Flex {txHz, mode, tx}.
+ * HTTP {status, text}, DC3 {value} (bank value from the live status), Flex {txHz, mode, tx},
+ * ping {reply}.
  * The first failing condition gives the reason. Data shapes: architecture.md "Data model".
  */
 class ConditionEvaluator {
@@ -77,6 +78,10 @@ class ConditionEvaluator {
         return sample.txHz >= c.minHz && sample.txHz <= c.maxHz ? '' : `TX frequency ${sample.txHz} Hz is outside ${c.minHz}-${c.maxHz}`;
       case 'mode':
         return sample.mode === c.value ? '' : `mode is ${sample.mode}, expected ${c.value}`;
+      case 'reply':
+        if (typeof sample.reply !== 'boolean') return 'ping result is not known';
+        if (sample.reply === c.on) return '';
+        return c.on ? 'no answer to ping' : 'still answers ping';
       case 'txOff':
         return sample.tx ? 'radio is transmitting' : '';
       default:

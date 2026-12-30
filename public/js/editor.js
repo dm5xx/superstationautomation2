@@ -3,12 +3,13 @@
 // flex, sub-chain checks), error chain, Save (validated by the server) and Test (dry run of the unsaved button).
 
 const STEP_TYPES = [['dc3', 'DC3 relay'], ['http', 'HTTP GET'], ['sub', 'Sub-chain (checks)'], ['flex', 'FlexRadio command']];
-const SOURCE_KINDS = [['get', 'HTTP GET'], ['post', 'HTTP POST'], ['dc3', 'DC3 bank'], ['flex', 'FlexRadio']];
+const SOURCE_KINDS = [['get', 'HTTP GET'], ['post', 'HTTP POST'], ['dc3', 'DC3 bank'], ['flex', 'FlexRadio'], ['ping', 'Ping']];
 const COND_KINDS = {
   get: [['status', 'HTTP status'], ['json', 'JSON value'], ['text', 'Text']],
   post: [['status', 'HTTP status'], ['json', 'JSON value'], ['text', 'Text']],
   dc3: [['pin', 'Pin'], ['bankValue', 'Bank value']],
   flex: [['txFreq', 'TX frequency'], ['mode', 'Mode'], ['txOff', 'TX off']],
+  ping: [['reply', 'Ping']],
 };
 const CMP_OPS = [['eq', '='], ['ne', '≠'], ['lt', '<'], ['gt', '>'], ['le', '≤'], ['ge', '≥']];
 
@@ -514,7 +515,8 @@ class ButtonEditor {
       if (k === 'post') c.source = { kind: k, url: src.url || '', body: '', headers: {} };
       if (k === 'dc3') c.source = { kind: k, deviceId: devs[0] ? devs[0].id : '', bank: 0 };
       if (k === 'flex') c.source = { kind: k, radioId: this.live.config.flexRadios[0] ? this.live.config.flexRadios[0].id : '' };
-      if (k === 'dc3' || k === 'flex') c.fireAndForget = false;
+      if (k === 'ping') c.source = { kind: k, host: '' };
+      if (k !== 'get' && k !== 'post') c.fireAndForget = false;
       if (!c.fireAndForget) {
         if (!c.mode) Object.assign(c, { mode: 'once', timeoutMs: 2000 });
         c.conditions = [this.#newCondition(k)];
@@ -523,6 +525,7 @@ class ButtonEditor {
     });
     const rows = [...field('Source', kind)];
     if (src.kind === 'get' || src.kind === 'post') rows.push(...field('URL', this.#text(src, 'url', { placeholder: 'http://host/path' })));
+    if (src.kind === 'ping') rows.push(...field('IP address', this.#text(src, 'host', { placeholder: '192.168.0.10' })));
     if (src.kind === 'post') {
       rows.push(...field('Body', this.#text(src, 'body', { area: true })));
       const headers = el('textarea', { value: Object.entries(src.headers || {}).map(([k, v]) => `${k}: ${v}`).join('\n'), placeholder: 'Content-Type: application/json' });
@@ -573,6 +576,7 @@ class ButtonEditor {
   #newCondition(sourceKind) {
     return {
       get: { kind: 'status', op: '2xx' }, post: { kind: 'status', op: '2xx' }, dc3: { kind: 'pin', pin: 0, on: true }, flex: { kind: 'txOff' },
+      ping: { kind: 'reply', on: false },
     }[sourceKind];
   }
 
@@ -633,6 +637,11 @@ class ButtonEditor {
         return [this.#select(cond, 'op', CMP_OPS), this.#num(cond, 'value', { max: 65535 })];
       case 'txFreq':
         return [this.#num(cond, 'minHz'), el('span', { textContent: '–' }), this.#num(cond, 'maxHz'), el('span', { className: 'l', textContent: 'Hz' })];
+      case 'reply': {
+        const on = el('select', {}, opt('0', 'no answer', !cond.on), opt('1', 'answers', cond.on));
+        on.addEventListener('change', () => { cond.on = on.value === '1'; this.#refresh(); });
+        return [on];
+      }
       case 'mode':
         return [this.#text(cond, 'value', { placeholder: 'USB' })];
       default:

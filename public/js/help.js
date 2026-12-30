@@ -339,7 +339,7 @@
     },
     'check.conditions': {
       title: 'Conditions',
-      text: ['All conditions must be met (AND). HTTP: status code, a value in the JSON answer (path like state or $.amp.temp) or the text. DC3: a relay or the bank value. FlexRadio: TX frequency range, mode, or not transmitting.'],
+      text: ['All conditions must be met (AND). HTTP: status code, a value in the JSON answer (path like state or $.amp.temp) or the text. DC3: a relay or the bank value. FlexRadio: TX frequency range, mode, or not transmitting. Ping: a computer answers or does not answer, e.g. "wait until it is off" before its mains are switched off.'],
       manual: 'wizards.md#checks',
     },
 

@@ -159,6 +159,7 @@
       case 'txFreq': return `TX frequency ${c.minHz}-${c.maxHz} Hz`;
       case 'mode': return `mode ${c.value}`;
       case 'txOff': return 'TX off';
+      case 'reply': return c.on ? 'answers' : 'no answer';
       default: return c.kind;
     }
   }
@@ -169,6 +170,7 @@
     const src = {
       get: () => `GET ${s.url}`,
       post: () => `POST ${s.url}`,
+      ping: () => `ping ${s.host}`,
       dc3: () => `bank ${s.bank} of ${dev(s.deviceId)}`,
       flex: () => `${names.radio ? names.radio(s.radioId) : s.radioId}`,
     }[s.kind];

@@ -21,6 +21,8 @@ Types and public methods per header, line counts, constants and UI functions. Op
   classes: `JsonlRunLog`
 - **LoggerUdpReceiver.js (74)**
   classes: `LoggerUdpReceiver`
+- **PingProbe.js (48)**
+  classes: `PingProbe`
 - **RelayTunnel.js (275)**
   classes: `RelayTunnel`
 - **ScryptHasher.js (37)**
@@ -34,7 +36,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
 
 ### src/app/
 
-- **App.js (252)**
+- **App.js (254)**
 - **RecoveryApp.js (77)**
 
 ### src/core/
@@ -60,7 +62,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
   classes: `UpdateChecker`
 - **WebhookNotifier.js (134)**
   classes: `WebhookNotifier`
-- **ports.js (121)**
+- **ports.js (127)**
 
 ### src/core/auth/
 
@@ -99,18 +101,19 @@ Types and public methods per header, line counts, constants and UI functions. Op
 - **ChainRunner.js (149)**
   classes: `ChainAbort, ChainRunner`
 - **CommandBuilder.js (133)**
-- **ConditionEvaluator.js (98)**
+- **ConditionEvaluator.js (103)**
   classes: `ConditionEvaluator`
 - **Dc3ApiVersion.js (40)**
 - **DeviceRegistry.js (119)**
   classes: `DeviceRegistry`
 - **DeviceWatch.js (154)**
   classes: `DeviceWatch`
-- **ExecutionEngine.js (408)**
+- **ExecutionEngine.js (430)**
   classes: `ExecutionEngine`
+- **Independence.js (30)**
 - **RefusedError.js (17)**
   classes: `RefusedError`
-- **StepExecutor.js (165)**
+- **StepExecutor.js (168)**
   classes: `StepExecutor`
 - **TxGuard.js (259)**
   classes: `TxGuard`
@@ -138,7 +141,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
 
 ### src/core/model/
 
-- **ConfigValidator.js (428)**
+- **ConfigValidator.js (434)**
   classes: `ConfigValidator`
 - **Issues.js (106)**
   classes: `NotFoundError, ValidationError, Issues`
@@ -163,7 +166,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
 - **ChainTemplates.js (165)**
 - **FlexRules.js (125)**
 - **ManualLinks.js (64)**
-- **StepText.js (183)**
+- **StepText.js (185)**
 
 ### src/core/sim/
 
@@ -227,7 +230,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
 - **flex-sim.test.js (132)**
 - **flex.test.js (255)**
 - **forecast.test.js (170)**
-- **harness.js (69)**
+- **harness.js (70)**
 - **health.test.js (11)**
 - **help.test.js (51)**
 - **keys.test.js (309)**
@@ -237,6 +240,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
 - **manual.test.js (99)**
 - **model.test.js (244)**
 - **overview.test.js (234)**
+- **ping.test.js (142)**
 - **relay.test.js (272)**
 - **restart.test.js (83)**
 - **routes.test.js (38)**
@@ -292,7 +296,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
   classes: `BackupList, TransferCard, CloneCard, ResetCard, AuditCard`
 - **devices.js (147)**
   classes: `BankView`
-- **editor.js (642)**
+- **editor.js (651)**
   classes: `ButtonEditor`
 - **flex.js (174)**
   classes: `FlexView`

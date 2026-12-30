@@ -47,6 +47,7 @@ const { FlexConnection } = require('../adapters/FlexConnection');
 const { LoggerUdpReceiver } = require('../adapters/LoggerUdpReceiver');
 const { FetchHttpClient } = require('../adapters/FetchHttpClient');
 const { JsonlRunLog } = require('../adapters/JsonlRunLog');
+const { PingProbe } = require('../adapters/PingProbe');
 const { UdpDiscovery } = require('../adapters/UdpDiscovery');
 const { UpdateInbox } = require('../adapters/UpdateInbox');
 const { RelayTunnel } = require('../adapters/RelayTunnel');
@@ -87,6 +88,7 @@ const SHARED_DIRS = { '/manual/': path.join(__dirname, '..', '..', 'docs', 'manu
  * `scanner`: IDiscovery for "Find devices" (default UdpDiscovery on 3334/4992/mDNS).
  * `loggerReceiver`: ILoggerReceiver for the contest loggers (default: a UDP port).
  * `createSimProcess`: ISimProcess of the built-in simulator (default: station-sim as a child process, data dir sim/).
+ * `ping`: IPing of the "Ping" checks (default: the system's ping).
  * `selfUpdate`: a Linux server with the systemd units of deploy/linux; "Install update" hands over to them.
  * `restart`: ends this process so that its supervisor starts it again (null = none: Settings offers no restart).
  * `install`: 'docker' | 'app' | 'server' (update notice). `version`: software version (default package.json; tests use it to play updates and downgrades).
@@ -123,7 +125,7 @@ async function createStation({
   log = (m) => console.error(m),
   createConnection = (device) => new Dc3Connection(device, { log }),
   createRadio = (radio) => new FlexConnection(radio, { log }),
-  loggerReceiver = new LoggerUdpReceiver({ log }), releaseUrl = null, scanner = new UdpDiscovery(), createSimProcess = null, install = 'server', selfUpdate = false, updateKey, restart = null, relayTimes = {},
+  loggerReceiver = new LoggerUdpReceiver({ log }), releaseUrl = null, scanner = new UdpDiscovery(), createSimProcess = null, install = 'server', ping = new PingProbe(), selfUpdate = false, updateKey, restart = null, relayTimes = {},
 }) {
   const newSimProcess = createSimProcess || (() => new SimProcess({ dir: path.join(dataDir, 'sim') }));
   const config = new ConfigService(store);
@@ -152,7 +154,7 @@ async function createStation({
   // every writer logs through this tap: the notifier (webhooks) and the status counters see each entry, the file gets it
   let status = null;
   const eventLog = { append: (entry) => { notifier.observe(entry); if (status) status.observe(entry); return runLog.append(entry); } };
-  const executor = new StepExecutor({ guard, devices, radios, http, log });
+  const executor = new StepExecutor({ guard, devices, radios, http, ping, log });
   const engine = new ExecutionEngine({ config, executor, timer, clock, guard, log: eventLog, onLogError });
   const switcher = new BankSwitcher({ config, devices, guard, engine, log: eventLog, clock, onLogError });
   const watch = new DeviceWatch({ devices, config, engine, timer, clock, log: eventLog, onLogError, onError: log });

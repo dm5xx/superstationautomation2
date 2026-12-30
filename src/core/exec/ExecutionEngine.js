@@ -2,7 +2,8 @@
 const { EventEmitter } = require('node:events');
 const { ChainRunner, ChainAbort } = require('./ChainRunner');
 const { ChainPlanner } = require('./ChainPlanner');
-const { restoreBank } = require('./CommandBuilder');
+const { restoreBank, pinCommand } = require('./CommandBuilder');
+const { independence } = require('./Independence');
 const { RefusedError } = require('./RefusedError');
 const { NotFoundError } = require('../model/Issues');
 
@@ -17,6 +18,8 @@ const FINAL = new Set(['done', 'failed', 'cancelled', 'replaced', 'shutdown']);
  *   is rolled back and a warning goes out; then the new chain starts. Chains without a shared device run in
  *   parallel. Exception (user decision 2026-12-28): two chains fired by the listener for different radios, programs or
  *   loggers (`listener` keys differ) only conflict when they switch the same bank of a device.
+ *   Second exception (user decision 2026-12-30): a chain that waits for a ping runs next to chains that switch other
+ *   single relays (Independence.js); their rollback then restores only their own relays.
  * - Every abort (failure, user cancel, takeover) rolls back: each bank the chain switched gets the value it had
  *   before the chain first switched it (reverse order, through TxGuard). After a failure the button's error
  *   chain runs (no rollback of it, no error chain of the error chain).
@@ -203,6 +206,7 @@ class ExecutionEngine extends EventEmitter {
       steps: {}, waiting: null, warnings: [], startedAt: this.clock.now(), endedAt: null,
       ctrl: new AbortController(), noRollback: false, done: null, overrides: new Set(), rollbackWait: null,
       session: dryRun ? null : this.guard.session(),
+      ...independence(button), shared: false,
     };
     this.active.set(run.id, run);
     const victims = dryRun ? [] : [...this.active.values()].filter((r) => r !== run && !r.dryRun
@@ -226,7 +230,13 @@ class ExecutionEngine extends EventEmitter {
   /** Two live runs that must not go on side by side. */
   #conflict(a, b) {
     if (a.listener !== null && b.listener !== null && a.listener !== b.listener) return [...a.plan.banks].some((x) => b.plan.banks.has(x));
-    return a.plan.devices.some((d) => b.plan.devices.includes(d));
+    if (!a.plan.devices.some((d) => b.plan.devices.includes(d))) return false;
+    if (!(a.waitsForPing || b.waitsForPing) || !a.relays || !b.relays) return true;
+    if ([...a.relays].some((x) => b.relays.has(x))) return true;
+    if (a.phase === 'rollback' && !a.shared) return true; // its whole-bank value may still go out: wait for it
+    a.shared = true;
+    b.shared = true;
+    return false;
   }
 
   async #execute(run) {
@@ -323,7 +333,9 @@ class ExecutionEngine extends EventEmitter {
           mayOverride,
           session: run.session || undefined,
         };
-        await restoreBank((next) => this.guard.switch(t.deviceId, next, options), () => (this.guard.devices.info(t.deviceId) || {}).status, t.bank, t);
+        const status = () => (this.guard.devices.info(t.deviceId) || {}).status;
+        if (run.shared) await this.#restoreOwn(run, t, options);
+        else await restoreBank((next) => this.guard.switch(t.deviceId, next, options), status, t.bank, t);
         this.#log(run, 'rollback', { device: t.deviceId, bank: t.bank, value: t.value });
       } catch (e) {
         if (skipped) this.#warn(run, `rollback: bank ${t.bank} of ${name} not restored (${name} is offline or its TX state is unknown); check it`);
@@ -334,6 +346,16 @@ class ExecutionEngine extends EventEmitter {
         run.rollbackWait = null;
         this.closing.signal.removeEventListener('abort', stop);
       }
+    }
+  }
+
+  /** Rollback of a run that shares a bank with another one: only its own relays get their old state. */
+  async #restoreOwn(run, t, options) {
+    for (let pin = 0; pin < 16; pin++) {
+      if (!run.relays.has(`${t.deviceId}:${t.bank}:${pin}`)) continue;
+      const on = Boolean(t.value & (1 << pin));
+      if (Boolean(this.guard.devices.bankValue(t.deviceId, t.bank) & (1 << pin)) === on) continue;
+      await this.guard.switch(t.deviceId, pinCommand(t.bank, pin, on), options);
     }
   }
 

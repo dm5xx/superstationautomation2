@@ -118,4 +118,10 @@ const systemTimer = Object.freeze({
   },
 });
 
+/**
+ * @typedef {object} IPing
+ * @property {(host:string, opts?:{timeoutMs?:number, signal?:AbortSignal})=>Promise<{reply:boolean}>} ping
+ *   throws when it cannot tell (never reports "no answer" then)
+ */
+
 module.exports = { systemClock, systemTimer };

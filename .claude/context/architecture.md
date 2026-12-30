@@ -478,3 +478,10 @@ style.css = caesar CSS + SSA² additions; logo.svg.
 - Retry: 1-60 s; key refused 20 x 30 s, then every 10 min; silence 45 s. Settings saved through the tunnel apply after 500 ms.
 - Clone: the other SSA² is called with name + password of one of its admins (HTTP Basic), not stored.
 - UI: RemoteCard, showExecuteCalls (system.js). GET/POST /api/relay (relay.manage); the key is only in the POST answer that made it.
+
+## Ping checks and independent chains (user decisions 2026-12-30)
+- Check source `ping` {host: IPv4} with condition `reply` {on}. adapters/PingProbe runs the system ping (3 requests); "no answer"
+  only when its summary proves they were sent, else the check fails (it may switch mains off). Linux unit: AmbientCapabilities=CAP_NET_RAW.
+- exec/Independence: a live run with a ping check does not replace runs that switch OTHER single relays (pin/off steps only) of the
+  same device; runs that went side by side roll back only their own relays. Everything else conflicts as before.
+- deploy/windows/shutdown-agent.ps1 (+ install script): GET /shutdown?key= from the server only -> shutdown /s /f /t 0; HEAD does nothing.

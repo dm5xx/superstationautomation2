@@ -15,13 +15,14 @@ class StepExecutor {
   /**
    * @param {{guard:import('./TxGuard').TxGuard, devices:import('./DeviceRegistry').DeviceRegistry,
    *          http:import('../ports').IHttpClient, radios?:import('../flex/FlexRegistry').FlexRegistry,
-   *          log?:(m:string)=>void}} deps
+   *          ping?:import('../ports').IPing, log?:(m:string)=>void}} deps
    */
-  constructor({ guard, devices, http, radios = null, log = () => {} }) {
+  constructor({ guard, devices, http, radios = null, ping = null, log = () => {} }) {
     this.guard = guard;
     this.devices = devices;
     this.http = http;
     this.radios = radios;
+    this.ping = ping;
     this.log = log;
   }
 
@@ -134,6 +135,8 @@ class StepExecutor {
         return this.http.request({ method: 'GET', url: source.url, timeoutMs, signal });
       case 'post':
         return this.http.request({ method: 'POST', url: source.url, body: source.body, headers: source.headers, timeoutMs, signal });
+      case 'ping':
+        return this.ping.ping(source.host, { timeoutMs, signal });
       case 'dc3': {
         const d = this.devices.info(source.deviceId);
         if (!d || !d.online) throw new Error(`${d ? d.name : source.deviceId} is not connected`);

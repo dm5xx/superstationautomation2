@@ -11,6 +11,8 @@ ExecStart=/opt/ssa2/node/bin/node src/index.js
 Restart=on-failure
 RestartSec=5
 NoNewPrivileges=true
+# for the "Ping" checks: NoNewPrivileges blocks the capability of /usr/bin/ping itself
+AmbientCapabilities=CAP_NET_RAW
 ProtectSystem=strict
 ProtectHome=true
 PrivateTmp=true

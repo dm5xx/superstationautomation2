@@ -7,6 +7,7 @@ const HOST = /^[A-Za-z0-9.-]{1,253}$/;
 const COLOR = /^#[0-9a-fA-F]{6}$/;
 // a.b[0].c, optionally with a leading "$."
 const JSON_PATH = /^(\$\.)?[A-Za-z_][\w-]*(\.[A-Za-z_][\w-]*|\[\d+\])*$/;
+const IPV4 = /^((25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(25[0-5]|2[0-4]\d|1?\d?\d)$/;
 const ANTENNA = /^[^\s=|]{1,15}$/; // a value of rxant / txant in the slice status, e.g. ANT1, RX_A, XVTA
 const SLICES = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 const LOGGER_RADIOS = ['R1', 'R2'];
@@ -337,7 +338,7 @@ class ConfigValidator {
     is.bool(c.fireAndForget, `${p}.fireAndForget`);
     if (!is.object(c.source, `${p}.source`)) return;
     const kind = c.source.kind;
-    if (!is.oneOf(kind, `${p}.source.kind`, ['get', 'post', 'dc3', 'flex'])) return;
+    if (!is.oneOf(kind, `${p}.source.kind`, ['get', 'post', 'dc3', 'flex', 'ping'])) return;
     this.#source(is, c.source, `${p}.source`, ctx);
     const isHttp = kind === 'get' || kind === 'post';
     if (c.fireAndForget === true) {
@@ -369,6 +370,8 @@ class ConfigValidator {
       }
     }
     if (s.kind === 'dc3') this.#bank(is, s.bank, `${p}.bank`, this.#deviceRef(is, s.deviceId, `${p}.deviceId`, ctx));
+    // an IPv4 address only: a name that does not resolve must never count as "does not answer"
+    if (s.kind === 'ping') is.string(s.host, `${p}.host`, { max: 15, pattern: IPV4 });
     if (s.kind === 'flex') this.#radioRef(is, s.radioId, `${p}.radioId`, ctx);
   }
 
@@ -376,7 +379,7 @@ class ConfigValidator {
     if (!is.object(c, p)) return;
     const kinds = {
       get: ['status', 'json', 'text'], post: ['status', 'json', 'text'],
-      dc3: ['pin', 'bankValue'], flex: ['txFreq', 'mode', 'txOff'],
+      dc3: ['pin', 'bankValue'], flex: ['txFreq', 'mode', 'txOff'], ping: ['reply'],
     }[sourceKind];
     if (!is.oneOf(c.kind, `${p}.kind`, kinds)) return;
     switch (c.kind) {
@@ -406,6 +409,9 @@ class ConfigValidator {
         break;
       case 'mode':
         is.string(c.value, `${p}.value`, { max: 20 });
+        break;
+      case 'reply':
+        is.bool(c.on, `${p}.on`);
         break;
       default: // txOff has no parameters
     }

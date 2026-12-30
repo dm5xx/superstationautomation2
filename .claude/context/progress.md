@@ -541,3 +541,7 @@ Plan: `plan-ssa2.md`. Phase 0 done (../station-sim, tag v0.1.0).
   the bank view and /execute, "code 0 off" is proven by any status; bank view: a click is no longer lost when a status arrives
   between press and release (`Press` in core.js), a refused switch shows the reason instead of "internal error".
 - Accepted (user decision 2026-12-30): a TX that starts between "bank off" and the stored value of a restore leaves the bank off until the TX ends.
+
+## Shut down two PCs from the dashboard (2026-12-30)
+- Done: ping check, exec/Independence, deploy/windows agent; on the station server with the two power-off buttons
+  (details in station-server.local.md). Open: the user installs the agent on both PCs and tries the buttons.

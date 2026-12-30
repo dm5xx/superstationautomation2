@@ -83,6 +83,28 @@ Pick what to check, fill in the details and choose **Wait up to**: `0` checks on
 second until the check is met or the time is over. If the check is not met, the run stops and SSA² switches back
 what it had switched.
 
+### Wait until a computer is off
+
+A check with the source **Ping** asks a computer (IP address) three times whether it is there. With the condition
+**no answer** and "repeat until true", the chain goes on only when the computer is gone. Use it to shut a computer
+down before its mains are switched off (button editor, sub-chain, **Add check**):
+
+1. **Ping**, "answers", once, timeout 10000 ms: the computer is there and can be seen.
+2. **HTTP GET** `http://<computer>:8765/shutdown?key=<key>` (the shutdown agent, `deploy/windows`), "HTTP status is
+   2xx", once, timeout 5000 ms, "Not called in a test run": the agent confirms the command.
+3. **Ping**, "no answer", repeat every 1000 ms, timeout 180000 ms, delay after 20000 ms (Windows still writes to disk
+   for a moment after it stops answering), "Not called in a test run".
+4. **Ping**, "no answer", once, timeout 10000 ms, "Not called in a test run": it was not only a short network problem.
+5. Behind the sub-chain: the step that switches the relay off.
+
+**Never leave out "Not called in a test run" in point 2: a test run would shut the computer down.** When any check
+fails, the run stops and the relay stays on. This is also so when the computer is already off; switch its relay off
+in the bank view then.
+
+A chain that waits for a ping does not stop other chains that switch **other** single relays of the same board, so
+two computers can be shut down at the same time. This needs a chain that only switches relays **off** and has no
+"only if" condition or relay check. The bank view still locks the whole board while such a chain runs.
+
 ## The Help tab
 
 The **Help** tab at the right of the tab bar shows this manual. The chapters are on the left; click one to read it.
