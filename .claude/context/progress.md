@@ -556,5 +556,6 @@ Plan: `plan-ssa2.md`. Phase 0 done (../station-sim, tag v0.1.0).
   (https://aistudio.google.com/docs/terms, effective 2026-03-23).
 - Review by the crew 2026-12-31, fixed: false TX statement in the text for the AI, misspelled fields / missing errorSteps accepted, changed
   buttons pressed by rules that are on (now named before the import), rule moved to another button, GET/POST mixed up by the mask,
-  fingerprints without a key, relay names in the preview. 336 unit tests, 68 UI tests in Chromium. Not published (no release).
+  fingerprints without a key, relay names in the preview. 336 unit tests, 68 UI tests in Chromium.
+- 0.3.0 published 2026-12-31 (web folder + GitHub release v0.3.0) and installed on the station server (config v9 -> v10, only additions).
 - Offered, not done: one table "check source -> address fields" (ChainWalk) and TransferService split per export kind.
