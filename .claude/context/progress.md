@@ -544,4 +544,4 @@ Plan: `plan-ssa2.md`. Phase 0 done (../station-sim, tag v0.1.0).
 
 ## Shut down two PCs from the dashboard (2026-12-30)
 - Done: ping check, exec/Independence, deploy/windows agent; on the station server with the two power-off buttons
-  (details in station-server.local.md). Open: the user installs the agent on both PCs and tries the buttons.
+  (details in station-server.local.md). Both agents installed and answering HEAD from the server (2026-12-30). User confirmed it works (2026-12-30).
