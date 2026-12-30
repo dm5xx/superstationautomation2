@@ -531,3 +531,5 @@ Plan: `plan-ssa2.md`. Phase 0 done (../station-sim, tag v0.1.0).
 - While one radio is on WARC the other one gets none of 10/15/20 m and the other way round (refused, nothing changes); 10, 15 and 20 m
   together stay allowed. two-stations.js conflicts(): one check on bank 1 of the other amplifier. Only the band buttons know this:
   bank view and snapshots switch single relays without it.
+- 2026-12-30: 0.2.1 published (web folder + GitHub release v0.2.1 for Docker, made by hand with `gh` from the same files) and installed on the
+  station server, which already has the WARC rule in its 16 buttons. publish:web runs npm test and the UI tests one after the other now.
