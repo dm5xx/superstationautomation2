@@ -8,6 +8,8 @@ every button there is a **chain**: a list of steps that SSA² works off one afte
 A step can be:
 
 - **Relay**: switch one relay on or off, switch several relays off, or set a whole bank of 16 relays at once.
+  Boards with [virtual buttons or BCD groups](devices.md#virtual-buttons-and-bcd-groups) offer two more kinds:
+  **Virtual button** and **BCD code**.
 - **FlexRadio**: send a command to your radio, for example "tune to 14.200 MHz".
 - **Web address**: call an address (HTTP), for example to wake up another device.
 - **Sub-chain**: one or more **checks**. The chain only goes on when every check is met, for example "the amplifier
@@ -91,6 +93,7 @@ If a step fails (a device is offline, a relay did not switch, a check is not met
 
 1. It stops the run.
 2. It **rolls back**: every relay the run switched goes back to the state it had before, last one first.
+   Virtual buttons go back too.
 3. It runs the **error chain** of the button, if it has one, for example "switch the amplifier off".
 
 A device that is offline (or whose TX state is unknown) at that moment cannot be rolled back: SSA² leaves it as it

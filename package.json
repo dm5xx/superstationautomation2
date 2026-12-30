@@ -35,7 +35,7 @@
     "electron-updater": "^6.8.11",
     "marked": "^18.4.2",
     "multicast-dns": "^7.2.5",
-    "station-sim": "https://github.com/dm5xx/station-sim/archive/refs/tags/v0.3.0.tar.gz",
+    "station-sim": "https://github.com/dm5xx/station-sim/archive/refs/tags/v0.4.0.tar.gz",
     "ws": "^8.23.2"
   },
   "build": {

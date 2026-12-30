@@ -1,5 +1,5 @@
 'use strict';
-const { stepCommand, pinCommand } = require('./CommandBuilder');
+const { stepCommand, pinCommand, restoreBank, buttonsOf, keyProblem } = require('./CommandBuilder');
 const { onlyIfText } = require('../shared/StepText');
 
 const HTTP_STEP_TIMEOUT_MS = 10000; // HTTP GET step and test reachability (the step type has no own timeout)
@@ -48,10 +48,21 @@ class StepExecutor {
       const other = c.deviceId && c.deviceId !== step.deviceId ? this.devices.info(c.deviceId).name : '';
       return { skipped: `not needed: only if ${onlyIfText(c, '', other)}` };
     }
-    if (step.action !== 'off') return this.#switchDc3(step, stepCommand(step), ctx);
+    if (step.action === 'bank' && step.buttons !== undefined) return this.#restore(step, ctx);
+    if (step.action !== 'off') {
+      const info = this.devices.info(step.deviceId);
+      const problem = info && info.online && info.status ? keyProblem(step, info) : '';
+      if (problem) throw new Error(problem);
+      return this.#switchDc3(step, stepCommand(step), ctx);
+    }
     const pins = step.pins.filter((p) => this.#isOn(step.deviceId, step.bank, p));
     for (const p of pins) await this.#switchDc3(step, pinCommand(step.bank, p, false), ctx);
     return { text: pins.length ? `switched off: ${pins.join(', ')}` : 'already off' };
+  }
+
+  /** Bank of a snapshot: value plus virtual buttons (`buttons`: mask or null; only generated steps carry it). */
+  #restore(step, ctx) {
+    return restoreBank((next) => this.#switchDc3(step, next, ctx), () => (this.devices.info(step.deviceId) || {}).status, step.bank, step);
   }
 
   #isOn(deviceId, bank, pin) {
@@ -61,10 +72,16 @@ class StepExecutor {
     return Boolean(value & (1 << pin));
   }
 
+  /** `command`: a command, or a function that chooses it when it may go out (TxGuard.switch). */
   async #switchDc3(step, command, ctx) {
     const key = `${step.deviceId}:${step.bank}`;
     const first = Boolean(ctx.touched && !ctx.touched.has(key));
-    if (first) ctx.touched.set(key, { deviceId: step.deviceId, bank: step.bank, value: this.devices.bankValue(step.deviceId, step.bank) });
+    if (first) {
+      const info = this.devices.info(step.deviceId);
+      ctx.touched.set(key, {
+        deviceId: step.deviceId, bank: step.bank, value: this.devices.bankValue(step.deviceId, step.bank), buttons: buttonsOf(info && info.status, step.bank),
+      });
+    }
     let r;
     try {
       r = await this.guard.switch(step.deviceId, command, {
@@ -104,6 +121,8 @@ class StepExecutor {
     if (!d.status) throw new Error(`${d.name} has not reported a status yet`);
     if (step.bank >= d.status.values.length) throw new Error(`${d.name} reports only banks 0-${d.status.values.length - 1}`);
     if (d.status.locked) throw new Error(`${d.name} is locked`);
+    const problem = keyProblem(step, d);
+    if (problem) throw new Error(problem);
     const tx = this.guard.state(step.deviceId);
     return { text: tx === 'idle' ? 'connected, bank present' : `connected, bank present; TX state now: ${tx}` };
   }

@@ -331,6 +331,19 @@ test('phase 14: chains, bank view, FlexRadio, settings, log and the Help tab', a
   await page.waitForTimeout(500);
   await clean();
   await shot(page.locator('#bankList .devblock').first(), 'bank-view');
+  // the same board with names of virtual buttons and a BCD group (the demo boards have none)
+  const labels = {
+    titles: ['Shack'], labels: [Array.from({ length: 16 }, (_, p) => ({ 8: ['Yagi', '20m'], 9: ['Vertical', '80m'], 10: ['Preamp', ''], 11: ['Beverage', 'NE'] }[p] || ['Antenna', `${p}`]))],
+    virtual: [[{ label: ['Yagi', '+ Preamp'], pins: 0x500 }, { label: ['Beverage', '+ Preamp'], pins: 0xc00 }]],
+    bcd: [[{ group: 0, title: 'Antenna TRX1', codes: Array.from({ length: 10 }, (_, i) => [i + 1, 'Antenna', `${i + 1}`]) }]],
+  };
+  await page.route('**/api/devices/*/labels', (r) => r.fulfill({ json: { labels } }));
+  await page.reload();
+  await openTab(page, 'devices');
+  await expect(page.locator('#bankList .devblock').first().locator('.key[data-button]')).toHaveCount(2);
+  await clean();
+  await shot(page.locator('#bankList .devblock').first(), 'bank-keys');
+  await page.unroute('**/api/devices/*/labels');
   await openTab(page, 'settings');
   await page.click('#devRows tr[data-device="demo-ant"] button:has-text("Edit")');
   await shot(page.locator('dialog[open]'), 'device-form');

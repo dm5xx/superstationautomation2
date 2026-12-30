@@ -25,12 +25,15 @@
  *
  * @typedef {object} DeviceStatus
  * @property {number[]} values   bank values B0..Bn as the device reported them
+ * @property {(number|null)[]} [buttons]  per bank the virtual buttons that are on ("V<bank>", API 1.1); null = the bank
+ *                               has none; missing = no bank has any
  * @property {boolean} locked    LockStatus (L/1, /Lock): the device ignores switching commands
  *
  * @typedef {object} Dc3Command  built by exec/CommandBuilder
  * @property {string} ws         WebSocket text, e.g. "s/0/2/1"
  * @property {string} http       HTTP path, e.g. "/set0/2/1"
- * @property {{bank:number, mask:number, value:number}} expect  status that proves the command was applied
+ * @property {{bank:number, mask:number, value:number, buttons?:boolean, not?:boolean}} expect  status that proves the
+ *                               command was applied (buttons: compared with the virtual buttons; not: must differ)
  *
  * @typedef {object} IDeviceConnection  one DC3 / qro.cz controller (EventEmitter)
  * @property {() => void} start
@@ -46,7 +49,8 @@
  *                               1.0; undefined = not known yet (exec/Dc3ApiVersion)
  * @property {(cmd:Dc3Command) => Promise<{status:DeviceStatus, via:string}>} switch  resolves only when a status
  *                               shows cmd.expect; via = 'ws' | 'http' | 'http-fallback' (WebSocket down)
- * @property {() => Promise<{titles:string[], labels:string[][][]}|null>} labels  caesar /api/settings, else null
+ * @property {() => Promise<{titles:string[], labels:string[][][], virtual?:object[][], bcd?:object[][]}|null>} labels
+ *                               caesar /api/settings (virtual / bcd: only when the device has some), else null
  * events: 'status' (DeviceStatus), 'online' (bool), 'link' (bool), 'ptt' ({bank, on}), 'health' (latency changed)
  *
  * @typedef {object} RadioTx  TX slice of a FlexRadio

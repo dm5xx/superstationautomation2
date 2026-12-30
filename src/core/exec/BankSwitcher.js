@@ -1,5 +1,5 @@
 'use strict';
-const { pinCommand, bankCommand } = require('./CommandBuilder');
+const { stepCommand, keyProblem } = require('./CommandBuilder');
 const { RefusedError } = require('./RefusedError');
 const { ValidationError, NotFoundError } = require('../model/Issues');
 const L = require('../model/Limits');
@@ -24,16 +24,20 @@ class BankSwitcher {
 
   /**
    * @param {string} deviceId
-   * @param {{bank:number, pin?:number, on?:boolean, value?:number}} req  pin + on = one relay, value = whole bank
+   * @param {{bank:number, pin?:number, button?:number, group?:number, code?:number, on?:boolean, value?:number}} req
+   *   pin + on = one relay, button + on = virtual button, group + code + on = BCD code, value = whole bank
    * @param {{user:string, override?:boolean}} opts
    * @returns {Promise<object>} device info after the command was confirmed
    */
   async switch(deviceId, req, { user, override = false }) {
     const device = this.config.get().devices.find((d) => d.id === deviceId);
     if (!device) throw new NotFoundError(`device "${deviceId}" does not exist`);
-    const command = this.#command(req, device);
+    const step = this.#step(req, device);
+    const command = stepCommand(step);
     const info = this.devices.info(deviceId);
     if (!info || !info.online) throw new RefusedError(`${device.name} is not connected`, { code: 'offline' });
+    const problem = info.status ? keyProblem(step, info) : '';
+    if (problem) throw new RefusedError(problem, { code: 'unsupported' });
     this.engine.assertNoMaintenance(`Bank view: ${device.name}`);
     const notBusy = () => {
       const busy = this.engine.runOn(deviceId);
@@ -53,23 +57,27 @@ class BankSwitcher {
       mayOverride: () => overridden,
       precheck: notBusy, // a chain may have started while the Flex interlock was set
       onQueued: (s) => { throw new RefusedError(`${device.name} ${TX_TEXT[s]}: not switched`, { code: 'tx', state: s }); },
+    }).catch((e) => {
+      // plain errors come from the connection (not applied, locked, not reachable): the user must see the reason
+      throw e.constructor === Error ? new RefusedError(e.message, { code: 'not-applied' }) : e;
     });
     const fallback = r && r.via === 'http-fallback' ? true : undefined;
     this.#log({ event: 'bank', user, device: deviceId, bank: req.bank, command: command.ws, override: overridden || undefined, fallback });
     return this.devices.info(deviceId);
   }
 
-  #command(req, device) {
+  /** Checked request as a dc3 step. */
+  #step(req, device) {
     const issues = [];
     const isInt = (v, min, max) => Number.isInteger(v) && v >= min && v <= max;
     if (!req || typeof req !== 'object') throw new ValidationError([{ path: '$', message: 'must be an object' }]);
     if (!isInt(req.bank, 0, device.banks - 1)) issues.push({ path: 'bank', message: `must be 0-${device.banks - 1}` });
-    const whole = req.value !== undefined;
-    if (whole && !isInt(req.value, 0, L.MAX_BANK_VALUE)) issues.push({ path: 'value', message: `must be 0-${L.MAX_BANK_VALUE}` });
-    if (!whole && !isInt(req.pin, 0, L.PINS_PER_BANK - 1)) issues.push({ path: 'pin', message: `must be 0-${L.PINS_PER_BANK - 1}` });
-    if (!whole && typeof req.on !== 'boolean') issues.push({ path: 'on', message: 'must be true or false' });
+    const action = req.value !== undefined ? 'bank' : req.button !== undefined ? 'button' : req.code !== undefined ? 'code' : 'pin';
+    const fields = action === 'bank' ? { value: L.MAX_BANK_VALUE } : L.KEY_FIELDS[action];
+    for (const [key, max] of Object.entries(fields)) if (!isInt(req[key], 0, max)) issues.push({ path: key, message: `must be 0-${max}` });
+    if (action !== 'bank' && typeof req.on !== 'boolean') issues.push({ path: 'on', message: 'must be true or false' });
     if (issues.length) throw new ValidationError(issues);
-    return whole ? bankCommand(req.bank, req.value) : pinCommand(req.bank, req.pin, req.on);
+    return { ...req, action };
   }
 
   #log(extra) {

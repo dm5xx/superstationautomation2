@@ -286,7 +286,7 @@ class ConfigValidator {
 
   #dc3Step(is, s, p, ctx) {
     const dev = this.#deviceRef(is, s.deviceId, `${p}.deviceId`, ctx);
-    if (!is.oneOf(s.action, `${p}.action`, ['pin', 'bank', 'off'])) return;
+    if (!is.oneOf(s.action, `${p}.action`, ['pin', 'bank', 'off', 'button', 'code'])) return;
     this.#bank(is, s.bank, `${p}.bank`, dev);
     if (s.ignoreState !== undefined) is.bool(s.ignoreState, `${p}.ignoreState`);
     if (s.onlyIf !== undefined && is.array(s.onlyIf, `${p}.onlyIf`)) {
@@ -300,8 +300,8 @@ class ConfigValidator {
         is.bool(c.on, `${q}.on`);
       });
     }
-    if (s.action === 'pin') {
-      is.int(s.pin, `${p}.pin`, 0, L.PINS_PER_BANK - 1);
+    if (L.KEY_FIELDS[s.action]) {
+      for (const [field, max] of Object.entries(L.KEY_FIELDS[s.action])) is.int(s[field], `${p}.${field}`, 0, max);
       is.bool(s.on, `${p}.on`);
     } else if (s.action === 'off') {
       if (!is.array(s.pins, `${p}.pins`)) return;
@@ -310,6 +310,7 @@ class ConfigValidator {
       s.pins.forEach((pin, i) => is.int(pin, `${p}.pins[${i}]`, 0, L.PINS_PER_BANK - 1));
     } else {
       is.int(s.value, `${p}.value`, 0, L.MAX_BANK_VALUE);
+      if (s.buttons !== undefined) is.add(`${p}.buttons`, 'is only for the steps of a snapshot');
     }
   }
 

@@ -84,7 +84,7 @@ const EXECUTE_CALLS = [
   { text: 'Press a button', query: ['command=<button title or id>'] },
   { text: 'Load a snapshot', query: ['snapshot=<name>', 'snapshot=<name>&reachable=1'], note: 'reachable=1: switch only the reachable devices' },
   { text: 'Switch Flex rules on/off', query: ['flex=<radio name or id>&rules=on'] },
-  { text: 'Switch relays and banks', query: ['device=<name or id>&bank=0&pin=3&on=1', 'device=<name or id>&bank=0&value=8'], note: 'one relay, or the whole bank' },
+  { text: 'Switch relays and banks', query: ['device=<name or id>&bank=0&pin=3&on=1', 'device=<name or id>&bank=0&value=8', 'device=<name or id>&bank=0&button=2&on=1', 'device=<name or id>&bank=0&group=0&code=5&on=1'], note: 'one relay, the whole bank, a virtual button, a BCD code' },
   { text: 'Emergency stop', query: ['stop=all'] },
 ];
 function showExecuteCalls() {

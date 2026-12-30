@@ -1027,3 +1027,74 @@ test('backup: download, delete a user, restore the file: user back, everybody lo
   await openTab(page, 'log');
   await expect(page.locator('#logRows')).toContainText('backup restored');
 });
+
+test('virtual buttons and BCD codes: bank view sections, chain steps in the editor, lit button', async ({ page, request }) => {
+  await login(page, 'admin', 'geheim123');
+  await expect(page.locator('#live')).toHaveText('online');
+  const { config, revision } = await (await page.request.get('/api/config')).json();
+  const like = config.devices[0];
+  config.devices.push({ ...like, id: 'keys', name: 'KEYS', port: sim().dc3.KEYS, banks: 1, txSource: 'none', offlineButtonId: null, onlineButtonId: null });
+  expect((await page.request.put('/api/config', { data: { config, revision } })).ok()).toBe(true);
+  const status = async () => (await (await page.request.get('/api/devices')).json()).find((d) => d.id === 'keys').status;
+  await expect.poll(async () => Boolean(await status())).toBe(true);
+  await page.reload();
+  await openTab(page, 'devices');
+  const bank = page.locator('.devblock[data-device="keys"] .bank');
+  await expect(bank.locator('.ksec')).toHaveText(['Virtual buttons', 'Antenna TRX1', 'Relays']);
+  await expect(bank.locator('.key[data-pin]')).toHaveCount(12); // BCD relays have no keys of their own
+  await bank.locator('.key[data-button="0"]').click();
+  await expect(bank.locator('.key[data-button="0"]')).toHaveClass(/\bon\b/);
+  await expect(bank.locator('.key[data-pin].on')).toHaveCount(2);
+  await bank.locator('.key[data-code="0:5"]').click();
+  await expect(bank.locator('.key[data-code="0:5"]')).toHaveClass(/\bon\b/);
+  expect(await status()).toMatchObject({ values: [0x505], buttons: [1] });
+  // a status that arrives between press and release redraws the bank: the click must not get lost
+  await bank.locator('.key[data-pin="12"]').hover();
+  await page.mouse.down();
+  await request.post(`${sim().control}/api/dc3/KEYS`, { data: { key: { bank: 0, key: 13, on: true } } });
+  await expect.poll(async () => (await status()).values[0]).toBe(0x2505);
+  await page.waitForTimeout(300); // the page got the status too
+  await page.mouse.up();
+  await expect.poll(async () => (await status()).values[0]).toBe(0x3505);
+  await expect(bank.locator('.key[data-pin="13"]')).toHaveClass(/\bon\b/);
+  await request.post(`${sim().control}/api/dc3/KEYS`, { data: { bank: { bank: 0, value: 0x505 } } });
+  await expect.poll(async () => (await status()).values[0]).toBe(0x505);
+  // a relay the virtual button needs: refused, the reason names the button
+  await bank.locator('.key[data-pin="8"]').click();
+  await expect(page.locator('.toast', { hasText: 'virtual buttons on: 0' })).toBeVisible();
+
+  await openTab(page, 'settings');
+  await page.click('#btnAdd');
+  await page.click('dialog[open] .wizplain');
+  const ed = page.locator('#btnEditor');
+  await page.fill('#eTitle', 'Beverage');
+  await ed.locator('button[data-list="steps"]').click();
+  const one = ed.locator('#eSteps > li').nth(0);
+  await one.locator('.form select').first().selectOption('keys');
+  await one.locator('.eAction').selectOption('button');
+  await one.locator('.tiles .key[data-button="1"]').click();
+  await expect(one.locator('.ehead .sum')).toHaveText('Bank 0 of KEYS: virtual button 1 (Beverage + Preamp) on');
+  await expect(one.locator('.eFree')).toHaveValue('s/0/17/1');
+  await ed.locator('button[data-list="steps"]').click();
+  const two = ed.locator('#eSteps > li').nth(1);
+  await two.locator('.form select').first().selectOption('keys');
+  await two.locator('.eFree').fill('s/0/34/1');
+  await two.locator('.eFree').press('Tab');
+  await expect(two.locator('.eAction')).toHaveValue('code');
+  await expect(two.locator('.tiles .key[data-code="2"]')).toHaveClass(/\bon\b/);
+  await expect(two.locator('.ehead .sum')).toHaveText('Bank 0 of KEYS: BCD group 0 code 2 (Dipole 40m) on');
+  await page.click('#eSave');
+  await expect(ed).toBeHidden();
+  await openTab(page, 'dashboard');
+  const btn = page.locator('#groups [data-button="beverage"] .mbtn');
+  await expect(btn).toBeVisible();
+  await btn.click();
+  await expect.poll(async () => { const s = await status(); return [s.values[0], s.buttons[0]]; }).toEqual([0xd02, 3]);
+  // the snapshot dialog tells which virtual buttons change
+  expect((await page.request.post('/api/snapshots', { data: { name: 'keys', devices: ['keys'] } })).ok()).toBe(true);
+  await request.post(`${sim().control}/api/dc3/KEYS`, { data: { key: { bank: 0, key: 16, on: false } } });
+  await expect.poll(async () => (await status()).buttons[0]).toBe(2);
+  await openTab(page, 'snapshots');
+  await page.locator('#snapRows tr[data-snapshot="keys"] button', { hasText: 'Load' }).click();
+  await expect(page.locator('#snapPreview .snapb.chg')).toHaveText('B0 3074 → 3330 (V1 → V0+V1)');
+});

@@ -59,7 +59,9 @@ Core never requires adapters or server. node:crypto is only used in adapters.
 - button {id, title, alt, style:{accent,bg,fg #rrggbb}, steps[1..200], errorSteps[]}
 - step: every step has delayMs (wait AFTER the step).
   dc3 {deviceId, action:'pin', bank, pin 0-15, on} | {deviceId, action:'bank', bank, value 0-65535}
-  | {deviceId, action:'off', bank, pins[]} (one pin command per relay that is on);
+  | {deviceId, action:'off', bank, pins[]} (one pin command per relay that is on)
+  | {deviceId, action:'button', bank, button 0-15, on} (virtual button) | {deviceId, action:'code', bank, group 0-3, code 0-15, on}
+  (BCD code; both DC3 API 1.1, 2026-12-30, no schema bump);
   any dc3 step may have onlyIf [{bank, pin, on, deviceId?}] (AND, deviceId missing = device of the step, live status right before the step): not met = step
   'skipped', no delay, run goes on; offline = step fails;
   flex {radioId, command}; http {url}; sub {checks[1..]}
@@ -388,8 +390,20 @@ style.css = caesar CSS + SSA² additions; logo.svg.
 - DeviceRegistry.info().api (verdict, null = not known); DeviceWatch: unknown major -> log 'device-api' {version} +
   live warning, once per reported version; StatusService devices[].apiVersion/apiState; UI: device badge title shows
   the API text, an unknown major adds " · API x.y?" (orange); overview node title; log label "unknown device API".
-- test/contract.test.js plays the contract against parseStatus/CommandBuilder and the bundled station-sim (>= 0.3.0,
+- test/contract.test.js plays the contract against parseStatus/CommandBuilder and the bundled station-sim (>= 0.4.0,
   which simulates /ESPStatus and per-device apiVersion, null default for kind porcellus).
+
+## Virtual buttons and BCD codes of DC3 boards (API 1.1, user decision 2026-12-30: full support)
+- Key numbers of `s` / `/set` live in shared/StepText (buttonKey, codeKey). DeviceStatus.buttons = "V<bank>" masks (null = bank has
+  none, field missing = none at all); CommandBuilder: buttonCommand (proven by the mask), codeCommand (off = "not this code").
+- The board refuses a bank value that misses a relay of a virtual button that is on. So rollback and snapshots go through
+  restoreCommands(): extra buttons off, missing ones on, then the value; S/<bank>/0 first when a button has to come back while foreign
+  relays are on. Snapshots store `buttons` per device (optional, old files load: buttons off, relays as stored). Not restored,
+  because the API does not tell it: whether a relay of a button had also been switched on by itself.
+- A "whole bank" step stays the plain command `S`: with a virtual button on whose relays are missing in the value it fails.
+- ChainForecast: a button step is compared with the V mask; after it the relays of the bank are unknown (the board knows them).
+- UI: sections in the bank view, tiles in the editor, names from /api/settings `virtual` / `bcd` (labels()). Tests: test/keys.test.js
+  against station-sim boards, contract `keys`, ui.spec (board KEYS in web-tests/serve.js).
 
 ## Phase 14: living manual + Help tab (user decisions 2026-12-16 in progress.md)
 - docs/manual/*.md is the manual (English, simple). HttpServer `sharedDirs` serves it under /manual/ (path traversal

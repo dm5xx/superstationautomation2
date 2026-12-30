@@ -1,6 +1,7 @@
 'use strict';
 const { SnapshotValidator, SNAPSHOT_NAME } = require('./model/SnapshotValidator');
 const { ValidationError, NotFoundError } = require('./model/Issues');
+const { buttonsOf } = require('./exec/CommandBuilder');
 const { RefusedError } = require('./exec/RefusedError');
 
 const DIR = 'snapshots';
@@ -11,7 +12,8 @@ const BANK_DELAY_MS = 100; // wait after each bank when loading, as the old SSA 
  * Saving is refused when a chosen device is offline or has not reported a status (decision 2026-12-15).
  * Loading runs like a chain through the ExecutionEngine: one S/<bank>/<value> per bank, BANK_DELAY_MS after each,
  * so TX queue, override, conflict rule and rollback apply as for buttons.
- * File: snapshots/<name>.json {schemaVersion, name, createdAt, createdBy, devices:[{deviceId, name, banks}]}.
+ * File: snapshots/<name>.json {schemaVersion, name, createdAt, createdBy, devices:[{deviceId, name, banks,
+ * buttons?}]} (buttons: virtual buttons that were on, per bank, null = the bank has none; only with DC3 API 1.1).
  */
 class SnapshotService {
   /**
@@ -69,7 +71,9 @@ class SnapshotService {
         missing.push(d.name);
         return null;
       }
-      return { deviceId: d.id, name: d.name, banks: info.status.values.slice(0, d.banks) };
+      const banks = info.status.values.slice(0, d.banks);
+      const buttons = banks.map((_, b) => buttonsOf(info.status, b));
+      return { deviceId: d.id, name: d.name, banks, ...(buttons.some((v) => v !== null) ? { buttons } : {}) };
     });
     if (missing.length) {
       throw new RefusedError(`not saved: no status from ${missing.join(', ')} (offline or not reported yet)`, { code: 'offline' });
@@ -109,7 +113,10 @@ class SnapshotService {
       const info = this.devices.info(dev.id);
       const banks = d.banks.slice(0, dev.banks).map((stored, bank) => {
         const now = this.devices.bankValue(dev.id, bank);
-        return { bank, stored, now, changed: now !== stored };
+        const on = buttonsOf(info && info.status, bank);
+        if (on === null) return { bank, stored, now, changed: now !== stored };
+        const buttons = (d.buttons && d.buttons[bank]) || 0;
+        return { bank, stored, now, buttons, buttonsNow: on, changed: now !== stored || on !== buttons };
       });
       return {
         deviceId: d.deviceId, name: label, target: { id: dev.id, name: dev.name }, state: info && info.online ? 'ok' : 'offline',
@@ -151,7 +158,7 @@ class SnapshotService {
     for (const d of p.devices) {
       if (!d.target || (d.state !== 'ok' && !dryRun)) continue;
       if (d.extraBanks) skipped.push(`${d.target.name}: banks above ${d.banks.length - 1} (the device has ${d.banks.length} now)`);
-      for (const b of d.banks) steps.push({ type: 'dc3', deviceId: d.target.id, action: 'bank', bank: b.bank, value: b.stored, delayMs: BANK_DELAY_MS });
+      for (const b of d.banks) steps.push({ type: 'dc3', deviceId: d.target.id, action: 'bank', bank: b.bank, value: b.stored, buttons: b.buttons ?? null, delayMs: BANK_DELAY_MS });
     }
     if (steps.length === 0) throw new RefusedError(`snapshot "${doc.name}" has nothing to switch: ${skipped.join('; ')}`, { code: 'empty' });
     const title = file ? `Snapshot ${doc.name} (file)` : `Snapshot ${doc.name}`;

@@ -26,6 +26,10 @@ In the list:
 - Every device of the snapshot with its state (online, offline, or "not configured here").
 - Per bank the stored value. A bank that changes is shown in orange as "now → stored".
 - SSA² sends every stored bank, also the ones that do not change.
+- "(V0 → V1+V2)" behind a bank: its [virtual buttons](devices.md#virtual-buttons-and-bcd-groups) change too. If a virtual
+  button has to come back while other relays are on, SSA² switches the bank off for a moment first. A snapshot from an older
+  SSA² knows no virtual buttons: they go off, the relays are set as stored. A relay that was switched on by hand before its virtual button belongs to the button after
+  the load: it goes off together with it.
 
 Press **Load** to start. The run appears on the dashboard like a chain: with the TX queue (nothing is switched while a
 device transmits), with a rollback if something fails, and it shows up in the log.

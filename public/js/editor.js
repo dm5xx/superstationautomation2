@@ -225,6 +225,8 @@ class ButtonEditor {
       radio: (id) => { const r = cfg.flexRadios.find((x) => x.id === id); return r ? r.name : id; },
       bankTitle: (dev, bank) => { const l = DeviceLabels.peek(dev); return ((l && l.titles[bank]) || '').trim(); },
       pinLabel: (dev, bank, pin) => pinLabelText(DeviceLabels.peek(dev), bank, pin),
+      buttonLabel: (dev, bank, button) => buttonLabelText(DeviceLabels.peek(dev), bank, button),
+      codeLabel: (dev, bank, group, code) => codeLabelText(DeviceLabels.peek(dev), bank, group, code),
     };
   }
 
@@ -325,19 +327,24 @@ class ButtonEditor {
   // ---------- DC3 step: guided (relay tiles = ShiftHelper) and free text ----------
 
   #dc3Form(s, redo) {
-    const action = el('select', { className: 'eAction' }, opt('pin', 'One relay (pin on/off)', s.action === 'pin'), opt('off', 'Several relays off', s.action === 'off'), opt('bank', 'Whole bank (value)', s.action === 'bank'));
+    const action = el('select', { className: 'eAction' }, opt('pin', 'One relay (pin on/off)', s.action === 'pin'), opt('off', 'Several relays off', s.action === 'off'), opt('bank', 'Whole bank (value)', s.action === 'bank'),
+      opt('button', 'Virtual button', s.action === 'button'), opt('code', 'BCD code', s.action === 'code'));
     action.addEventListener('change', () => {
       const pins = s.action === 'pin' ? [s.pin] : s.action === 'off' ? s.pins : StepText.pinsOf(s.value || 0);
       const lit = s.action !== 'off' && (s.action === 'bank' || s.on);
-      delete s.pin; delete s.on; delete s.value; delete s.pins;
-      if (action.value === 'bank') s.value = lit ? pins.reduce((v, p) => v | (1 << p), 0) : 0;
+      const group = bcdGroups(DeviceLabels.peek(s.deviceId), s.bank)[0];
+      this.#clearAction(s);
+      if (action.value === 'button') Object.assign(s, { button: 0, on: true });
+      else if (action.value === 'code') Object.assign(s, { group: group ? group.group : 0, code: group ? group.codes[0].code : 1, on: true });
+      else if (action.value === 'bank') s.value = lit ? pins.reduce((v, p) => v | (1 << p), 0) : 0;
       else if (action.value === 'off') s.pins = pins;
       else Object.assign(s, { pin: pins.length ? pins[0] : 0, on: true });
       s.action = action.value;
       redo();
     });
     const labels = this.#labelsOf(s.deviceId, redo);
-    const tiles = el('div', { className: 'keys tiles' }, ...Array.from({ length: StepText.PINS }, (_, p) => {
+    const extra = s.action === 'button' || s.action === 'code';
+    const tiles = extra ? this.#keyTiles(s, labels, redo) : el('div', { className: 'keys tiles' }, ...Array.from({ length: StepText.PINS }, (_, p) => {
       const on = s.action === 'pin' ? (p === s.pin && s.on) : s.action === 'off' ? s.pins.includes(p) : Boolean((s.value || 0) & (1 << p));
       const t = el('button', { type: 'button', className: `key${on ? ' on' : ''}${s.action === 'pin' && p === s.pin ? ' sel' : ''}` },
         el('span', { textContent: `${p}` }), el('span', { className: 'l2', textContent: pinLabelText(labels, s.bank, p) }));
@@ -355,11 +362,15 @@ class ButtonEditor {
       return t;
     }));
     const rows = [...field('Device', this.#deviceSelect(s, redo)), ...field('Bank', this.#bankSelect(s, redo)), ...field('Switch', action),
-      el('span', { className: 'l', textContent: s.action === 'pin' ? 'Click a relay to pick it, again to toggle on/off.' : s.action === 'off' ? 'Click the relays that go off; the others stay as they are.' : 'Click relays to set the bank value.' }), tiles];
+      el('span', { className: 'l', textContent: extra ? this.#keyHint(s, labels) : s.action === 'pin' ? 'Click a relay to pick it, again to toggle on/off.' : s.action === 'off' ? 'Click the relays that go off; the others stay as they are.' : 'Click relays to set the bank value.' }), tiles];
     if (s.action === 'pin') {
       const onOff = el('select', { className: 'eOn' }, opt('1', 'on', s.on), opt('0', 'off', !s.on));
       onOff.addEventListener('change', () => { s.on = onOff.value === '1'; redo(); });
       rows.push(...field('Relay', el('span', { className: 'row tight' }, el('b', { textContent: `pin ${s.pin}` }), onOff)));
+    } else if (extra) {
+      const onOff = el('select', { className: 'eOn' }, opt('1', 'on', s.on), opt('0', 'off', !s.on));
+      onOff.addEventListener('change', () => { s.on = onOff.value === '1'; redo(); });
+      rows.push(...field('State', el('span', { className: 'row tight' }, el('b', { textContent: StepText.keyText(s) }), onOff)));
     } else if (s.action === 'bank') {
       const value = el('input', { type: 'number', min: 0, max: 65535, value: s.value ?? '', className: 'eValue' });
       value.addEventListener('change', () => { s.value = Number.isNaN(value.valueAsNumber) ? null : value.valueAsNumber; redo(); });
@@ -375,8 +386,8 @@ class ButtonEditor {
         freeMsg.textContent = r.error;
         return;
       }
-      delete s.pin; delete s.on; delete s.value; delete s.pins;
-      Object.assign(s, { action: r.action, bank: r.bank }, r.action === 'pin' ? { pin: r.pin, on: r.on } : { value: r.value });
+      const { ok: _ok, ...step } = r;
+      Object.assign(this.#clearAction(s), step);
       redo();
     });
     if (s.action !== 'off') rows.push(...field('Free text', el('span', { className: 'row tight' }, free, freeMsg)));
@@ -385,6 +396,51 @@ class ButtonEditor {
     counts.addEventListener('change', () => { if (counts.value === '1') delete s.ignoreState; else s.ignoreState = true; redo(); });
     rows.push(...field('Button glow', counts, 'editor.glow'));
     return rows;
+  }
+
+  /** Removes what belongs to the action of a relay step. */
+  #clearAction(s) {
+    for (const k of ['pin', 'on', 'value', 'pins', 'button', 'group', 'code']) delete s[k];
+    return s;
+  }
+
+  /** Tiles of a virtual button or BCD step: those the device has, all numbers when it is not known (offline). */
+  #keyTiles(s, labels, redo) {
+    const numbers = (n) => Array.from({ length: n }, (_, i) => i);
+    const tile = (top, text, sel, pick) => {
+      const t = el('button', { type: 'button', className: `key${sel ? ' sel' : ''}${sel && s.on ? ' on' : ''}` }, el('span', { textContent: top }), el('span', { className: 'l2', textContent: text }));
+      t.addEventListener('click', () => { if (sel) s.on = !s.on; else pick(); redo(); });
+      return t;
+    };
+    if (s.action === 'button') {
+      const known = virtualButtons(labels, s.bank);
+      return el('div', { className: 'keys tiles' }, ...(known.length ? known : numbers(StepText.BUTTONS).map((index) => ({ index, text: '' }))).map((v) => {
+        const t = tile(`V${v.index}`, v.text, v.index === s.button, () => { s.button = v.index; });
+        t.dataset.button = String(v.index);
+        return t;
+      }));
+    }
+    const known = bcdGroups(labels, s.bank);
+    const groups = known.length ? known : numbers(StepText.BCD_GROUPS).map((group) => ({ group, title: `BCD group ${group}`, codes: numbers(StepText.BCD_CODES).map((code) => ({ code, text: '' })) }));
+    const own = groups.find((g) => g.group === s.group);
+    const pickGroup = el('select', { className: 'eGroupNo' }, ...(own ? [] : [opt(s.group, `BCD group ${s.group} (not on the device)`, true)]), ...groups.map((g) => opt(g.group, g.title, g === own)));
+    pickGroup.addEventListener('change', () => {
+      s.group = Number(pickGroup.value);
+      const g = groups.find((x) => x.group === s.group);
+      if (g && !g.codes.some((c) => c.code === s.code)) s.code = g.codes[0].code;
+      redo();
+    });
+    return el('div', { className: 'tiles' }, pickGroup, el('div', { className: 'keys tiles' }, ...(own ? own.codes : []).map((c) => {
+      const t = tile(`${c.code}`, c.text, c.code === s.code, () => { s.code = c.code; });
+      t.dataset.code = String(c.code);
+      return t;
+    })));
+  }
+
+  #keyHint(s, labels) {
+    const has = s.action === 'button' ? virtualButtons(labels, s.bank).length : bcdGroups(labels, s.bank).length;
+    if (!has) return `This device reports no ${s.action === 'button' ? 'virtual buttons' : 'BCD groups'} for the bank (DC3 firmware with API 1.1 needed, set up in its web page).`;
+    return s.action === 'button' ? 'Click a virtual button to pick it, again to toggle on/off. The device switches all its relays or none.' : 'Click a code to pick it, again to toggle on/off. A new code replaces the old one.';
   }
 
   /** Relay conditions of a step (all must hold, else the step is skipped). */

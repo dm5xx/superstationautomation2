@@ -14,6 +14,45 @@ const opt = (value, text, selected = false, disabled = false) => el('option', { 
 const clone = (o) => JSON.parse(JSON.stringify(o));
 
 /**
+ * A button held down: views that patchChildren() redraws keep their nodes until it is released, else the click is
+ * lost (press and release on different nodes). Only the newest nodes per box wait.
+ */
+const Press = {
+  CLICK_MS: 50, // the click event follows the release, on touch screens a little later
+  button: null,
+  timer: null,
+  later: new Map(), // box -> [nodes, key]
+  watch(doc, win) {
+    doc.addEventListener('pointerdown', (e) => {
+      clearTimeout(this.timer); // pressed again before the redraw
+      this.button = e.target.closest('button');
+    }, true);
+    const release = () => {
+      clearTimeout(this.timer);
+      this.timer = setTimeout(() => this.release(), this.CLICK_MS);
+    };
+    for (const type of ['pointerup', 'pointercancel']) doc.addEventListener(type, release, true);
+    win.addEventListener('blur', release); // released outside of the window
+  },
+  /** @returns {boolean} true when the redraw of `box` waits for the release */
+  holds(box, nodes, key) {
+    if (!this.button || !box.contains(this.button)) {
+      this.later.delete(box); // drawn now: older nodes must not come after
+      return false;
+    }
+    this.later.set(box, [nodes, key]);
+    return true;
+  },
+  release() {
+    this.button = null;
+    const waiting = [...this.later];
+    this.later.clear();
+    for (const [box, [nodes, key]] of waiting) patchChildren(box, nodes, key);
+  },
+};
+Press.watch(document, window);
+
+/**
  * Replaces the children of `box` only when the new nodes look or behave different, or `key` changed (pass the
  * config revision where click handlers hold config objects). Views redrawn on every device heartbeat otherwise
  * lose clicks (mousedown and mouseup on different nodes) and keyboard focus. Properties that are not attributes
@@ -51,6 +90,7 @@ function patchChildren(box, nodes, key = '') {
   const state = (n) => [...(n.matches('input,select,option,button,textarea') ? [n] : []), ...n.querySelectorAll('input,select,option,button,textarea')]
     .map((x) => `${x.checked}${x.disabled}${x.selected}${x.value}`).join(',');
   const sig = (list) => list.map((n) => (n.nodeType === 1 ? `${n.outerHTML}|${state(n)}` : n.textContent)).join('\n');
+  if (Press.holds(box, nodes, key)) return false;
   if (drawn.get(box) === String(key) && sig([...box.childNodes]) === sig(nodes)) return false;
   drawn.set(box, String(key));
   box.replaceChildren(...nodes);
@@ -163,6 +203,28 @@ function pinLabelText(labels, bank, pin) {
   const l = labels && Array.isArray(labels.labels) && labels.labels[bank] ? labels.labels[bank][pin] : null;
   if (Array.isArray(l)) return l.filter(Boolean).join(' ');
   return typeof l === 'string' ? l : '';
+}
+
+/** Two-line caesar label as one text. */
+const labelText = (lines) => (Array.isArray(lines) ? lines.filter(Boolean).join(' ') : '');
+
+/** Virtual buttons of a bank from the labels: [{index, text}]; empty when the device has none. */
+function virtualButtons(labels, bank) {
+  const list = (labels && labels.virtual && labels.virtual[bank]) || [];
+  return list.map((v, index) => ({ index, text: labelText(v.label) }));
+}
+
+/** BCD groups of a bank from the labels: [{group, title, codes:[{code, text}]}]; empty when the device has none. */
+function bcdGroups(labels, bank) {
+  const list = (labels && labels.bcd && labels.bcd[bank]) || [];
+  return list.map((g) => ({ group: g.group, title: g.title || `BCD group ${g.group}`, codes: g.codes.map(([code, ...lines]) => ({ code, text: labelText(lines) })) }));
+}
+
+const buttonLabelText = (labels, bank, button) => { const v = virtualButtons(labels, bank)[button]; return v ? v.text : ''; };
+function codeLabelText(labels, bank, group, code) {
+  const g = bcdGroups(labels, bank).find((x) => x.group === group);
+  const c = g && g.codes.find((x) => x.code === code);
+  return c ? c.text : '';
 }
 
 /** Label + input for forms built in code; `help` = key of a help text (public/js/help.js) shown as "?" icon. */

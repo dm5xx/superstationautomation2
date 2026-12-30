@@ -8,7 +8,7 @@ class BankView {
   constructor(shell, live) {
     this.shell = shell;
     this.live = live;
-    this.pending = new Set(); // "dev:bank:pin" while a command is on its way
+    this.pending = new Set(); // "dev:bank:<key>" while a command is on its way
     this.visible = false;
     live.on('devices', () => this.visible && this.render());
     live.on('config', () => this.visible && this.render());
@@ -47,14 +47,16 @@ class BankView {
       el('span', { className: 'l addr', textContent: `${d.host}:${d.port} · ${d.transport.toUpperCase()}` }));
     const labels = this.#labelsOf(d.id);
     const values = info && info.status ? info.status.values : [];
-    const banks = Array.from({ length: d.banks }, (_, b) => this.#bank(d, b, values[b], labels, online));
+    const buttons = (info && info.status && info.status.buttons) || [];
+    const banks = Array.from({ length: d.banks }, (_, b) => this.#bank(d, b, values[b], buttons[b] || 0, labels, online));
     const box = el('div', { className: 'devblock' }, head, ...banks);
     box.dataset.device = d.id;
     box.dataset.tx = tx;
     return box;
   }
 
-  #bank(d, b, value, labels, online) {
+  /** Bank card; virtual buttons and BCD groups (DC3 API 1.1) are sections of their own above the relays. */
+  #bank(d, b, value, buttons, labels, online) {
     const key = `ssa.bfold.${d.id}.${b}`;
     const folded = localStorage.getItem(key) === '1';
     const known = Number.isInteger(value);
@@ -67,26 +69,51 @@ class BankView {
       localStorage.setItem(key, f ? '1' : '0');
     });
     const may = this.shell.can('bank.switch');
-    const keys = el('div', { className: 'keys' }, ...Array.from({ length: StepText.PINS }, (_, p) => {
-      const on = known && Boolean(value & (1 << p));
-      const id = `${d.id}:${b}:${p}`;
+    const key1 = (req, keyNo, on, top, text, what) => {
+      const id = `${d.id}:${b}:${keyNo}`;
       const k = el('button', {
         type: 'button', className: `key${on ? ' on' : ''}${this.pending.has(id) ? ' pend' : ''}`,
         disabled: !may || !online || !known, title: may ? '' : 'Your role cannot switch banks',
-      }, el('span', { textContent: `${p}` }), el('span', { className: 'l2', textContent: pinLabelText(labels, b, p) }));
-      k.dataset.pin = String(p);
-      k.addEventListener('click', () => this.#toggle(d, b, p, !on, k));
+      }, el('span', { textContent: top }), el('span', { className: 'l2', textContent: text }));
+      k.addEventListener('click', () => this.#toggle(d, id, { bank: b, ...req, on: !on }, what, k));
       return k;
-    }));
-    const card = el('div', { className: `card bank${folded ? ' fold' : ''}` }, head, keys);
+    };
+    const virtual = virtualButtons(labels, b);
+    const groups = bcdGroups(labels, b);
+    const section = (title, keys) => [el('div', { className: 'ksec', textContent: title }), el('div', { className: 'keys' }, ...keys)];
+    const parts = [];
+    if (virtual.length) {
+      parts.push(...section('Virtual buttons', virtual.map((v) => {
+        const k = key1({ button: v.index }, StepText.buttonKey(v.index), known && Boolean(buttons & (1 << v.index)), `V${v.index}`, v.text, `virtual button ${v.index}`);
+        k.dataset.button = String(v.index);
+        return k;
+      })));
+    }
+    for (const g of groups) {
+      const code = known ? (value >> (4 * g.group)) & 0xf : -1;
+      parts.push(...section(g.title, g.codes.map((c) => {
+        const k = key1({ group: g.group, code: c.code }, StepText.codeKey(g.group, c.code), c.code === code, `${c.code}`, c.text, `${g.title}, code ${c.code}`);
+        k.dataset.code = `${g.group}:${c.code}`;
+        return k;
+      })));
+    }
+    const pins = Array.from({ length: StepText.PINS }, (_, p) => p).filter((p) => !groups.some((g) => g.group === p >> 2)); // the board refuses BCD relays one by one
+    const relays = pins.map((p) => {
+      const k = key1({ pin: p }, p, known && Boolean(value & (1 << p)), `${p}`, pinLabelText(labels, b, p), `relay ${p}`);
+      k.dataset.pin = String(p);
+      return k;
+    });
+    if (!parts.length) parts.push(el('div', { className: 'keys' }, ...relays));
+    else if (relays.length) parts.push(...section('Relays', relays));
+    const card = el('div', { className: `card bank${folded ? ' fold' : ''}` }, head, ...parts);
     card.dataset.bank = String(b);
     return card;
   }
 
-  async #toggle(d, bank, pin, on, keyNode) {
-    const id = `${d.id}:${bank}:${pin}`;
+  /** `req`: body of POST switch ({bank, pin | button | group + code, on}); `what`: its name in the override dialog. */
+  async #toggle(d, id, req, what, keyNode) {
     if (this.pending.has(id)) return;
-    const send = (override) => Api.post(`/api/devices/${encodeURIComponent(d.id)}/switch`, { bank, pin, on, override });
+    const send = (override) => Api.post(`/api/devices/${encodeURIComponent(d.id)}/switch`, { ...req, override });
     this.pending.add(id);
     keyNode.classList.add('pend');
     try {
@@ -95,7 +122,7 @@ class BankView {
       } catch (e) {
         if (!(e instanceof ApiError) || e.data.code !== 'override') throw e;
         if (!this.shell.can('tx.override')) throw e;
-        const yes = await OverrideDialog.ask(d.name, `Bank ${bank}, relay ${pin} ${on ? 'on' : 'off'}`);
+        const yes = await OverrideDialog.ask(d.name, `Bank ${req.bank}, ${what} ${req.on ? 'on' : 'off'}`);
         if (!yes) return;
         await send(true);
       }

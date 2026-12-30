@@ -42,6 +42,8 @@ scripts** lists an example address for every action. Replace the parts in `<...>
 http://192.168.1.10:3000/execute?command=40 m
 http://192.168.1.10:3000/execute?snapshot=evening
 http://192.168.1.10:3000/execute?device=Antenna switch&bank=0&pin=3&on=1
+http://192.168.1.10:3000/execute?device=Antenna switch&bank=0&button=2&on=1
+http://192.168.1.10:3000/execute?device=Antenna switch&bank=0&group=0&code=5&on=1
 http://192.168.1.10:3000/execute?flex=Flex 6600&rules=on
 http://192.168.1.10:3000/execute?stop=all
 ```
@@ -51,6 +53,8 @@ http://192.168.1.10:3000/execute?stop=all
 - Calls from the internet are refused, and so are calls that a foreign web page makes in your browser when the browser
   tells SSA² where they come from.
 - Buttons, devices and radios can be named by their name (upper/lower case does not matter) or their id.
+- `button=2` is virtual button 2 of the bank, `group=0&code=5` is code 5 of BCD group 0
+  (see [Virtual buttons and BCD groups](devices.md#virtual-buttons-and-bcd-groups)).
 - `snapshot=<name>&reachable=1` loads the snapshot on the reachable devices only. Without it, SSA² refuses to load
   when a device of the snapshot is offline or missing.
 - Older versions of SSA² needed an API token here. Addresses that still end with `&token=...` keep working; the token is

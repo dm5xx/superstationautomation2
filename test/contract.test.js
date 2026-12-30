@@ -10,7 +10,7 @@ const crypto = require('node:crypto');
 const { startStation, loadConfig } = require('station-sim');
 const { Dc3Device } = require('station-sim/src/dc3/Dc3Device');
 const { API_VERSION: SIM_API_VERSION } = require('station-sim/src/dc3/Dc3Protocol');
-const { parseStatus, pinCommand, bankCommand } = require('../src/core/exec/CommandBuilder');
+const { parseStatus, pinCommand, bankCommand, buttonCommand, codeCommand, applied } = require('../src/core/exec/CommandBuilder');
 const { apiVersionOf, apiVerdict, KNOWN_MAJORS } = require('../src/core/exec/Dc3ApiVersion');
 const { Dc3Connection } = require('../src/adapters/Dc3Connection');
 const { DeviceWatch } = require('../src/core/exec/DeviceWatch');
@@ -70,6 +70,16 @@ test('contract: the commands SSA² sends are the contract texts, and their statu
   assert.ok(ws.get('G').replies.length === 1, 'heartbeat G is answered with the status');
   assert.strictEqual(http.get('/Lock').body, '{"Lockingstatus": 1}');
   assert.strictEqual(http.get('/Set0/1').status, 404, 'locked: HTTP switching answers 404 (Dc3Connection: "is locked")');
+});
+
+test('contract keys (API 1.1): virtual button and BCD commands are the contract texts, and their status proves them', () => {
+  const steps = new Map(contract.keys.http.map((s) => [s.path, s]));
+  for (const [cmd, p] of [[codeCommand(0, 0, 5, true), '/set0/37/1'], [buttonCommand(0, 0, true), '/set0/16/1'], [buttonCommand(0, 0, false), '/set0/16/0']]) {
+    assert.strictEqual(cmd.http, p);
+    assert.ok(applied(parseStatus(JSON.parse(steps.get(p).body)), cmd.expect), p);
+  }
+  const last = contract.keys.ws.find((s) => s.send === buttonCommand(0, 0, true).ws);
+  assert.deepStrictEqual(parseStatus(JSON.parse(last.replies[0])).buttons, [1, null]);
 });
 
 test('contract against the built-in simulator: HTTP over the network, WebSocket replies exactly', async (t) => {
@@ -132,11 +142,11 @@ function connect(t, s, name) {
 
 const espAsks = (s, name) => s.dc3(name).received.filter((r) => r.text === '/ESPStatus').length;
 
-test('Dc3Connection asks /ESPStatus once per link; caesar 1.0, porcellus before 1.0', async (t) => {
+test('Dc3Connection asks /ESPStatus once per link; caesar 1.1, porcellus before 1.0', async (t) => {
   const s = await station(t);
   const c = connect(t, s, 'REMOTIUS');
   await until(() => c.apiVersion !== undefined);
-  assert.strictEqual(c.apiVersion, '1.0');
+  assert.strictEqual(c.apiVersion, '1.1');
   const p = connect(t, s, 'K9AY');
   await until(() => p.apiVersion !== undefined);
   assert.strictEqual(p.apiVersion, null);
@@ -169,7 +179,7 @@ test('Dc3Connection never asks /ESPStatus while the device is locked (old firmwa
 test('Dc3Connection: after a link loss it asks again; no /ESPStatus answer keeps the last version', async (t) => {
   const s = await station(t);
   const c = connect(t, s, 'WT32');
-  await until(() => c.apiVersion === '1.0');
+  await until(() => c.apiVersion === '1.1');
   // simulate other firmware: /ESPStatus answers 404
   const orig = s.dc3('WT32').protocol.handleHttp.bind(s.dc3('WT32').protocol);
   s.dc3('WT32').protocol.handleHttp = (p) => (p === '/ESPStatus' ? { status: 404, contentType: 'text/plain', body: '' } : orig(p));
@@ -177,7 +187,7 @@ test('Dc3Connection: after a link loss it asks again; no /ESPStatus answer keeps
   await until(() => !c.linked);
   await s.dc3('WT32').setOnline(true);
   await until(() => espAsks(s, 'WT32') === 2);
-  assert.strictEqual(c.apiVersion, '1.0', 'no answer: the last known version stays');
+  assert.strictEqual(c.apiVersion, '1.1', 'no answer: the last known version stays');
 });
 
 test('registry info and DeviceWatch: unknown major -> log + warning once per version', async () => {

@@ -28,7 +28,7 @@ test('StepText: free-text parser and plain summaries', () => {
   assert.deepStrictEqual(StepText.parseCommand('/set1/15/0'), { ok: true, action: 'pin', bank: 1, pin: 15, on: false });
   assert.deepStrictEqual(StepText.parseCommand('S/2/8'), { ok: true, action: 'bank', bank: 2, value: 8 });
   assert.deepStrictEqual(StepText.parseCommand('Set0/65535'), { ok: true, action: 'bank', bank: 0, value: 65535 });
-  for (const bad of ['s/3/16/1', 'S/1/70000', 'x/1/2', 'S/3/2/1', '', 's/1/2/2']) assert.strictEqual(StepText.parseCommand(bad).ok, false, bad);
+  for (const bad of ['s/3/96/1', 'S/1/70000', 'x/1/2', 'S/3/2/1', '', 's/1/2/2']) assert.strictEqual(StepText.parseCommand(bad).ok, false, bad);
   assert.strictEqual(StepText.commandOf({ action: 'pin', bank: 3, pin: 2, on: true }), 's/3/2/1');
   const names = { device: () => 'Remotius', pinLabel: () => 'Yagi 20m' };
   assert.strictEqual(StepText.summarize(pin('r', 2, 3, true, 200), names), 'Bank 2 of Remotius: pin 3 (Yagi 20m) on, then wait 200 ms');

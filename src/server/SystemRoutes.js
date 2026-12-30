@@ -13,6 +13,7 @@ function addSystemRoutes(r, { access, engine, backup, discovery, updates, instal
   //   ?snapshot=<name>[&reachable=1]                     202 + run; missing/offline device -> 409 unless reachable=1
   //   ?flex=<radio name|id>&rules=on|off                 200
   //   ?device=<name|id>&bank=<n>&pin=<0-15>&on=1|0       200 when done, 409 + code (tx/hold/unknown/busy/offline)
+  //   ?device=<name|id>&bank=<n>&button=<0-15>&on=1|0    virtual button; &group=<0-3>&code=<0-15>&on=1|0 = BCD code
   //   ?device=<name|id>&bank=<n>&value=<0-65535>         (like a bank view click: never queued, no override)
   //   ?stop=all                                          emergency stop: every run cancelled + rolled back
   // A "token" parameter of older StreamDeck keys is ignored.
@@ -58,7 +59,7 @@ function addSystemRoutes(r, { access, engine, backup, discovery, updates, instal
       const req = { bank: intOf(q, 'bank') };
       if (q.has('value')) req.value = intOf(q, 'value');
       else {
-        req.pin = intOf(q, 'pin');
+        for (const key of q.has('button') ? ['button'] : q.has('code') ? ['group', 'code'] : ['pin']) req[key] = intOf(q, key);
         const on = q.get('on');
         if (on !== '1' && on !== '0') throw new HttpError(400, '"on" must be 1 or 0 (or give "value" for the whole bank)');
         req.on = on === '1';

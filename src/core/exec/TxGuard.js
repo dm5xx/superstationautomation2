@@ -152,7 +152,7 @@ class TxGuard extends EventEmitter {
   }
 
   /**
-   * Sends `command` to device `id` as soon as it is idle. onQueued(state) is called whenever the command has to
+   * Sends `command` (or what the function `command` returns at that moment) to device `id` as soon as it is idle. onQueued(state) is called whenever the command has to
    * wait (state tx, hold or unknown). The state is checked again right before sending.
    * mayOverride() is asked only in state "unknown": true = the user confirmed the override dialog (TX rule 3),
    * the command goes out without a known TX state. tx and hold can never be overridden.
@@ -181,7 +181,7 @@ class TxGuard extends EventEmitter {
         await this.#waitChange(id, signal);
       }
       if (precheck) precheck();
-      return await this.devices.send(id, command);
+      return await this.devices.send(id, typeof command === 'function' ? command() : command);
     } finally {
       if (own) own.release();
     }

@@ -533,3 +533,11 @@ Plan: `plan-ssa2.md`. Phase 0 done (../station-sim, tag v0.1.0).
   bank view and snapshots switch single relays without it.
 - 2026-12-30: 0.2.1 published (web folder + GitHub release v0.2.1 for Docker, made by hand with `gh` from the same files) and installed on the
   station server, which already has the WARC rule in its 16 buttons. publish:web runs npm test and the UI tests one after the other now.
+
+## Virtual buttons and BCD codes of DC3 boards, API 1.1 (user decision 2026-12-30: full support)
+- Bank view, chain steps, forecast, rollback, snapshots, /execute, manual; station-sim 0.4.0 (architecture.md has the rules). Committed, not
+  published: the station server still runs 0.2.1.
+- Found by the reviews and fixed: restore commands are chosen when they are sent (`restoreBank`), codes are refused before API 1.1 also in
+  the bank view and /execute, "code 0 off" is proven by any status; bank view: a click is no longer lost when a status arrives
+  between press and release (`Press` in core.js), a refused switch shows the reason instead of "internal error".
+- Open: a TX that starts between "bank off" and the stored value of a restore leaves the bank off until the TX ends.

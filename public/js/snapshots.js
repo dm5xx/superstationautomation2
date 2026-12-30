@@ -9,12 +9,15 @@
  */
 function snapshotPreviewDialog(p, title) {
   return new Promise((resolve) => {
+    // virtual buttons (DC3 API 1.1): their numbers, only when some are on now or stored
+    const nums = (mask) => StepText.pinsOf(mask).map((n) => `V${n}`).join('+') || 'none';
+    const virtualText = (b) => (!b.buttons && !b.buttonsNow ? '' : ` (${b.buttons === b.buttonsNow ? nums(b.buttons) : `${nums(b.buttonsNow)} → ${nums(b.buttons)}`})`);
     const val = (v) => (Number.isInteger(v) ? String(v) : '?');
     const rows = p.devices.map((d) => {
       const name = d.target && d.target.name !== d.name ? `${d.name} → ${d.target.name}` : d.name;
       const state = { ok: ['connected', 'online'], offline: ['disconnected', 'offline'], missing: ['disconnected', 'not configured here'] }[d.state];
       const banks = d.banks.map((b) => el('span', { className: `snapb${b.changed ? ' chg' : ''}`, title: b.changed ? 'changes' : 'stays',
-        textContent: `B${b.bank} ${b.changed ? `${val(b.now)} → ${b.stored}` : b.stored}` }));
+        textContent: `B${b.bank} ${b.now !== b.stored ? `${val(b.now)} → ${b.stored}` : b.stored}${virtualText(b)}` }));
       const row = el('tr', {}, el('td', { textContent: name }), el('td', {}, el('span', { className: `b ${state[0]}`, textContent: state[1] })),
         el('td', {}, el('div', { className: 'snapbanks' }, ...banks,
           d.extraBanks ? el('span', { className: 'l', textContent: ` (+${d.extraBanks} bank(s) the device does not have, skipped)` }) : null)));
@@ -134,7 +137,7 @@ class SnapshotView {
     const doc = this.details.get(name);
     if (!doc || doc === 'loading') return el('span', { className: 'l', textContent: doc ? 'loading …' : '' });
     return el('div', { className: 'pv' }, ...doc.devices.map((d) => el('div', {
-      textContent: `${d.name || d.deviceId}: ${d.banks.map((v, b) => `B${b}=${v}`).join('  ')}`,
+      textContent: `${d.name || d.deviceId}: ${d.banks.map((v, b) => `B${b}=${v}${d.buttons && d.buttons[b] ? ` (${StepText.pinsOf(d.buttons[b]).map((n) => `V${n}`).join('+')})` : ''}`).join('  ')}`,
     })));
   }
 

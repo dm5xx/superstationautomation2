@@ -1,7 +1,8 @@
 'use strict';
 const { EventEmitter } = require('node:events');
 const WebSocket = require('ws');
-const { applied, parseStatus } = require('../core/exec/CommandBuilder');
+const { applied, parseStatus, buttonsOf } = require('../core/exec/CommandBuilder');
+const StepText = require('../core/shared/StepText');
 const { apiVersionOf } = require('../core/exec/Dc3ApiVersion');
 
 const WS_PATH = '/xxws';
@@ -257,7 +258,9 @@ class Dc3Connection extends EventEmitter {
   #notApplied(cmd) {
     const v = this.status ? this.status.values[cmd.expect.bank] : undefined;
     const now = Number.isInteger(v) ? ` (bank ${cmd.expect.bank} is ${v})` : '';
-    return `${this.device.name} did not apply ${cmd.ws} within ${this.confirmMs} ms${now}`;
+    const on = StepText.pinsOf(buttonsOf(this.status, cmd.expect.bank) || 0);
+    const held = on.length ? `; virtual buttons on: ${on.join(', ')}, their relays cannot go off alone` : '';
+    return `${this.device.name} did not apply ${cmd.ws} within ${this.confirmMs} ms${now}${held}`;
   }
 
   #failWaiters(reason) {
@@ -310,7 +313,7 @@ class Dc3Connection extends EventEmitter {
     if (was !== this.online || wasChecked !== this.checked) this.emit('online', this.online);
   }
 
-  /** caesar GET /api/settings (titles, labels); null for devices without it (porcellus). Cached per link. */
+  /** caesar GET /api/settings (titles, labels, virtual buttons, BCD codes); null for devices without it (porcellus). Cached per link. */
   async labels() {
     if (this.labelCache) return this.labelCache;
     try {
@@ -319,6 +322,7 @@ class Dc3Connection extends EventEmitter {
       const s = JSON.parse(res.text);
       if (!Array.isArray(s.titles) || !Array.isArray(s.labels)) return null;
       this.labelCache = { titles: s.titles, labels: s.labels };
+      for (const k of ['virtual', 'bcd']) if (Array.isArray(s[k])) this.labelCache[k] = s[k]; // names of the extra keys, API 1.1
       return this.labelCache;
     } catch {
       return null;

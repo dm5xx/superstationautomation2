@@ -2,7 +2,7 @@
 const { EventEmitter } = require('node:events');
 const { ChainRunner, ChainAbort } = require('./ChainRunner');
 const { ChainPlanner } = require('./ChainPlanner');
-const { bankCommand } = require('./CommandBuilder');
+const { restoreBank } = require('./CommandBuilder');
 const { RefusedError } = require('./RefusedError');
 const { NotFoundError } = require('../model/Issues');
 
@@ -305,7 +305,7 @@ class ExecutionEngine extends EventEmitter {
       const mayOverride = () => run.overrides.has(t.deviceId);
       let skipped = false;
       try {
-        await this.guard.switch(t.deviceId, bankCommand(t.bank, t.value), {
+        const options = {
           signal: wait.signal,
           onQueued: (tx) => {
             if (run.stopWaits) {
@@ -322,11 +322,12 @@ class ExecutionEngine extends EventEmitter {
           },
           mayOverride,
           session: run.session || undefined,
-        });
+        };
+        await restoreBank((next) => this.guard.switch(t.deviceId, next, options), () => (this.guard.devices.info(t.deviceId) || {}).status, t.bank, t);
         this.#log(run, 'rollback', { device: t.deviceId, bank: t.bank, value: t.value });
       } catch (e) {
         if (skipped) this.#warn(run, `rollback: bank ${t.bank} of ${name} not restored (${name} is offline or its TX state is unknown); check it`);
-        else if (wait.signal.aborted && !this.closing.signal.aborted) this.#warn(run, `rollback of bank ${t.bank} of ${name} ended by the emergency stop`);
+        else if (wait.signal.aborted && !this.closing.signal.aborted) this.#warn(run, `rollback of bank ${t.bank} of ${name} ended by the emergency stop, its value is ${this.guard.devices.bankValue(t.deviceId, t.bank)}`);
         else this.#warn(run, `rollback of bank ${t.bank} of ${name} failed: ${e.message}`);
       } finally {
         run.waiting = null;

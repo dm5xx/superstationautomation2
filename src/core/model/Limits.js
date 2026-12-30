@@ -4,6 +4,8 @@
 module.exports = Object.freeze({
   PINS_PER_BANK: 16,
   MAX_BANK_VALUE: 0xffff,
+  /** Fields of the dc3 actions that switch one key, with their highest value (DeviceClass3 core/KeyLayout.h). */
+  KEY_FIELDS: { pin: { pin: 15 }, button: { button: 15 }, code: { group: 3, code: 15 } },
   MAX_BANKS: 64,
   MAX_SIM_BANKS: 16, // station-sim limit for simulated devices
   SIM_HOST: '127.0.0.1', // simulated devices and radios run on this machine only // DC3_MAX_BANKS is a build option of the firmware; 64 covers every bank mask width it allows

@@ -1,4 +1,5 @@
 'use strict';
+const { buttonsOf, keyProblem } = require('./CommandBuilder');
 const { ConditionEvaluator } = require('./ConditionEvaluator');
 
 const ALL = 0xffff;
@@ -69,19 +70,40 @@ class ChainForecast {
       const before = now.has(key) ? now.get(key) : real(step.deviceId, step.bank);
       if (step.ignoreState && (before === null || states.includes(null))) continue;
       if (before === null || states.includes(null)) return false;
-      const { mask, value } = ChainForecast.#target(step);
-      const g = goal.get(key) || { mask: 0, value: 0, real: before };
-      if (step.ignoreState) goal.set(key, { mask: g.mask & ~mask, value: g.value & ~mask, real: g.real });
-      else goal.set(key, { mask: g.mask | mask, value: (g.value & ~mask) | value, real: g.real });
+      const want = (k, first, mask, value) => {
+        const g = goal.get(k) || { mask: 0, value: 0, real: first };
+        if (step.ignoreState) goal.set(k, { mask: g.mask & ~mask, value: g.value & ~mask, real: g.real });
+        else goal.set(k, { mask: g.mask | mask, value: (g.value & ~mask) | value, real: g.real });
+      };
+      const info = this.devices.info(step.deviceId);
+      const buttons = buttonsOf(info && info.status, step.bank);
+      if (step.action === 'button') { // the device tells which virtual buttons are on; their relays are its business
+        if (buttons === null) {
+          if (step.ignoreState) continue;
+          return false;
+        }
+        want(`${key}:v`, buttons, 1 << step.button, step.on ? 1 << step.button : 0);
+        const relays = goal.get(key);
+        if (step.on && relays) goal.set(key, { ...relays, mask: relays.value }); // it may switch on what earlier steps left off
+        continue;
+      }
+      const { mask, value } = ChainForecast.#target(step, before);
+      if (step.action === 'bank' && step.value === 0 && buttons !== null) want(`${key}:v`, buttons, ALL, 0); // switches the buttons off too
+      want(key, before, mask, value);
       now.set(key, (before & ~mask) | value);
     }
     const counted = [...goal.values()].filter((g) => g.mask);
     return counted.length > 0 && counted.every((g) => (g.real & g.mask) === g.value);
   }
 
-  /** Relays a step sets (mask) and how (value). */
-  static #target(step) {
+  /** Relays a step sets (mask) and how (value); `before`: a BCD code only goes off when it is on. */
+  static #target(step, before) {
     if (step.action === 'bank') return { mask: ALL, value: step.value };
+    if (step.action === 'code') {
+      const mask = 0xf << (4 * step.group);
+      const code = step.code << (4 * step.group);
+      return { mask, value: step.on ? code : (before & mask) === code ? 0 : before & mask };
+    }
     const mask = (step.action === 'off' ? step.pins : [step.pin]).reduce((m, p) => m | (1 << p), 0);
     return { mask, value: step.action === 'pin' && step.on ? mask : 0 };
   }
@@ -137,14 +159,21 @@ class ChainForecast {
     const nothingToDo = step.action === 'off' && step.pins.every((p) => (before.known & (1 << p)) && !(before.value & (1 << p)));
     if (nothingToDo) return;
     const d = this.#device(step.deviceId);
+    const problem = keyProblem(step, d);
+    if (problem) throw new Stop({ text: problem });
     if (d.status.locked && (step.action !== 'off' || step.pins.some((p) => before.known & before.value & (1 << p)))) throw new Stop({ text: `${d.name} is locked` });
     w.banks.set(`${step.deviceId}:${step.bank}`, ChainForecast.#switched(before, step));
   }
 
   /** Bank after a relay step. */
   static #switched(b, step) {
-    const { mask, value } = ChainForecast.#target(step);
     const stillOff = b.known & ~b.value; // the board only ever clears other relays, it never sets them
+    if (step.action === 'button') return { value: 0, known: step.on ? 0 : stillOff }; // which relays: only the board knows
+    const { mask, value } = ChainForecast.#target(step, b.value);
+    if (step.action === 'code') { // BCD relays are in no other rule
+      const certain = step.on || (b.known & mask) === mask;
+      return { value: (b.value & ~mask) | value, known: certain ? b.known | mask : b.known & ~mask };
+    }
     return { value, known: (mask | stillOff) & ALL };
   }
 

@@ -40,10 +40,11 @@ h2{margin:0 0 12px;font-size:15px;display:flex;gap:10px;align-items:center;flex-
 .bhead .t{white-space:nowrap;font-weight:700;letter-spacing:.5px;color:var(--gold)}
 .bhead .chev{width:10px;height:10px;border-right:2px solid var(--gray);border-bottom:2px solid var(--gray);transform:rotate(45deg);transition:transform .2s;margin:0 4px 4px}
 .bank.fold .chev{transform:rotate(-45deg);margin:2px 4px 2px}
-.bank.fold .keys,.bank.fold .tbl{display:none}
+.bank.fold .keys,.bank.fold .ksec,.bank.fold .tbl{display:none}
 .bhead .v{margin-left:auto;font-size:12px;opacity:.6;font-variant-numeric:tabular-nums}
 .tx{color:var(--red);border-color:var(--red)}
 .keys{display:grid;grid-template-columns:repeat(8,1fr);gap:8px;padding:12px}
+.ksec{padding:10px 14px 0;font-size:12px;font-weight:700;letter-spacing:.5px;color:var(--gray);text-transform:uppercase}
 @media (max-width:760px){.keys{grid-template-columns:repeat(4,1fr)}}
 .key{position:relative;min-height:62px;padding:8px 6px 8px;border-radius:8px;border:1px solid var(--line);background:linear-gradient(180deg,#2a2e35,#1f2228);color:var(--text);font:600 14px system-ui,Segoe UI,Roboto,sans-serif;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;overflow:hidden;transition:transform .12s,box-shadow .15s,border-color .15s,background .15s,filter .15s}
 .key::before{content:"";position:absolute;left:0;right:0;top:0;height:3px;background:var(--gc,transparent)}

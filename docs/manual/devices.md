@@ -44,6 +44,19 @@ The **Devices** tab shows every device with its banks. Here you can switch singl
 - Each key is one relay with its number and name. A **green** key is **on**. One click switches that one relay at
   once.
 
+### Virtual buttons and BCD groups
+
+A board with DeviceClass3 firmware 1.1 or newer (API 1.1) can have two more kinds of keys. You set them up in the web
+page of the board; SSA² shows them with their names, in sections above the relays:
+
+![A bank with virtual buttons, a BCD group and relays](img/bank-keys.png)
+
+- A **virtual button** switches several relays of the bank with one click: all of them or none. A relay that two virtual
+  buttons need stays on until both are off. While a virtual button is on, its relays cannot be switched off one by one;
+  SSA² then says which virtual button is on.
+- A **BCD group** is four relays that together show a number, for example for an antenna switch with BCD inputs. Click a
+  code to set it; the new code replaces the old one. The four relays have no keys of their own.
+
 The bank view follows the same safety rules as the buttons, but it never waits:
 
 - While the device transmits or is in its TX hold time, the click is **refused**. Try again after TX.

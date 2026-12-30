@@ -11,7 +11,7 @@ function addStationRoutes(r, { switcher, engine, snapshots, transfer }) {
     return ctx.body;
   };
 
-  // {bank, pin, on} or {bank, value}; override:true after the user confirmed the dialog for TX state "unknown"
+  // {bank, pin, on}, {bank, button, on}, {bank, group, code, on} or {bank, value}; override:true after the user confirmed the dialog for TX state "unknown"
   r.post('/api/devices/:id/switch', { perm: 'bank.switch' }, async (ctx) => {
     const b = body(ctx);
     if (b.override === true && !ctx.can('tx.override')) throw new HttpError(403, 'not allowed to override the TX state');

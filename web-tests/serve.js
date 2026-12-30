@@ -18,6 +18,14 @@ fs.mkdirSync(results, { recursive: true });
 
 (async () => {
   const cfg = loadConfig();
+  // a board with virtual buttons and a BCD group (DC3 API 1.1)
+  cfg.dc3.push({
+    name: 'KEYS', kind: 'caesar', settings: {
+      banks: 1, titles: ['Shack'], labels: [[]],
+      bcd: [[{ group: 0, title: 'Antenna TRX1', codes: [[1, 'Yagi', '20m'], [2, 'Dipole', '40m'], [5, 'Vertical', '']] }]],
+      virtual: [[{ label: ['Yagi', '+ Preamp'], pins: 0x500 }, { label: ['Beverage', '+ Preamp'], pins: 0xc00 }]],
+    },
+  });
   cfg.dc3.forEach((d) => { d.port = 0; });
   cfg.flex.radios.forEach((r) => { r.port = 0; });
   cfg.web.port = 0;

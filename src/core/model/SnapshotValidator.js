@@ -25,6 +25,11 @@ class SnapshotValidator {
           if (d.banks.length < 1 || d.banks.length > L.MAX_BANKS) is.add(`${p}.banks`, `needs 1-${L.MAX_BANKS} values`);
           d.banks.forEach((v, j) => is.int(v, `${p}.banks[${j}]`, 0, L.MAX_BANK_VALUE));
         }
+        // optional: virtual buttons that were on, per bank; null = the bank has none
+        if (d.buttons !== undefined && is.array(d.buttons, `${p}.buttons`)) {
+          if (Array.isArray(d.banks) && d.buttons.length !== d.banks.length) is.add(`${p}.buttons`, 'needs one value per bank');
+          d.buttons.forEach((v, j) => { if (v !== null) is.int(v, `${p}.buttons[${j}]`, 0, L.MAX_BANK_VALUE); });
+        }
       });
       const seen = new Set();
       s.devices.forEach((d, i) => {
