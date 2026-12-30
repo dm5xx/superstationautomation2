@@ -269,7 +269,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
 - **coverage-gate.js (79)**
 - gen_context.py (155)
 - **make-icon.js (49)**
-- **publish-web.js (148)**
+- **publish-web.js (150)**
 - **release.js (74)**
 - **sync-dc3-contract.js (55)**
 

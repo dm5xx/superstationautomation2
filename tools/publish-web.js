@@ -55,16 +55,16 @@ h1{color:#32cd32}a{color:#4da6ff}li{margin:10px 0}</style></head>
 `;
 }
 
-/** Runs commands at the same time; rejects when one fails. */
-function runAll(list) {
-  return Promise.all(list.map(([cmd, ...args]) => new Promise((resolve, reject) => {
+/** Runs a command; its output is shown only when it fails. */
+function runQuiet(cmd, ...args) {
+  return new Promise((resolve, reject) => {
     const p = spawn(cmd, args, { cwd: ROOT, shell: true, stdio: ['ignore', 'pipe', 'pipe'] });
     let text = '';
-    for (const s of [p.stdout, p.stderr]) s.on('data', (d) => { text = (text + d).slice(-20000); });
+    for (const x of [p.stdout, p.stderr]) x.on('data', (d) => { text = (text + d).slice(-20000); });
     p.on('close', (code) => {
-      if (code === 0) { console.log(`ok: ${args.join(' ')}`); resolve(); } else { console.error(text); reject(new Error(`${args.join(' ')} failed`)); }
+      if (code === 0) { console.log(`ok: ${cmd} ${args.join(' ')}`); resolve(); } else { console.error(text); reject(new Error(`${cmd} ${args.join(' ')} failed`)); }
     });
-  })));
+  });
 }
 
 function buildLinux(version, privateKey) {
@@ -117,7 +117,9 @@ async function main(bump) {
   run('git', ['fetch', 'origin']);
   if (run('git', ['rev-list', '--count', 'HEAD...origin/master'], { capture: true }) !== '0') throw new Error('master differs from origin/master');
   console.log(`\nPublish ${pkg.version} -> ${version}\n`);
-  await runAll([['npm', 'test'], ['npx', 'playwright', 'test', '--project=main', '--project=demo', '--workers=2']]);
+  // one after the other: npm test uses every core, and the UI specs then miss their time limits (seen 2026-12-30)
+  await runQuiet('npm', 'test');
+  await runQuiet('npx', 'playwright', 'test', '--project=main', '--project=demo', '--workers=2');
   try {
     run('npm', ['version', version, '--no-git-tag-version']);
     fs.rmSync(path.join(ROOT, 'dist'), { recursive: true, force: true });
