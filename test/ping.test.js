@@ -150,7 +150,7 @@ const recipe = (host) => {
     type: 'sub', delayMs: 0, checks: [
       check(ping, { kind: 'reply', on: true }),
       check({ kind: 'get', url: `http://${host}:8765/shutdown?key=k` }, { kind: 'status', op: '2xx' }, { skipInTest: true }),
-      check(ping, gone, { mode: 'repeat', intervalMs: 1000, timeoutMs: 60000, delayMs: 20000, skipInTest: true }),
+      check(ping, gone, { mode: 'repeat', intervalMs: 1000, timeoutMs: 60000, delayMs: 5000, skipInTest: true }),
       check(ping, gone, { skipInTest: true }),
     ],
   }, pin('power', 0, 8, false)]);

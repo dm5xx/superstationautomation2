@@ -92,7 +92,7 @@ down before its mains are switched off (button editor, sub-chain, **Add check**)
 1. **Ping**, "answers", once, timeout 10000 ms: the computer is there and can be seen.
 2. **HTTP GET** `http://<computer>:8765/shutdown?key=<key>` (the shutdown agent, `deploy/windows`), "HTTP status is
    2xx", once, timeout 5000 ms, "Not called in a test run": the agent confirms the command.
-3. **Ping**, "no answer", repeat every 1000 ms, timeout 180000 ms, delay after 20000 ms (Windows still writes to disk
+3. **Ping**, "no answer", repeat every 1000 ms, timeout 180000 ms, delay after 5000 ms (Windows still writes to disk
    for a moment after it stops answering), "Not called in a test run".
 4. **Ping**, "no answer", once, timeout 10000 ms, "Not called in a test run": it was not only a short network problem.
 5. Behind the sub-chain: the step that switches the relay off.
