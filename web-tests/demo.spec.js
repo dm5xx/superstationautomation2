@@ -87,6 +87,7 @@ test('dashboards: save as new gets its own buttons; choose, address, start dashb
   const enter = async (hash) => {
     await page.hover('header h1');
     await page.click('#logout');
+    await expect(page.locator('#lName'), 'logged out before the page is left').toBeVisible();
     await page.goto('about:blank');
     await page.goto(`/${hash}`);
     await page.fill('#lName', 'admin');
