@@ -274,7 +274,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
 
 ### web-tests/
 
-- **demo.spec.js (700)**
+- **demo.spec.js (701)**
 - **logger-packets.js (17)**
 - **manual.spec.js (458)**
 - **serve-demo.js (18)**
