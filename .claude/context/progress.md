@@ -540,4 +540,4 @@ Plan: `plan-ssa2.md`. Phase 0 done (../station-sim, tag v0.1.0).
 - Found by the reviews and fixed: restore commands are chosen when they are sent (`restoreBank`), codes are refused before API 1.1 also in
   the bank view and /execute, "code 0 off" is proven by any status; bank view: a click is no longer lost when a status arrives
   between press and release (`Press` in core.js), a refused switch shows the reason instead of "internal error".
-- Open: a TX that starts between "bank off" and the stored value of a restore leaves the bank off until the TX ends.
+- Accepted (user decision 2026-12-30): a TX that starts between "bank off" and the stored value of a restore leaves the bank off until the TX ends.
