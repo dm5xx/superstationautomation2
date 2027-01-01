@@ -41,6 +41,9 @@ switched, SSA² waits the **settle time** (default 200 ms) and then sets it back
 Devices that a rule button switches get the radio as **TX source**: SSA² does not switch them while the radio
 transmits ([TX safety](chains.md#never-switch-while-transmitting)).
 
+If the board [switches a relay on later](devices.md#relays-that-the-board-switches-on-later), the interlock stays **not ready**
+until the relay is on, at most 10 minutes. Take the order back in the bank view, and the radio is free at once.
+
 ## FlexRadio steps and checks
 
 A button can also talk to the radio:

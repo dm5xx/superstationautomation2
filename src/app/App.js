@@ -272,6 +272,7 @@ async function createStation({
       watch.close();
       notifier.close();
       await engine.close();
+      guard.close();
       await devices.close();
       await radios.close(); // removes the SSA² interlocks (plan: "interlock remove" when SSA² ends)
       await simulator.close();

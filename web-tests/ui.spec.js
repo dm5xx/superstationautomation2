@@ -1059,6 +1059,16 @@ test('virtual buttons and BCD codes: bank view sections, chain steps in the edit
   await expect(bank.locator('.key[data-pin="13"]')).toHaveClass(/\bon\b/);
   await request.post(`${sim().control}/api/dc3/KEYS`, { data: { bank: { bank: 0, value: 0x505 } } });
   await expect.poll(async () => (await status()).values[0]).toBe(0x505);
+  // a relay the board switches on later: dashed until then, a second click takes the order back
+  const later = bank.locator('.key[data-pin="15"]');
+  await later.click();
+  await expect(later).toHaveClass(/\blater\b/);
+  await expect(later).toContainText('on later');
+  await expect(later).not.toHaveClass(/\bon\b/);
+  expect((await status()).waiting).toEqual([0x8000]);
+  await later.click();
+  await expect(later).not.toHaveClass(/\blater\b/);
+  expect(await status()).not.toHaveProperty('waiting');
   // a relay the virtual button needs: refused, the reason names the button
   await bank.locator('.key[data-pin="8"]').click();
   await expect(page.locator('.toast', { hasText: 'virtual buttons on: 0' })).toBeVisible();

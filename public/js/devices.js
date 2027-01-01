@@ -48,15 +48,17 @@ class BankView {
     const labels = this.#labelsOf(d.id);
     const values = info && info.status ? info.status.values : [];
     const buttons = (info && info.status && info.status.buttons) || [];
-    const banks = Array.from({ length: d.banks }, (_, b) => this.#bank(d, b, values[b], buttons[b] || 0, labels, online));
+    const waiting = (info && info.status && info.status.waiting) || [];
+    const banks = Array.from({ length: d.banks }, (_, b) => this.#bank(d, b, values[b], buttons[b] || 0, labels, online, waiting[b] || 0));
     const box = el('div', { className: 'devblock' }, head, ...banks);
     box.dataset.device = d.id;
     box.dataset.tx = tx;
     return box;
   }
 
-  /** Bank card; virtual buttons and BCD groups (DC3 API 1.1) are sections of their own above the relays. */
-  #bank(d, b, value, buttons, labels, online) {
+  /** Bank card; virtual buttons and BCD groups (DC3 API 1.1) are sections of their own above the relays.
+   *  `waits`: relays the device switches on later (pause or delay set there); a click takes the order back. */
+  #bank(d, b, value, buttons, labels, online, waits) {
     const key = `ssa.bfold.${d.id}.${b}`;
     const folded = localStorage.getItem(key) === '1';
     const known = Number.isInteger(value);
@@ -76,13 +78,15 @@ class BankView {
       localStorage.setItem(key, f ? '1' : '0');
     });
     const may = this.shell.can('bank.switch');
-    const key1 = (req, keyNo, on, top, text, what) => {
+    const key1 = (req, keyNo, state, top, text, what) => {
+      const on = state === 'on';
+      const later = state === 'later';
       const id = `${d.id}:${b}:${keyNo}`;
       const k = el('button', {
-        type: 'button', className: `key${on ? ' on' : ''}${this.pending.has(id) ? ' pend' : ''}`,
-        disabled: !may || !online || !known, title: may ? '' : 'Your role cannot switch banks',
-      }, el('span', { textContent: top }), el('span', { className: 'l2', textContent: text }));
-      k.addEventListener('click', () => this.#toggle(d, id, { bank: b, ...req, on: !on }, what, k));
+        type: 'button', className: `key${on ? ' on' : later ? ' later' : ''}${this.pending.has(id) ? ' pend' : ''}`,
+        disabled: !may || !online || !known, title: !may ? 'Your role cannot switch banks' : later ? 'Ordered: the device switches it on later (pause or delay set there). Click to take it back.' : '',
+      }, el('span', { textContent: top }), el('span', { className: 'l2', textContent: text }), later ? el('span', { className: 'l2 lt', textContent: 'on later' }) : null);
+      k.addEventListener('click', () => this.#toggle(d, id, { bank: b, ...req, on: state === 'off' }, what, k));
       return k;
     };
     const virtual = virtualButtons(labels, b);
@@ -91,25 +95,24 @@ class BankView {
     const parts = [];
     if (virtual.length) {
       parts.push(...section('Virtual buttons', virtual.map((v) => {
-        const k = key1({ button: v.index }, StepText.buttonKey(v.index), known && Boolean(buttons & (1 << v.index)), `V${v.index}`, v.text, `virtual button ${v.index}`);
+        const k = key1({ button: v.index }, StepText.buttonKey(v.index), known ? BankLabels.buttonState(labels, b, v.index, { on: buttons, waits }) : 'off', `V${v.index}`, v.text, `virtual button ${v.index}`);
         k.dataset.button = String(v.index);
         return k;
       })));
     }
     for (const g of groups) {
-      const code = known ? (value >> (4 * g.group)) & 0xf : -1;
       parts.push(...section(g.title, g.codes.map((c) => {
-        const k = key1({ group: g.group, code: c.code }, StepText.codeKey(g.group, c.code), c.code === code, `${c.code}`, c.text, `${g.title}, code ${c.code}`);
+        const k = key1({ group: g.group, code: c.code }, StepText.codeKey(g.group, c.code), known ? BankLabels.codeState(value, waits, g.group, c.code) : 'off', `${c.code}`, c.text, `${g.title}, code ${c.code}`);
         k.dataset.code = `${g.group}:${c.code}`;
         return k;
       })));
     }
     const pins = BankLabels.singlePins(labels, b, StepText.PINS);
     const relays = pins.map((p) => {
-      const on = known && Boolean(value & (1 << p));
-      const used = !on && taken.antennas.includes(p) ? `in use on port ${taken.port}` : '';
+      const state = known ? BankLabels.pinState(value, waits, p) : 'off';
+      const used = state !== 'on' && taken.antennas.includes(p) ? `in use on port ${taken.port}` : '';
       const name = pinLabelText(labels, b, p);
-      const k = key1({ pin: p }, p, on, `${p}`, used ? [name, used].filter(Boolean).join(' · ') : name, `${ag ? 'antenna' : 'relay'} ${p}`);
+      const k = key1({ pin: p }, p, state, `${p}`, used ? [name, used].filter(Boolean).join(' · ') : name, `${ag ? 'antenna' : 'relay'} ${p}`);
       if (used) Object.assign(k, { disabled: true, title: used });
       k.dataset.pin = String(p);
       return k;

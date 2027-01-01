@@ -46,6 +46,21 @@ The **Devices** tab shows every device with its banks. Here you can switch singl
 - Each key is one relay with its number and name. A **green** key is **on**. One click switches that one relay at
   once.
 
+### Relays that the board switches on later
+
+A board can hold a relay back: a **pause** between two antennas (up to 0.1 seconds) or a **delay** (up to 10 minutes), set in
+the web page of the board (firmware with API 1.2). SSA² shows such a relay with a dashed orange frame and "on later" until it is really on. A virtual button or BCD code is
+shown the same way while one of its relays waits.
+
+- A click in the bank view only gives the order. Click again to take it back (not while you transmit or while a chain uses
+  the device).
+- If a FlexRadio belongs to the device, it cannot transmit until the relay is on, at most 10 minutes. When you take the
+  order back, it is free at once.
+- Conditions: a relay that waits counts neither as on nor as off.
+- A chain waits until the relay is on, as long as the board says that it is coming. So the next step, for example the
+  amplifier, never comes before the antenna. STOP ends the wait and rolls the chain back.
+- If the board drops the relay meanwhile, for example because of its emergency stop, the step fails and says so.
+
 ### Virtual buttons and BCD groups
 
 A board with DeviceClass3 firmware 1.1 or newer (API 1.1) can have two more kinds of keys. You set them up in the web

@@ -8,7 +8,8 @@ const TX_TEXT = { tx: 'is transmitting', hold: 'is in TX hold', unknown: 'is in 
 
 /**
  * Bank view: one click = one switching command, through TxGuard like every other path (TX rule 1).
- * Unlike chains a click never waits (TX rule 4): tx/hold -> refused with a hint; unknown -> refused with code
+ * Unlike chains a click never waits, also not for a relay that the device switches on later (pause, delay: the view shows
+ * it as waiting). TX rule 4: tx/hold -> refused with a hint; unknown -> refused with code
  * "override" until the user confirms the override dialog (one click = one confirmation, logged). A device that a
  * running chain switches is refused too ("busy"), so a click cannot interleave with a chain and its rollback.
  */
@@ -69,6 +70,7 @@ class BankSwitcher {
     if (overridden) this.#log({ event: 'override', user, device: deviceId, reason: `bank view: ${command.ws}` });
     const r = await this.guard.switch(deviceId, command, {
       mayOverride: () => overridden,
+      acceptWaiting: true,
       precheck: notBusy, // a chain may have started while the Flex interlock was set
       onQueued: (s) => { throw new RefusedError(`${device.name} ${TX_TEXT[s]}: not switched`, { code: 'tx', state: s }); },
     }).catch((e) => {
@@ -76,7 +78,7 @@ class BankSwitcher {
       throw e.constructor === Error ? new RefusedError(e.message, { code: 'not-applied' }) : e;
     });
     const fallback = r && r.via === 'http-fallback' ? true : undefined;
-    this.#log({ event: 'bank', user, device: deviceId, bank: req.bank, command: command.ws, override: overridden || undefined, fallback });
+    this.#log({ event: 'bank', user, device: deviceId, bank: req.bank, command: command.ws, override: overridden || undefined, fallback, detail: r && r.waited ? 'the device switches it on later' : undefined });
     return this.devices.info(deviceId);
   }
 

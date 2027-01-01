@@ -25,6 +25,32 @@
     return list.map((v, index) => ({ index, text: labelText(v.label) }));
   }
 
+  /** Relays of a virtual button as a mask; undefined when not known. */
+  function buttonPins(labels, bank, button) {
+    const v = ((labels && labels.virtual && labels.virtual[bank]) || [])[button];
+    return v && Number.isInteger(v.pins) ? v.pins : undefined;
+  }
+
+  /**
+   * What the key of a virtual button shows. `bank`: {on: buttons that are on (ordered), waits: relays that go on later}.
+   * @returns {'on'|'later'|'off'} later: one of its relays is not on yet
+   */
+  function buttonState(labels, bank, button, { on, waits }) {
+    if (!(on & (1 << button))) return 'off';
+    const pins = buttonPins(labels, bank, button);
+    return waits & (pins === undefined ? 0xffff : pins) ? 'later' : 'on';
+  }
+
+  /** What the key of a BCD code shows: while a relay of its group waits, only the ordered code is marked. */
+  function codeState(value, waits, group, code) {
+    const nibble = (v) => (v >> (4 * group)) & 0xf;
+    if (nibble(value | waits) !== code) return 'off';
+    return nibble(waits) ? 'later' : 'on';
+  }
+
+  /** What the key of a relay shows. */
+  const pinState = (value, waits, pin) => (value & (1 << pin) ? 'on' : waits & (1 << pin) ? 'later' : 'off');
+
   /** BCD groups of a bank: [{group, title, codes:[{code, text}]}]; empty when the device has none. */
   function bcdGroups(labels, bank) {
     const list = (labels && labels.bcd && labels.bcd[bank]) || [];
@@ -63,5 +89,5 @@
     return out;
   }
 
-  return { checked, pinList, labelText, pinLabelText, bankTitle, virtualButtons, bcdGroups, buttonLabelText, codeLabelText, singlePins };
+  return { checked, pinList, labelText, pinLabelText, bankTitle, virtualButtons, buttonPins, buttonState, codeState, pinState, bcdGroups, buttonLabelText, codeLabelText, singlePins };
 }));

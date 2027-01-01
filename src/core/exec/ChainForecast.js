@@ -1,5 +1,5 @@
 'use strict';
-const { buttonsOf, keyProblem } = require('./CommandBuilder');
+const { buttonsOf, waitingOf, keyProblem } = require('./CommandBuilder');
 const { ConditionEvaluator } = require('./ConditionEvaluator');
 
 const ALL = 0xffff;
@@ -46,7 +46,8 @@ class ChainForecast {
   /**
    * Tells whether the relays are now as this chain leaves them (user decision 2026-12-28: such a button is lit). Only the
    * last command for each relay counts, steps whose onlyIf does not hold now are left out. Checks, web addresses and Flex
-   * commands say nothing about relays: a chain without a relay step is never active. Neither is one that depends on a
+   * commands say nothing about relays: a chain without a relay step is never active. A relay that goes on later is neither on
+   * nor off, so nothing it belongs to is active. Neither is one that depends on a
    * device without a known state. A step with `ignoreState` switches its relays, but they do not count here.
    * @returns {boolean}
    */
@@ -58,11 +59,13 @@ class ChainForecast {
       const v = d && d.online && d.status ? d.status.values[bank] : undefined;
       return Number.isInteger(v) ? v : null;
     };
+    const waits = (id, bank) => waitingOf((this.devices.info(id) || {}).status, bank);
     for (const step of steps) {
       if (step.type !== 'dc3') continue;
       const states = (step.onlyIf || []).map((c) => {
         const key = `${c.deviceId || step.deviceId}:${c.bank}`;
         const v = now.has(key) ? now.get(key) : real(c.deviceId || step.deviceId, c.bank);
+        if (v !== null && !now.has(key) && waits(c.deviceId || step.deviceId, c.bank) & (1 << c.pin)) return false;
         return v === null ? null : Boolean(v & (1 << c.pin)) === c.on;
       });
       if (states.includes(false)) continue;
@@ -70,10 +73,11 @@ class ChainForecast {
       const before = now.has(key) ? now.get(key) : real(step.deviceId, step.bank);
       if (step.ignoreState && (before === null || states.includes(null))) continue;
       if (before === null || states.includes(null)) return false;
-      const want = (k, first, mask, value) => {
-        const g = goal.get(k) || { mask: 0, value: 0, real: first };
-        if (step.ignoreState) goal.set(k, { mask: g.mask & ~mask, value: g.value & ~mask, real: g.real });
-        else goal.set(k, { mask: g.mask | mask, value: (g.value & ~mask) | value, real: g.real });
+      const later = waits(step.deviceId, step.bank);
+      const want = (k, first, mask, value) => { // which relays a button has is not known here: any that waits counts
+        const g = goal.get(k) || { mask: 0, value: 0, real: first, waits: k === key ? later : later && ALL };
+        if (step.ignoreState) goal.set(k, { ...g, mask: g.mask & ~mask, value: g.value & ~mask });
+        else goal.set(k, { ...g, mask: g.mask | mask, value: (g.value & ~mask) | value });
       };
       const info = this.devices.info(step.deviceId);
       const buttons = buttonsOf(info && info.status, step.bank);
@@ -93,7 +97,7 @@ class ChainForecast {
       now.set(key, (before & ~mask) | value);
     }
     const counted = [...goal.values()].filter((g) => g.mask);
-    return counted.length > 0 && counted.every((g) => (g.real & g.mask) === g.value);
+    return counted.length > 0 && counted.every((g) => (g.real & g.mask) === g.value && !(g.waits & g.mask));
   }
 
   /** Relays a step sets (mask) and how (value); `before`: a BCD code only goes off when it is on. */
@@ -134,7 +138,7 @@ class ChainForecast {
       const d = this.#device(id);
       const value = d.status.values[bank];
       if (!Number.isInteger(value)) throw new Stop({ text: `${d.name} has no bank ${bank}` });
-      w.banks.set(key, { value, known: ALL });
+      w.banks.set(key, { value, known: ALL & ~waitingOf(d.status, bank) }); // a relay that waits may go on at any moment
     }
     return w.banks.get(key);
   }

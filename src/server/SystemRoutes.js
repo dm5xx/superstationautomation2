@@ -1,5 +1,6 @@
 'use strict';
 const { HttpError } = require('./Router');
+const { waitingOf } = require('../core/exec/CommandBuilder');
 
 const MAX_BACKUP = 32 * 1024 * 1024;
 
@@ -66,7 +67,8 @@ function addSystemRoutes(r, { access, engine, backup, discovery, updates, instal
       }
       const info = await switcher.switch(device.id, req, { user, override: false });
       const values = info && info.status ? info.status.values : [];
-      return { device: device.id, bank: req.bank, value: Number.isInteger(values[req.bank]) ? values[req.bank] : null };
+      const waits = waitingOf(info && info.status, req.bank); // relays the device switches on later
+      return { device: device.id, bank: req.bank, value: Number.isInteger(values[req.bank]) ? values[req.bank] : null, ...(waits ? { waiting: waits } : {}) };
     }
     if (value !== 'all') throw new HttpError(400, 'use stop=all');
     return engine.stopAll({ user, source: 'execute' });

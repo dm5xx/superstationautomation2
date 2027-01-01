@@ -11,7 +11,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
 
 - **AntennaGeniusConnection.js (320)**
   classes: `AntennaGeniusConnection`
-- **Dc3Connection.js (344)**
+- **Dc3Connection.js (403)**
   classes: `Dc3Connection`
 - **FetchHttpClient.js (50)**
   classes: `FetchHttpClient`
@@ -47,7 +47,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
 
 ### src/app/
 
-- **App.js (283)**
+- **App.js (284)**
 - **RecoveryApp.js (77)**
 
 ### src/core/
@@ -73,7 +73,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
   classes: `UpdateChecker`
 - **WebhookNotifier.js (134)**
   classes: `WebhookNotifier`
-- **ports.js (129)**
+- **ports.js (137)**
 
 ### src/core/assistant/
 
@@ -114,7 +114,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
   classes: `BoardNames`
 - **DeckLayout.js (58)**
   classes: `DeckLayout`
-- **DeckPages.js (201)**
+- **DeckPages.js (204)**
   classes: `DeckPages`
 - **DeckSession.js (152)**
   classes: `DeckSession`
@@ -124,34 +124,34 @@ Types and public methods per header, line counts, constants and UI functions. Op
 
 ### src/core/exec/
 
-- **BankSwitcher.js (104)**
+- **BankSwitcher.js (106)**
   classes: `BankSwitcher`
 - **ButtonStates.js (61)**
   classes: `ButtonStates`
-- **ChainForecast.js (233)**
+- **ChainForecast.js (237)**
   classes: `Stop, ChainForecast`
 - **ChainPlanner.js (54)**
   classes: `ChainPlanner`
 - **ChainRunner.js (149)**
   classes: `ChainAbort, ChainRunner`
-- **CommandBuilder.js (134)**
-- **ConditionEvaluator.js (103)**
+- **CommandBuilder.js (156)**
+- **ConditionEvaluator.js (106)**
   classes: `ConditionEvaluator`
 - **Dc3ApiVersion.js (40)**
-- **DeviceRegistry.js (119)**
+- **DeviceRegistry.js (126)**
   classes: `DeviceRegistry`
 - **DeviceWatch.js (154)**
   classes: `DeviceWatch`
-- **ExecutionEngine.js (466)**
+- **ExecutionEngine.js (470)**
   classes: `ExecutionEngine`
 - **Independence.js (30)**
 - **RefusedError.js (17)**
   classes: `RefusedError`
 - **Scheduler.js (255)**
   classes: `Scheduler`
-- **StepExecutor.js (168)**
+- **StepExecutor.js (177)**
   classes: `StepExecutor`
-- **TxGuard.js (259)**
+- **TxGuard.js (349)**
   classes: `TxGuard`
 
 ### src/core/flex/
@@ -160,7 +160,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
   classes: `FlexRegistry`
 - **FrequencyRuleEngine.js (350)**
   classes: `FrequencyRuleEngine`
-- **InterlockCoordinator.js (120)**
+- **InterlockCoordinator.js (136)**
   classes: `InterlockCoordinator`
 - **ProgramMemory.js (57)**
   classes: `ProgramMemory`
@@ -199,11 +199,11 @@ Types and public methods per header, line counts, constants and UI functions. Op
 
 ### src/core/shared/
 
-- **BankLabels.js (67)**
+- **BankLabels.js (93)**
 - **ChainTemplates.js (165)**
 - **Contrast.js (30)**
 - **Dashboards.js (118)**
-- **DeckArt.js (168)**
+- **DeckArt.js (169)**
 - **FlexRules.js (125)**
 - **ManualLinks.js (79)**
 - **ScheduleTimes.js (101)**
@@ -252,7 +252,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
 - **SimulatorRoutes.js (25)**
 - **StationRoutes.js (61)**
 - **StreamDeckRoutes.js (27)**
-- **SystemRoutes.js (120)**
+- **SystemRoutes.js (122)**
 - **WebSockets.js (76)**
   classes: `WebSockets`
 
@@ -278,7 +278,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
 - **assistant.test.js (213)**
 - **audit.test.js (125)**
 - **backup.test.js (315)**
-- **contract.test.js (210)**
+- **contract.test.js (218)**
 - **dashboards.test.js (264)**
 - **dc3-link.test.js (215)**
 - **dc3-sim.test.js (123)**
@@ -287,7 +287,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
 - **delivery.test.js (131)**
 - **exec.test.js (397)**
 - **fake-multiflex.js (41)**
-- **fixtures.js (185)**
+- **fixtures.js (205)**
 - **flex-harness.js (96)**
 - **flex-link.test.js (201)**
 - **flex-sim.test.js (132)**
@@ -318,6 +318,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
 - **two-stations.test.js (203)**
 - **ui-constants.test.js (24)**
 - **update.test.js (287)**
+- **waiting.test.js (520)**
 - **watch.test.js (238)**
 
 ### test/fixtures-data/
@@ -330,9 +331,9 @@ Types and public methods per header, line counts, constants and UI functions. Op
 - **logger-packets.js (17)**
 - **manual.spec.js (524)**
 - **serve-demo.js (18)**
-- **serve.js (56)**
+- **serve.js (57)**
 - **tabs.js (16)**
-- **ui.spec.js (1100)**
+- **ui.spec.js (1110)**
 
 ### tools/
 
@@ -366,7 +367,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
 
 - **index.html (462)**
 - **recovery.html (44)**
-- style.css (465)
+- style.css (467)
 
 ### public/js/
 
@@ -382,7 +383,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
   classes: `DashboardBar`
 - **data.js (372)**
   classes: `BackupList, TransferCard, CloneCard, ResetCard, AuditCard`
-- **devices.js (158)**
+- **devices.js (161)**
   classes: `BankView`
 - **editor.js (666)**
   classes: `ButtonEditor`

@@ -1,7 +1,11 @@
 'use strict';
 const { EventEmitter } = require('node:events');
 
+const { waitingOf } = require('./CommandBuilder');
+
 const NO_FLEX = Object.freeze([]);
+const MAX_LOCK_MS = 10 * 60 * 1000 + 5000; // the longest delay a board knows, and a little for its answer
+const GRACE_MS = 500;
 
 /**
  * Hot-switching protection (plan-ssa2.md "Sicherheitsregeln TX"). Every switching command of every path
@@ -20,6 +24,10 @@ const NO_FLEX = Object.freeze([]);
  * Flex interlock: before a command to a device of a Flex is sent, its interlock is set not_ready through an
  * interlock session (the caller's, e.g. a whole run, or one for this command only); the state is checked again
  * after that, then the command goes out.
+ * While the device still holds a relay back afterwards (DC3 API 1.2 "W<bank>": a click, a rollback, a stopped wait), the
+ * guard keeps the interlock with a session of its own until the device reports no waiting relay, at most MAX_LOCK_MS
+ * after the last command (user decision 2027-01-01): the relay must not go on under RF. When the answer to a command got
+ * lost, the next status decides. Relays ordered at the board itself do not lock the radio.
  *
  * Known limit: the firmware pushes PTT only on change; after a (re)connect a PTT that is already pressed is not
  * known. The firmware itself refuses switching while PTT is pressed, and a refused command fails the
@@ -42,9 +50,11 @@ class TxGuard extends EventEmitter {
     this.interlocks = interlocks;
     this.map = new Map(); // id -> {txSource, holdMs, flex:string[], linked, banks:Set, rawTx, holdUntil, holdAbort, state}
     this.waiters = new Map(); // id -> Set<() => void>
+    this.locks = new Map(); // id -> {session, cap, grace, sending, unsure}: orders of SSA² until no relay waits
     devices.on('link', (id, linked) => this.setLink(id, linked));
     devices.on('ptt', (id, bank, on) => this.setPtt(id, bank, on));
     devices.on('removed', (id) => this.#remove(id));
+    devices.on('device', (info) => { if (info) this.#checkLock(info.id, info); });
     if (radios) {
       const touch = (radioId) => {
         for (const [id, e] of this.map) if (e.flex.includes(radioId)) this.#update(id);
@@ -68,6 +78,7 @@ class TxGuard extends EventEmitter {
       e.flex = flexOf.has(d.id) ? [...flexOf.get(d.id)] : NO_FLEX;
       this.map.set(d.id, e);
       this.#update(d.id);
+      this.#checkLock(d.id, this.devices.info(d.id)); // a radio that belongs to the device now
     }
     this.emit('sources', this.sources());
   }
@@ -158,8 +169,9 @@ class TxGuard extends EventEmitter {
    * the command goes out without a known TX state. tx and hold can never be overridden.
    * session: interlock session of the caller (a run); without one the interlock is held for this command only.
    * precheck(): called right before sending (after every await); it may throw to refuse the command.
+   * acceptWaiting, onWaiting: ports SwitchOptions (a device that switches a relay on later).
    */
-  async switch(id, command, { signal, onQueued, mayOverride, session, precheck } = {}) {
+  async switch(id, command, { signal, onQueued, mayOverride, session, precheck, acceptWaiting, onWaiting } = {}) {
     const own = session ? null : this.session();
     const lease = session || own;
     try {
@@ -169,7 +181,7 @@ class TxGuard extends EventEmitter {
         const allowed = () => s === 'idle' || (s === 'unknown' && mayOverride && mayOverride());
         if (allowed()) {
           const e = this.map.get(id);
-          const radios = e ? this.#usableRadios(e) : [];
+          const radios = e ? this.#usableRadios(e) : NO_FLEX;
           if (!radios.length || !lease) break;
           await lease.acquire(radios); // interlock not_ready first, then look again
           if (signal && signal.aborted) throw signal.reason;
@@ -181,10 +193,87 @@ class TxGuard extends EventEmitter {
         await this.#waitChange(id, signal);
       }
       if (precheck) precheck();
-      return await this.devices.send(id, typeof command === 'function' ? command() : command);
+      const next = typeof command === 'function' ? command() : command;
+      const e = this.map.get(id);
+      const order = lease && e && e.flex.length ? this.#ordered(id) : null;
+      let result = null;
+      try {
+        result = await this.devices.send(id, next, { signal, acceptWaiting, onWaiting });
+        return result;
+      } finally {
+        if (order) this.#sent(id, order, result);
+      }
     } finally {
       if (own) own.release();
     }
+  }
+
+  /** A command goes to a device of a Flex: from now on its status decides whether the radio has to stay locked. */
+  #ordered(id) {
+    const lock = this.locks.get(id) || { session: null, cap: null, grace: null, sending: 0, unsure: null };
+    lock.sending += 1;
+    TxGuard.#stopTimers(lock); // the time counts from the last command
+    this.locks.set(id, lock);
+    return lock;
+  }
+
+  /** `result`: null = failed. The order may have arrived all the same: the status known now says nothing, the next one decides. */
+  #sent(id, lock, result) {
+    lock.sending -= 1;
+    if (this.locks.get(id) !== lock) return;
+    const info = this.devices.info(id);
+    lock.unsure = !result && info ? info.status : null;
+    // HTTP: a status the board sent over the WebSocket before the command may still come in
+    if (result && result.via !== 'ws' && !lock.sending) {
+      lock.grace = this.#after(GRACE_MS, () => {
+        lock.grace = null;
+        this.#checkLock(id, this.devices.info(id));
+      });
+    }
+    this.#checkLock(id, info);
+  }
+
+  /** Called before the caller's session ends, so the interlock never gets ready in between. */
+  #checkLock(id, info) {
+    const lock = this.locks.get(id);
+    if (!lock) return;
+    const e = this.map.get(id);
+    const status = info ? info.status : null; // null: a new connection, nothing known yet
+    const waits = Boolean(status && status.values.some((_, bank) => waitingOf(status, bank)));
+    if (e && waits) {
+      if (!lock.session) lock.session = this.session();
+      lock.session.hold(e.flex); // also those that are not connected: they may come back while the relay waits
+    }
+    if (lock.sending) return;
+    if (status && !waits && !lock.grace && status !== lock.unsure) this.#unlock(id);
+    else if (lock.session && !lock.cap) lock.cap = this.#after(MAX_LOCK_MS, () => this.#unlock(id));
+  }
+
+  /** @returns {AbortController} cancels it */
+  #after(ms, fn) {
+    const ac = new AbortController();
+    this.timer.sleep(ms, ac.signal).then(fn, () => {});
+    return ac;
+  }
+
+  static #stopTimers(lock) {
+    for (const key of ['cap', 'grace']) {
+      if (lock[key]) lock[key].abort();
+      lock[key] = null;
+    }
+  }
+
+  #unlock(id) {
+    const lock = this.locks.get(id);
+    if (!lock) return;
+    this.locks.delete(id);
+    TxGuard.#stopTimers(lock);
+    if (lock.session) lock.session.release();
+  }
+
+  /** The server stops. */
+  close() {
+    for (const id of [...this.locks.keys()]) this.#unlock(id);
   }
 
   /** Lets waiting switches of a device check their conditions again (after an override was confirmed). */
@@ -251,6 +340,7 @@ class TxGuard extends EventEmitter {
     const e = this.map.get(id);
     if (e) this.#cancelHold(e);
     this.map.delete(id);
+    this.#unlock(id);
     const set = this.waiters.get(id);
     if (set) for (const fn of [...set]) fn(); // waiting switches retry and fail with "not configured"
   }

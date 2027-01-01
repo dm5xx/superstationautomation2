@@ -1,5 +1,5 @@
 'use strict';
-const { stepCommand, pinCommand, restoreBank, buttonsOf, keyProblem } = require('./CommandBuilder');
+const { stepCommand, pinCommand, restoreBank, buttonsOf, waitingOf, keyProblem } = require('./CommandBuilder');
 const { onlyIfText } = require('../shared/StepText');
 
 const HTTP_STEP_TIMEOUT_MS = 10000; // HTTP GET step and test reachability (the step type has no own timeout)
@@ -45,7 +45,8 @@ class StepExecutor {
   /** `onlyIf` against the live status, then the command(s). 'off' sends one pin command per relay that is on. */
   async #relays(step, ctx) {
     for (const c of step.onlyIf || []) {
-      if (this.#isOn(c.deviceId || step.deviceId, c.bank, c.pin) === c.on) continue;
+      const at = c.deviceId || step.deviceId;
+      if (this.#isOn(at, c.bank, c.pin) === c.on && !(this.#waits(at, c.bank) & (1 << c.pin))) continue; // one that waits is neither on nor off
       const other = c.deviceId && c.deviceId !== step.deviceId ? this.devices.info(c.deviceId).name : '';
       return { skipped: `not needed: only if ${onlyIfText(c, '', other)}` };
     }
@@ -56,7 +57,8 @@ class StepExecutor {
       if (problem) throw new Error(problem);
       return this.#switchDc3(step, stepCommand(step), ctx);
     }
-    const pins = step.pins.filter((p) => this.#isOn(step.deviceId, step.bank, p));
+    const waits = this.#waits(step.deviceId, step.bank); // these would go on later by themselves
+    const pins = step.pins.filter((p) => this.#isOn(step.deviceId, step.bank, p) || waits & (1 << p));
     for (const p of pins) await this.#switchDc3(step, pinCommand(step.bank, p, false), ctx);
     return { text: pins.length ? `switched off: ${pins.join(', ')}` : 'already off' };
   }
@@ -64,6 +66,11 @@ class StepExecutor {
   /** Bank of a snapshot: value plus virtual buttons (`buttons`: mask or null; only generated steps carry it). */
   #restore(step, ctx) {
     return restoreBank((next) => this.#switchDc3(step, next, ctx), () => (this.devices.info(step.deviceId) || {}).status, step.bank, step);
+  }
+
+  /** Relays that were ordered and go on later. */
+  #waits(deviceId, bank) {
+    return waitingOf((this.devices.info(deviceId) || {}).status, bank);
   }
 
   #isOn(deviceId, bank, pin) {
@@ -80,7 +87,7 @@ class StepExecutor {
     if (first) {
       const info = this.devices.info(step.deviceId);
       ctx.touched.set(key, {
-        deviceId: step.deviceId, bank: step.bank, value: this.devices.bankValue(step.deviceId, step.bank), buttons: buttonsOf(info && info.status, step.bank),
+        deviceId: step.deviceId, bank: step.bank, value: this.devices.orderedValue(step.deviceId, step.bank), buttons: buttonsOf(info && info.status, step.bank),
       });
     }
     let r;
@@ -90,13 +97,15 @@ class StepExecutor {
         session: ctx.session || undefined,
         onQueued: (txState) => ctx.onQueued && ctx.onQueued(step.deviceId, txState),
         mayOverride: () => Boolean(ctx.mayOverride && ctx.mayOverride(step.deviceId)),
+        onWaiting: () => ctx.onWaiting && ctx.onWaiting('ordered, the device switches it on later (pause or delay set there); STOP ends the wait'),
       });
     } catch (e) {
       // aborted while queued: the command was never sent, so this bank needs no rollback (no wait for TX end)
       if (first && ctx.signal && ctx.signal.aborted && e === ctx.signal.reason) ctx.touched.delete(key);
       throw e;
     }
-    return r && r.via === 'http-fallback' ? { text: 'via HTTP fallback (WebSocket down)' } : undefined;
+    const text = [r && r.waited && 'switched on later by the device', r && r.via === 'http-fallback' && 'via HTTP fallback (WebSocket down)'].filter(Boolean).join(', ');
+    return text ? { text } : undefined;
   }
 
   /** Connected radio info, else a readable error. */
@@ -140,7 +149,7 @@ class StepExecutor {
       case 'dc3': {
         const d = this.devices.info(source.deviceId);
         if (!d || !d.online) throw new Error(`${d ? d.name : source.deviceId} is not connected`);
-        return { value: this.devices.bankValue(source.deviceId, source.bank) };
+        return { value: this.devices.bankValue(source.deviceId, source.bank), waiting: this.#waits(source.deviceId, source.bank) };
       }
       case 'flex': {
         const info = this.#radio(source.radioId);

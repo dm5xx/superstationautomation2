@@ -395,8 +395,22 @@ style.css = caesar CSS + SSA² additions; logo.svg.
 - DeviceRegistry.info().api (verdict, null = not known); DeviceWatch: unknown major -> log 'device-api' {version} +
   live warning, once per reported version; StatusService devices[].apiVersion/apiState; UI: device badge title shows
   the API text, an unknown major adds " · API x.y?" (orange); overview node title; log label "unknown device API".
-- test/contract.test.js plays the contract against parseStatus/CommandBuilder and the bundled station-sim (>= 0.4.0,
+- test/contract.test.js plays the contract against parseStatus/CommandBuilder and the bundled station-sim (>= 0.5.0,
   which simulates /ESPStatus and per-device apiVersion, null default for kind porcellus).
+
+## Relays a board switches on later (API 1.2, user decision 2027-01-01)
+- "W<bank>" = ordered, not on yet (outputRules pause / delay, up to 10 min). DeviceStatus.waiting; missing = none. CommandBuilder:
+  orderedOf = B|W, progress() done | waiting | no. A relay that waits is NOT off: "off" counts only when W is clear too.
+- A chain step waits as long as the board reports W (no time limit); STOP, link loss or a dropped relay end it (Dc3Connection).
+  HTTP without WebSocket polls every 500 ms meanwhile. A click, /execute device and a rollback only order (acceptWaiting).
+- A relay that waits is neither on nor off for onlyIf, checks (sample.waiting) and ChainForecast.active.
+- Flex: when a device still reports W after a command (click, rollback, stopped chain), TxGuard keeps the interlock with a session
+  of its own until W is clear, at most 10 min after the last command (TxGuard `locks`).
+  All radios of the device count, also ones that connect later (InterlockCoordinator session.hold). Lost answer: the next status
+  decides. Not locked: relays ordered at the board itself, and orders from before a restart of SSA².
+- A lost WebSocket does not end a wait the board has confirmed: the HTTP poll goes on with it. A virtual button waits for its own relays only.
+- Rollback and snapshots store the ordered value; a refused rollback warns about relays that still go on. Key states on | later | off come
+  from shared/BankLabels (pinState, buttonState, codeState) for bank view (class `later`) and StreamDeck (mark `later`); a press takes the order back.
 
 ## Virtual buttons and BCD codes of DC3 boards (API 1.1, user decision 2026-12-30: full support)
 - Key numbers of `s` / `/set` live in shared/StepText (buttonKey, codeKey). DeviceStatus.buttons = "V<bank>" masks (null = bank has

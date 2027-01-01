@@ -82,6 +82,14 @@ test('contract keys (API 1.1): virtual button and BCD commands are the contract 
   assert.deepStrictEqual(parseStatus(JSON.parse(last.replies[0])).buttons, [1, null]);
 });
 
+test('contract inputs (API 1.2): I and Auto do not disturb the status SSA² reads', () => {
+  const bodies = [...contract.inputs.http.map((s) => s.body), ...contract.inputs.ws.flatMap((s) => s.replies)].filter((b) => b && b.startsWith('{"B0"'));
+  assert.ok(bodies.length > 5);
+  for (const body of bodies) {
+    assert.deepStrictEqual(parseStatus(JSON.parse(body)), { values: [0, 0], locked: body.includes('"LockStatus":true') }, body);
+  }
+});
+
 test('contract against the built-in simulator: HTTP over the network, WebSocket replies exactly', async (t) => {
   const d = new Dc3Device({ name: 'C', kind: 'caesar', port: 0, settings: { banks: contract.device.banks } });
   d.protocol.restart = () => {}; // /Reset: no restart after the test
@@ -142,11 +150,11 @@ function connect(t, s, name) {
 
 const espAsks = (s, name) => s.dc3(name).received.filter((r) => r.text === '/ESPStatus').length;
 
-test('Dc3Connection asks /ESPStatus once per link; caesar 1.1, porcellus before 1.0', async (t) => {
+test('Dc3Connection asks /ESPStatus once per link; caesar 1.2, porcellus before 1.0', async (t) => {
   const s = await station(t);
   const c = connect(t, s, 'REMOTIUS');
   await until(() => c.apiVersion !== undefined);
-  assert.strictEqual(c.apiVersion, '1.1');
+  assert.strictEqual(c.apiVersion, '1.2');
   const p = connect(t, s, 'K9AY');
   await until(() => p.apiVersion !== undefined);
   assert.strictEqual(p.apiVersion, null);
@@ -179,7 +187,7 @@ test('Dc3Connection never asks /ESPStatus while the device is locked (old firmwa
 test('Dc3Connection: after a link loss it asks again; no /ESPStatus answer keeps the last version', async (t) => {
   const s = await station(t);
   const c = connect(t, s, 'WT32');
-  await until(() => c.apiVersion === '1.1');
+  await until(() => c.apiVersion === '1.2');
   // simulate other firmware: /ESPStatus answers 404
   const orig = s.dc3('WT32').protocol.handleHttp.bind(s.dc3('WT32').protocol);
   s.dc3('WT32').protocol.handleHttp = (p) => (p === '/ESPStatus' ? { status: 404, contentType: 'text/plain', body: '' } : orig(p));
@@ -187,7 +195,7 @@ test('Dc3Connection: after a link loss it asks again; no /ESPStatus answer keeps
   await until(() => !c.linked);
   await s.dc3('WT32').setOnline(true);
   await until(() => espAsks(s, 'WT32') === 2);
-  assert.strictEqual(c.apiVersion, '1.1', 'no answer: the last known version stays');
+  assert.strictEqual(c.apiVersion, '1.2', 'no answer: the last known version stays');
 });
 
 test('registry info and DeviceWatch: unknown major -> log + warning once per version', async () => {

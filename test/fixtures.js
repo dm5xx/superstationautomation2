@@ -142,19 +142,39 @@ function fakeConnection(device, { banks = device.banks || 2 } = {}) {
   Object.assign(c, {
     device, online: true, checked: true, linked: true, via: 'ws', latencyMs: 3, status: { values: new Array(banks).fill(0), locked: false },
     sent: [], apply: true, failWith: null,
+    later: 0, // relays that go on only with turnOn() (DC3 API 1.2 "W<bank>")
     start() {}, async close() {},
-    async switch(cmd) {
+    async switch(cmd, { signal, acceptWaiting, onWaiting } = {}) {
       c.sent.push(cmd.ws);
       if (c.failWith) throw new Error(c.failWith);
       if (c.apply) {
         const { bank, mask, value } = cmd.expect;
-        c.status = { ...c.status, values: c.status.values.map((v, b) => (b === bank ? (v & ~mask) | value : v)) };
+        const was = c.status.waiting || c.status.values.map(() => 0);
+        const added = value & ~c.status.values[bank] & c.later;
+        const waiting = was.map((v, b) => (b === bank ? (v & ~mask) | added : v));
+        const { waiting: _old, ...rest } = c.status;
+        c.status = { ...rest, values: c.status.values.map((v, b) => (b === bank ? (v & ~mask) | (value & ~added) : v)), ...(waiting.some(Boolean) ? { waiting } : {}) };
         c.emit('status', c.status);
+        if (added && acceptWaiting) return { status: c.status, via: c.via, waited: true };
+        if (added) {
+          if (onWaiting) onWaiting();
+          await new Promise((resolve, reject) => {
+            const see = () => { if (!c.status.waiting) { c.off('status', see); resolve(); } };
+            c.on('status', see);
+            if (signal) signal.addEventListener('abort', () => { c.off('status', see); reject(new Error(`${device.name}: stopped while waiting`)); }, { once: true });
+          });
+        }
       }
       if (!applied(c.status, cmd.expect)) throw new Error(`${device.name} did not apply ${cmd.ws}`);
       return { status: c.status, via: c.via };
     },
     async labels() { return null; },
+    /** The relays that wait go on (or, with false, the device drops them). */
+    turnOn(on = true) {
+      const { waiting = [], ...rest } = c.status;
+      c.status = { ...rest, values: rest.values.map((v, b) => (on ? v | (waiting[b] || 0) : v)) };
+      c.emit('status', c.status);
+    },
     setLink(on) { c.linked = on; c.online = on; c.via = on ? 'ws' : null; c.emit('link', on); c.emit('online', on); },
     /** WebSocket down, HTTP still answers: commands take the HTTP fallback. */
     setFallback() { c.linked = false; c.online = true; c.via = 'http-fallback'; c.emit('link', false); c.emit('online', true); },

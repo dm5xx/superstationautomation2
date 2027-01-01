@@ -65,7 +65,8 @@ steps:
 ![A finished run: every step is green](img/run-done.png)
 
 - A step turns **green** when the device has confirmed it. SSA² does not just send a command and hope; it waits
-  until the board reports the new relay state (at most 3 seconds).
+  until the board reports the new relay state (at most 3 seconds). If the board itself
+  [switches the relay on later](devices.md#relays-that-the-board-switches-on-later), the step waits until it is on.
 - A step turns **red** when it failed. The run then stops (see below).
 - **Stop** cancels a run that is still going; SSA² then switches back what it had switched.
 - **Clear finished** hides finished runs in this browser. The [log](settings.md#the-log) still has them.

@@ -8,6 +8,8 @@ const { buttonKey, codeKey } = require('../shared/StepText');
  * recognised by content). Replaces cmddirector.js of the old SSA.
  * API 1.1: `s` and `/set` also take virtual buttons and BCD codes (key numbers: StepText); the status reports the
  * virtual buttons that are on as "V<bank>", only for banks that have some.
+ * API 1.2: "W<bank>" = relays that were ordered and go on later (pause or delay set in the device); "B<bank>" is what is
+ * on. A command counts only when its relays are on (user decision 2027-01-01), so progress() knows "waiting" in between.
  */
 
 /** @returns {import('../ports').Dc3Command} */
@@ -62,7 +64,7 @@ function restoreCommands(bank, status, { value, buttons = null }) {
   if (active === null || value === 0) return [bankCommand(bank, value)];
   const want = buttons || 0;
   const each = (mask, on) => pinList(mask).map((b) => buttonCommand(bank, b, on));
-  if ((want & ~active) && (status.values[bank] & ~value)) return [bankCommand(bank, 0), ...each(want, true), bankCommand(bank, value)];
+  if ((want & ~active) && (orderedOf(status, bank) & ~value)) return [bankCommand(bank, 0), ...each(want, true), bankCommand(bank, value)];
   return [...each(active & ~want, false), ...each(want & ~active, true), bankCommand(bank, value)];
 }
 
@@ -113,14 +115,32 @@ function keyProblem(step, info) {
   return '';
 }
 
-/** True when `status` shows what `expect` asks for. */
-function applied(status, expect) {
-  if (!status || !Array.isArray(status.values)) return false;
-  const v = expect.buttons ? buttonsOf(status, expect.bank) : status.values[expect.bank];
-  return Number.isInteger(v) && ((v & expect.mask) === expect.value) !== Boolean(expect.not);
+/** Mask of the relays of a bank that were ordered and are not on yet ("W<bank>"); 0 = none. */
+const waitingOf = (status, bank) => (status && status.waiting && status.waiting[bank]) || 0;
+
+/** Bank value as ordered: what is on and what goes on by itself later; null = not known. */
+function orderedOf(status, bank) {
+  const v = status && status.values ? status.values[bank] : undefined;
+  return Number.isInteger(v) ? v | waitingOf(status, bank) : null;
 }
 
-/** Parses a DC3 status text {"B0":n,...,"V0":n,...,"LockStatus":b,"Interlock":b}; null when the object is no status. */
+/**
+ * How far a command is. 'waiting' = the device took it, but a relay goes on later. A relay that still waits is not
+ * off: it would go on by itself. `pins`: relays of the virtual button; not known = any waiting relay of its bank counts.
+ * @returns {'done'|'waiting'|'no'}
+ */
+function progress(status, expect, pins = 0xffff) {
+  const ordered = orderedOf(status, expect.bank);
+  const v = expect.buttons ? buttonsOf(status, expect.bank) : ordered;
+  if (!Number.isInteger(v) || ((v & expect.mask) === expect.value) === Boolean(expect.not)) return 'no';
+  if (expect.not || (expect.buttons && !expect.value)) return 'done';
+  return waitingOf(status, expect.bank) & (expect.buttons ? pins : expect.mask) ? 'waiting' : 'done';
+}
+
+/** True when `status` shows what `expect` asks for. */
+const applied = (status, expect) => progress(status, expect) === 'done';
+
+/** Parses a DC3 status text {"B0":n,...,"V0":n,...,"W0":n,...,"LockStatus":b,"Interlock":b,...}; null when the object is no status. */
 function parseStatus(obj) {
   if (!obj || typeof obj !== 'object' || !Number.isInteger(obj.B0)) return null;
   const values = [];
@@ -128,7 +148,9 @@ function parseStatus(obj) {
   const status = { values, locked: obj.LockStatus === true };
   const buttons = values.map((_, b) => (Number.isInteger(obj[`V${b}`]) ? obj[`V${b}`] : null));
   if (buttons.some((v) => v !== null)) status.buttons = buttons;
+  const waiting = values.map((_, b) => (Number.isInteger(obj[`W${b}`]) ? obj[`W${b}`] : 0));
+  if (waiting.some((v) => v !== 0)) status.waiting = waiting;
   return status;
 }
 
-module.exports = { pinCommand, buttonCommand, codeCommand, bankCommand, stepCommand, restoreCommands, restoreBank, buttonsOf, keyProblem, applied, parseStatus };
+module.exports = { pinCommand, buttonCommand, codeCommand, bankCommand, stepCommand, restoreCommands, restoreBank, buttonsOf, waitingOf, orderedOf, keyProblem, progress, applied, parseStatus };

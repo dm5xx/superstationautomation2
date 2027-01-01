@@ -113,14 +113,15 @@
     blocked: () => disc('#9aa0a8', 'M73 23l10-10', '#9aa0a8'),
     dead: () => disc('#9aa0a8', 'M74 14l8 8M82 14l-8 8', '#9aa0a8'),
     ask: () => `<circle cx="78" cy="18" r="11" fill="#08090b" stroke="#ffb347" stroke-width="2"/><text x="78" y="24" font-family="${FONT}" font-size="17" font-weight="bold" fill="#ffb347" text-anchor="middle">?</text>`,
+    later: () => disc('#ffb347', 'M78 12v6l4 3', '#ffb347'), // a clock
     fail: () => disc('#ff3b3b', 'M78 12v7M78 23.5v0.1', '#ff6b6b'),
     tx: () => `<rect x="54" y="7" width="36" height="21" rx="6" fill="#c81010" stroke="#ffffff" stroke-width="1.5"/><text x="72" y="23" font-family="${FONT}" font-size="15" font-weight="bold" fill="#ffffff" text-anchor="middle">TX</text>`,
   };
-  const FRAME = { run: '#4da6ff', wait: '#ffb347', ask: '#ffb347', fail: '#ff3b3b', done: '#32cd32' };
+  const FRAME = { run: '#4da6ff', wait: '#ffb347', later: '#ffb347', ask: '#ffb347', fail: '#ff3b3b', done: '#32cd32' };
 
   /**
    * A key that does something. `on`: filled with the accent color (this is how the relays are now). `mark`: what goes on:
-   * 'run', 'wait' (for the end of a transmission), 'ask' (for an answer in SSA²), 'onair' (the device transmits), 'tx' (refused while transmitting), 'blocked', 'dead' (device offline),
+   * 'run', 'wait' (for the end of a transmission), 'ask' (for an answer in SSA²), 'later' (ordered, the device switches it on later; dashed), 'onair' (the device transmits), 'tx' (refused while transmitting), 'blocked', 'dead' (device offline),
    * 'done', 'fail', or null. Gray and dashed = cannot be pressed now. `sub`: small second text. `note`: a short message
    * instead of icon and text, under the name of the key.
    */
@@ -130,7 +131,7 @@
     let fg = Contrast.readable(style.fg, bg);
     if (gray) fg = on ? fg : '#8b9098';
     const frame = FRAME[mark] || (on ? '#ffffff' : gray ? '#5a5f68' : style.accent);
-    const face = box(gray && !on ? '#15171b' : bg, frame, 5, gray ? ' stroke-dasharray="7 5"' : '');
+    const face = box(gray && !on ? '#15171b' : bg, frame, 5, gray || mark === 'later' ? ' stroke-dasharray="7 5"' : '');
     if (note) {
       const red = box('#15171b', FRAME[mark] || '#9aa0a8', 5);
       return svg(red + textBlock(text, { top: 8, bottom: 28, color: '#ffffff', max: 15, min: 11 }) + textBlock(note, { top: 29, bottom: 89, color: '#ffd9a0', max: 17, min: 11 }));
@@ -154,7 +155,7 @@
   const KINDS = { action, nav, stop, label, empty };
   const draw = (face) => KINDS[face.kind](face);
 
-  const SAID = { run: 'running', wait: 'waiting for TX', ask: 'waiting for an answer in SSA²', onair: 'transmitting', tx: 'transmitting', blocked: 'blocked', dead: 'not connected', done: 'done', fail: 'failed' };
+  const SAID = { run: 'running', wait: 'waiting for TX', later: 'ordered, goes on later', ask: 'waiting for an answer in SSA²', onair: 'transmitting', tx: 'transmitting', blocked: 'blocked', dead: 'not connected', done: 'done', fail: 'failed' };
   /** A key in words, for screen readers and tests: "40 m, active". */
   const describe = ({ kind, text = '', sub = '', on = false, mark = null, note = '' }) => ([kind === 'stop' ? 'STOP' : text, sub, on ? 'active' : '', SAID[mark] || '', note].filter(Boolean).join(', '));
   /** Face of a chain button: its own short text and icon, else the title and an icon that fits. */

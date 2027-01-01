@@ -31,7 +31,11 @@ class InterlockCoordinator {
     this.settle = new Map(flexRadios.map((r) => [r.id, r.settleMs]));
   }
 
-  /** @returns {{acquire:(ids:string[])=>Promise<void>, release:()=>void}} */
+  /**
+   * acquire: resolves when every radio is confirmed not_ready, else it does not hold that radio. hold: holds the radios in
+   * any case; one that cannot be reached now gets not_ready when it is back.
+   * @returns {{acquire:(ids:string[])=>Promise<void>, hold:(ids:string[])=>void, release:()=>void}}
+   */
   session() {
     const held = new Set();
     return {
@@ -52,6 +56,14 @@ class InterlockCoordinator {
           }
         }
       },
+      hold: (ids) => {
+        for (const id of ids) {
+          if (held.has(id)) continue;
+          held.add(id);
+          this.#count(id);
+          this.#queue(id, () => this.#setNotReady(id)).catch((err) => this.log(`interlock: ${err.message}`));
+        }
+      },
       release: () => {
         for (const id of held) this.#release(id);
         held.clear();
@@ -65,11 +77,15 @@ class InterlockCoordinator {
     return e ? e.count : 0;
   }
 
-  async #acquire(id) {
+  #count(id) {
     const e = this.#entry(id);
     e.count += 1;
     if (e.settleAbort) e.settleAbort.abort();
     e.settleAbort = null;
+  }
+
+  async #acquire(id) {
+    this.#count(id);
     try {
       await this.#queue(id, () => this.#setNotReady(id));
     } catch (err) {

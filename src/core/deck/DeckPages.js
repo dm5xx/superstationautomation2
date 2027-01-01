@@ -3,6 +3,7 @@ const Dashboards = require('../shared/Dashboards');
 const DeckArt = require('../shared/DeckArt');
 const BankLabels = require('../shared/BankLabels');
 const StepText = require('../shared/StepText');
+const { waitingOf } = require('../exec/CommandBuilder');
 
 const DONE_MS = 3000; // how long "just done" / "failed" stay on a key
 const FAILED_MS = 10000;
@@ -180,19 +181,21 @@ class DeckPages {
     const known = Number.isInteger(value);
     const labels = this.labels(id);
     const lit = (status && status.buttons && status.buttons[bank]) || 0;
+    const waits = waitingOf(status, bank);
     const shut = this.#shut(id, known);
-    const key = (req, name, on, text, sub, style) => ({
+    // state 'later': ordered, the device switches it on later; a press takes the order back
+    const key = (req, name, state, text, sub, style) => ({
       id: `relay:${id}:${bank}:${name}`,
-      face: { kind: 'action', text, sub, style, on, mark: shut && shut[0] },
-      act: shut ? { do: 'note', text: shut[1] } : { do: 'switch', device: id, req: { bank, ...req, on: !on } },
+      face: { kind: 'action', text, sub: shut && state === 'later' ? 'goes on later' : sub, style, on: state === 'on', mark: shut ? shut[0] : state === 'later' ? 'later' : null },
+      act: shut ? { do: 'note', text: shut[1] } : { do: 'switch', device: id, req: { bank, ...req, on: state === 'off' } },
     });
     return [
-      ...BankLabels.virtualButtons(labels, bank).map((v) => key({ button: v.index }, `v${v.index}`, known && Boolean(lit & (1 << v.index)), v.text || `V${v.index}`, v.text ? `V${v.index}` : '', GOLD)),
+      ...BankLabels.virtualButtons(labels, bank).map((v) => key({ button: v.index }, `v${v.index}`, known ? BankLabels.buttonState(labels, bank, v.index, { on: lit, waits }) : 'off', v.text || `V${v.index}`, v.text ? `V${v.index}` : '', GOLD)),
       ...BankLabels.bcdGroups(labels, bank).flatMap((g) => g.codes.map((c) => key({ group: g.group, code: c.code }, `c${g.group}:${c.code}`,
-        known && ((value >> (4 * g.group)) & 0xf) === c.code, c.text || `${c.code}`, g.title, BLUE))),
+        known ? BankLabels.codeState(value, waits, g.group, c.code) : 'off', c.text || `${c.code}`, g.title, BLUE))),
       ...BankLabels.singlePins(labels, bank, StepText.PINS).map((p) => {
         const text = BankLabels.pinLabelText(labels, bank, p);
-        return key({ pin: p }, `${p}`, known && Boolean(value & (1 << p)), text || `${p}`, text ? `${p}` : 'relay', GREEN);
+        return key({ pin: p }, `${p}`, known ? BankLabels.pinState(value, waits, p) : 'off', text || `${p}`, text ? `${p}` : 'relay', GREEN);
       }),
     ];
   }

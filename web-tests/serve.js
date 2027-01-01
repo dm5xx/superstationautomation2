@@ -24,6 +24,7 @@ fs.mkdirSync(results, { recursive: true });
       banks: 1, titles: ['Shack'], labels: [[]],
       bcd: [[{ group: 0, title: 'Antenna TRX1', codes: [[1, 'Yagi', '20m'], [2, 'Dipole', '40m'], [5, 'Vertical', '']] }]],
       virtual: [[{ label: ['Yagi', '+ Preamp'], pins: 0x500 }, { label: ['Beverage', '+ Preamp'], pins: 0xc00 }]],
+      outputRules: [{ do: 'delay', bank: 0, pins: 0x8000, ms: 60000 }], // API 1.2: relay 15 waits a minute
     },
   });
   cfg.dc3.forEach((d) => { d.port = 0; });

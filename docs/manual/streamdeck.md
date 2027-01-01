@@ -53,6 +53,7 @@ buttons, or a device to get its relays. If the dashboard has only one group, its
 | Filled with the color, white tick | Active: the relays are set like this now. |
 | Blue frame, round arrow | The chain is running. |
 | Orange frame, red TX | The chain waits until nobody transmits. |
+| Dashed orange frame, clock | The relay is ordered; the board switches it on later (a pause or delay set there). Press again to take it back. |
 | Orange frame, "?" | The chain waits because SSA² cannot see whether you transmit. Confirm it in SSA² in the browser. |
 | Green frame, green tick | Just finished. |
 | Red frame, "!" | It did not work. The reason is in SSA² under **Runs**. Pressing the key again starts the chain again. |

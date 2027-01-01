@@ -2,7 +2,7 @@
 const BankLabels = require('../core/shared/BankLabels');
 const { EventEmitter } = require('node:events');
 const WebSocket = require('ws');
-const { applied, parseStatus, buttonsOf } = require('../core/exec/CommandBuilder');
+const { progress, parseStatus, buttonsOf } = require('../core/exec/CommandBuilder');
 const StepText = require('../core/shared/StepText');
 const { apiVersionOf } = require('../core/exec/Dc3ApiVersion');
 
@@ -11,6 +11,7 @@ const WS_PROTOCOL = 'cors'; // DeviceClass3 echoes the requested subprotocol (Mo
 const BACKOFF_MS = [0, 1000, 2000, 4000, 8000, 15000, 30000]; // phase 9: reconnect at once, then back off
 const STABLE_MS = 10000; // a link that lasted this long starts the backoff from the beginning again
 const REQUEST_TIMEOUT_MS = 3000;
+const WAIT_POLL_MS = 500; // status over HTTP while the device holds a relay back
 const CONFIRM_MS = 3000; // decision 2026-12-15: a command counts only when a status shows it within 3 s
 
 /**
@@ -29,6 +30,9 @@ const CONFIRM_MS = 3000; // decision 2026-12-15: a command counts only when a st
  * - Answers carry no request id: a command is done when a status (WS broadcast or HTTP reply) shows its expected
  *   pin/value, recognised by content; otherwise it fails after CONFIRM_MS. HTTP "Rejected" and 404 (locked)
  *   fail at once, so does a status with LockStatus true.
+ * - Relays that the device switches on later (API 1.2 "W<bank>", up to 10 min and a transmission): the command waits as
+ *   long as the device reports them (user decision 2027-01-01), until `signal` ends it, the link is lost or the device
+ *   dropped the relay. HTTP: the status is polled every WAIT_POLL_MS meanwhile, unless the WebSocket is up and pushes it.
  * - API version (phase 13): GET /ESPStatus once per online period, at the first status with LockStatus false
  *   (firmware before API 1.0 unlocks the device on /ESPStatus). apiVersion: undefined = not known yet, null = before
  *   1.0, else "<major>.<minor>". A failed request is tried again at the next status; a link loss or offline verdict
@@ -56,6 +60,7 @@ class Dc3Connection extends EventEmitter {
     this.status = null;
     this.waiters = new Set();
     this.attempt = 0;
+    this.orders = 0; // counts sent and answered HTTP commands: a poll they overtook is out of date
     this.closed = false;
     this.timer = null;
     this.pollTimer = null;
@@ -125,7 +130,8 @@ class Dc3Connection extends EventEmitter {
         this.httpMisses = lostByBeat ? this.failLimit - 1 : 0;
       }
       this.#setLinked(false);
-      this.#failWaiters('connection lost');
+      // one sent over HTTP goes on with the poll, so does one the device has confirmed as waiting
+      for (const w of [...this.waiters]) if (w.via === 'ws' && !w.waited) w.finish(new Error(`${this.device.name}: connection lost`));
       if (this.closed) return;
       // a device that accepts and drops at once must not be reconnected in a tight loop (log/toast storm)
       if (openedAt !== null && this.now() - openedAt >= STABLE_MS) this.attempt = 0;
@@ -194,10 +200,7 @@ class Dc3Connection extends EventEmitter {
     this.status = st;
     if (!st.locked && !this.apiAsked) this.#askApi();
     this.emit('status', st);
-    for (const w of [...this.waiters]) {
-      if (applied(st, w.cmd.expect)) w.finish(null, st);
-      else if (st.locked) w.finish(new Error(`${this.device.name} is locked, ${w.cmd.ws} not applied`));
-    }
+    for (const w of [...this.waiters]) w.see(st);
   }
 
   async #askApi() {
@@ -220,36 +223,83 @@ class Dc3Connection extends EventEmitter {
   }
 
   /** @param {import('../core/ports').Dc3Command} cmd */
-  async switch(cmd) {
-    if (this.device.transport === 'http') return { status: await this.#httpSwitch(cmd), via: 'http' };
-    if (this.ws && this.linked) return { status: await this.#wsSwitch(cmd), via: 'ws' };
-    return { status: await this.#httpSwitch(cmd), via: 'http-fallback' };
+  async switch(cmd, options = {}) {
+    if (this.device.transport === 'http') return { ...await this.#httpSwitch(cmd, options), via: 'http' };
+    if (this.ws && this.linked) return { ...await this.#wsSwitch(cmd, options), via: 'ws' };
+    return { ...await this.#httpSwitch(cmd, options), via: 'http-fallback' };
   }
 
-  #wsSwitch(cmd) {
-    return new Promise((resolve, reject) => {
-      const w = {
-        cmd,
-        finish: (err, st) => {
-          clearTimeout(w.t);
+  /** Resolves when a status shows the command as applied. `see(status)` is called for every status. */
+  #confirmation(cmd, via, { signal, acceptWaiting = false, onWaiting = () => {} }) {
+    let w;
+    const { buttons, bank, mask } = cmd.expect;
+    const pins = () => (buttons ? BankLabels.buttonPins(this.labelCache, bank, 31 - Math.clz32(mask)) : undefined);
+    const promise = new Promise((resolve, reject) => {
+      const arm = (text) => {
+        clearTimeout(w.timer);
+        w.timer = setTimeout(() => w.finish(new Error(text())), this.confirmMs);
+      };
+      const stop = () => w.finish(new Error(`${this.device.name}: stopped while the device held ${cmd.ws} back`));
+      w = {
+        cmd, via, waiting: false, waited: false, timer: null,
+        finish: (err, status) => {
+          clearTimeout(w.timer);
           this.waiters.delete(w);
+          if (signal) signal.removeEventListener('abort', stop);
           if (err) reject(err);
-          else resolve(st);
+          else resolve({ status, ...(w.waited ? { waited: true } : {}) });
+        },
+        see: (st) => {
+          const now = progress(st, cmd.expect, pins());
+          if (now === 'done') w.finish(null, st);
+          else if (now === 'waiting') this.#held(w, st, { signal, stop, acceptWaiting, onWaiting });
+          else if (st.locked) w.finish(new Error(`${this.device.name} is locked, ${cmd.ws} not applied`));
+          else if (w.waiting) { // dropped; but a status from before the command may still arrive, so the next ones decide
+            w.waiting = false;
+            arm(() => `${this.device.name} took ${cmd.ws}, held it back (pause or delay set in the device) and then dropped it: it was switched off there, by its emergency stop or a restart. Switch again`);
+          }
         },
       };
-      w.t = setTimeout(() => w.finish(new Error(this.#notApplied(cmd))), this.confirmMs);
+      arm(() => this.#notApplied(cmd));
       this.waiters.add(w);
-      this.ws.send(cmd.ws);
     });
+    return { promise, see: w.see };
   }
 
-  async #httpSwitch(cmd) {
+  /** The device took the command and switches a relay on later. */
+  #held(w, st, { signal, stop, acceptWaiting, onWaiting }) {
+    clearTimeout(w.timer);
+    w.waiting = true;
+    if (w.waited) return;
+    w.waited = true;
+    if (acceptWaiting) w.finish(null, st);
+    else if (signal && signal.aborted) stop();
+    else {
+      if (signal) signal.addEventListener('abort', stop, { once: true });
+      if (!this.linked) this.#schedulePoll(WAIT_POLL_MS);
+      onWaiting();
+      // other relays of the bank may wait too: only the board knows which ones belong to the button
+      if (w.cmd.expect.buttons && !this.labelCache) this.labels().then(() => { if (this.waiters.has(w) && this.status) w.see(this.status); });
+    }
+  }
+
+  #wsSwitch(cmd, options) {
+    const { promise } = this.#confirmation(cmd, 'ws', options);
+    this.ws.send(cmd.ws);
+    return promise;
+  }
+
+  async #httpSwitch(cmd, options) {
     let res;
+    this.orders += 1;
     try {
       res = await this.#get(cmd.http, this.confirmMs);
     } catch (e) {
       throw new Error(`${this.device.name} not reachable (${e.message})`);
+    } finally {
+      this.orders += 1;
     }
+    if (this.closed) throw new Error(`${this.device.name}: connection closed`); // a wait would never end: nobody polls any more
     if (res.status === 404) throw new Error(`${this.device.name} is locked (HTTP 404 for ${cmd.http})`);
     let obj = null;
     try {
@@ -260,8 +310,12 @@ class Dc3Connection extends EventEmitter {
     if (!st) throw new Error(`${this.device.name} sent no status for ${cmd.http} (HTTP ${res.status})`);
     this.#httpAnswered();
     this.#status(st);
-    if (!applied(st, cmd.expect)) throw new Error(this.#notApplied(cmd));
-    return st;
+    const now = progress(st, cmd.expect);
+    if (now === 'no') throw new Error(this.#notApplied(cmd));
+    if (now === 'done') return { status: st };
+    const { promise, see } = this.#confirmation(cmd, 'http', options);
+    see(st);
+    return promise;
   }
 
   #notApplied(cmd) {
@@ -286,6 +340,8 @@ class Dc3Connection extends EventEmitter {
   async #poll() {
     if (this.closed || this.linked) return;
     const t0 = this.now();
+    let answered = false;
+    const { orders } = this;
     try {
       const res = await this.#get('/Get/', Math.min(REQUEST_TIMEOUT_MS, this.beatMs));
       const st = parseStatus(JSON.parse(res.text));
@@ -293,12 +349,14 @@ class Dc3Connection extends EventEmitter {
       if (this.closed || this.linked) return;
       this.#setLatency(this.now() - t0);
       this.#httpAnswered();
-      this.#status(st);
+      answered = true;
+      if (orders === this.orders) this.#status(st);
     } catch {
       if (this.closed || this.linked) return;
       this.#httpMissed();
     }
-    this.#schedulePoll(this.beatMs);
+    const held = answered && [...this.waiters].some((w) => w.waited); // after a miss at the usual pace: failLimit counts beats
+    this.#schedulePoll(held ? Math.min(WAIT_POLL_MS, this.beatMs) : this.beatMs);
   }
 
   #httpAnswered() {
@@ -318,6 +376,7 @@ class Dc3Connection extends EventEmitter {
       this.checked = true;
       this.latencyMs = null;
       this.apiAsked = false;
+      this.#failWaiters('not reachable any more');
     }
     if (was !== this.online || wasChecked !== this.checked) this.emit('online', this.online);
   }

@@ -2,7 +2,8 @@
 const { EventEmitter } = require('node:events');
 const { ChainRunner, ChainAbort } = require('./ChainRunner');
 const { ChainPlanner } = require('./ChainPlanner');
-const { restoreBank, pinCommand } = require('./CommandBuilder');
+const { restoreBank, pinCommand, waitingOf } = require('./CommandBuilder');
+const { pinsOf } = require('../shared/StepText');
 const { independence } = require('./Independence');
 const { RefusedError } = require('./RefusedError');
 const { NotFoundError } = require('../model/Issues');
@@ -304,7 +305,7 @@ class ExecutionEngine extends EventEmitter {
       mayOverride: (deviceId) => run.overrides.has(deviceId),
       onStep: (e) => {
         run.steps[e.path] = { state: e.state, reason: e.reason || '', ms: e.ms, detail: e.detail || '' };
-        if (e.state !== 'active' && run.waiting) {
+        if ((e.state !== 'active' || e.detail) && run.waiting) { // active with a detail: the command is out
           run.waiting = null;
           if (run.patience) run.patience.abort();
         }
@@ -366,6 +367,7 @@ class ExecutionEngine extends EventEmitter {
             this.#changed(run);
           },
           mayOverride,
+          acceptWaiting: true, // the old state is ordered; the error chain does not wait for a delay set in the device
           session: run.session || undefined,
         };
         const status = () => (this.guard.devices.info(t.deviceId) || {}).status;
@@ -376,6 +378,8 @@ class ExecutionEngine extends EventEmitter {
         if (skipped) this.#warn(run, `rollback: bank ${t.bank} of ${name} not restored (${name} is offline or its TX state is unknown); check it`);
         else if (wait.signal.aborted && !this.closing.signal.aborted) this.#warn(run, `rollback of bank ${t.bank} of ${name} ended by the emergency stop, its value is ${this.guard.devices.bankValue(t.deviceId, t.bank)}`);
         else this.#warn(run, `rollback of bank ${t.bank} of ${name} failed: ${e.message}`);
+        const later = pinsOf(waitingOf((this.guard.devices.info(t.deviceId) || {}).status, t.bank)).filter((p) => !(t.value & (1 << p)));
+        if (later.length) this.#warn(run, `relay ${later.join(', ')} of bank ${t.bank} of ${name} still goes on later: switch it off`);
       } finally {
         run.waiting = null;
         run.rollbackWait = null;
@@ -389,7 +393,7 @@ class ExecutionEngine extends EventEmitter {
     for (let pin = 0; pin < 16; pin++) {
       if (!run.relays.has(`${t.deviceId}:${t.bank}:${pin}`)) continue;
       const on = Boolean(t.value & (1 << pin));
-      if (Boolean(this.guard.devices.bankValue(t.deviceId, t.bank) & (1 << pin)) === on) continue;
+      if (Boolean(this.guard.devices.orderedValue(t.deviceId, t.bank) & (1 << pin)) === on) continue;
       await this.guard.switch(t.deviceId, pinCommand(t.bank, pin, on), options);
     }
   }

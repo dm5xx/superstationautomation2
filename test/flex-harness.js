@@ -55,7 +55,7 @@ function flexHarness({ devices, radios = [radioCfg()], rules: ruleList = [], but
   const registry = new DeviceRegistry({ createConnection: (d) => {
     const c = fakeConnection(d);
     const sw = c.switch;
-    c.switch = async (cmd) => { events.push(`${d.id} ${cmd.ws}`); return sw(cmd); };
+    c.switch = async (cmd, options) => { events.push(`${d.id} ${cmd.ws}`); return sw(cmd, options); };
     conns[d.id] = c;
     return c;
   } });

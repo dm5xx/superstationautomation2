@@ -77,7 +77,7 @@ What the program gets back:
 | Answer | Meaning |
 |---|---|
 | 202 | The chain or snapshot has started (follow it on the dashboard). |
-| 200 | Done (Flex rules, relay or bank switched, emergency stop). |
+| 200 | Done (Flex rules, relay or bank switched, emergency stop). For a relay: `value` = what is on in the bank now, `waiting` = relays that are ordered and [go on later](devices.md#relays-that-the-board-switches-on-later) (a number like `value`; missing when there are none). |
 | 400 | The address is wrong, for example two actions at once or a missing value. |
 | 401 | Over the portal only: portal user or password missing or wrong. |
 | 403 | The call comes from the internet or from a foreign web page. |

@@ -1,4 +1,5 @@
 'use strict';
+const { pinsOf } = require('../shared/StepText');
 
 const OPS = {
   eq: (a, b) => a === b, ne: (a, b) => a !== b, lt: (a, b) => a < b, gt: (a, b) => a > b,
@@ -22,7 +23,7 @@ const show = (v) => (typeof v === 'string' ? `"${v}"` : JSON.stringify(v));
 
 /**
  * Evaluates the conditions of a check (all must hold, AND) against one sample of its source:
- * HTTP {status, text}, DC3 {value} (bank value from the live status), Flex {txHz, mode, tx},
+ * HTTP {status, text}, DC3 {value, waiting} (bank value from the live status; mask of the relays that go on later), Flex {txHz, mode, tx},
  * ping {reply}.
  * The first failing condition gives the reason. Data shapes: architecture.md "Data model".
  */
@@ -69,9 +70,11 @@ class ConditionEvaluator {
       }
       case 'pin':
         if (!Number.isInteger(sample.value)) return 'bank status is not known';
+        if (sample.waiting & (1 << c.pin)) return `pin ${c.pin} goes on later`; // neither on nor off
         return Boolean(sample.value & (1 << c.pin)) === c.on ? '' : `pin ${c.pin} is ${c.on ? 'off' : 'on'}`;
       case 'bankValue':
         if (!Number.isInteger(sample.value)) return 'bank status is not known';
+        if (sample.waiting) return `bank value ${sample.value} is not final, relay ${pinsOf(sample.waiting).join(', ')} goes on later`;
         return OPS[c.op](sample.value, c.value) ? '' : `bank value ${sample.value}, expected ${SIGN[c.op]} ${c.value}`;
       case 'txFreq':
         if (!Number.isInteger(sample.txHz)) return 'TX frequency is not known';

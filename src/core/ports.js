@@ -27,6 +27,8 @@
  * @property {number[]} values   bank values B0..Bn as the device reported them
  * @property {(number|null)[]} [buttons]  per bank the virtual buttons that are on ("V<bank>", API 1.1); null = the bank
  *                               has none; missing = no bank has any
+ * @property {number[]} [waiting]  per bank the relays that were ordered and go on later ("W<bank>", API 1.2; pause or
+ *                               delay set in the device); missing = none waits
  * @property {boolean} locked    LockStatus (L/1, /Lock): the device ignores switching commands
  *
  * @typedef {object} Dc3Command  built by exec/CommandBuilder
@@ -34,6 +36,11 @@
  * @property {string} http       HTTP path, e.g. "/set0/2/1"
  * @property {{bank:number, mask:number, value:number, buttons?:boolean, not?:boolean}} expect  status that proves the
  *                               command was applied (buttons: compared with the virtual buttons; not: must differ)
+ *
+ * @typedef {object} SwitchOptions  what happens while the device holds a relay back (DeviceStatus.waiting)
+ * @property {AbortSignal} [signal]  ends the wait; the command is out already, so it fails with an own error
+ * @property {boolean} [acceptWaiting]  the order is enough: do not wait until the relay is on
+ * @property {() => void} [onWaiting]  the wait begins
  *
  * @typedef {object} IDeviceConnection  one DC3 / qro.cz controller, or one port of an Antenna Genius (EventEmitter)
  * @property {() => void} start
@@ -48,8 +55,9 @@
  * @property {string|null|undefined} apiVersion  DC3 API version from /ESPStatus ("1.0"); null = firmware before API
  *                               1.0; undefined = not known yet (exec/Dc3ApiVersion)
  * @property {{version:string|null, state:string, text:string}|null} [api]  ready verdict of a device that is no DC3 board
- * @property {(cmd:Dc3Command) => Promise<{status:DeviceStatus, via:string}>} switch  resolves only when a status
- *                               shows cmd.expect; via = 'ws' | 'http' | 'http-fallback' (WebSocket down)
+ * @property {(cmd:Dc3Command, opts?:SwitchOptions) => Promise<{status:DeviceStatus, via:string, waited?:boolean}>} switch
+ *                               resolves only when a status shows cmd.expect; via = 'ws' | 'http' | 'http-fallback'
+ *                               (WebSocket down); waited = the device switched the relay later (or still will: acceptWaiting)
  * @property {() => Promise<{titles:string[], labels:string[][][], virtual?:object[][], bcd?:object[][],
  *                               pins?:number[]}|null>} labels  (pins: the relays that exist; missing = all 16)
  *                               caesar /api/settings (virtual / bcd: only when the device has some), else null

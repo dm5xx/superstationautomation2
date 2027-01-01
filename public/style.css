@@ -60,6 +60,8 @@ h2{margin:0 0 12px;font-size:15px;display:flex;gap:10px;align-items:center;flex-
 .key.on .l2{opacity:.85}
 .key.pend{animation:pend 1s ease-in-out infinite}
 @keyframes pend{50%{border-color:var(--orange);box-shadow:0 0 10px rgba(255,179,71,.6)}}
+.key.later,.key.later:disabled{border:1px dashed var(--orange)}
+.key .lt{display:block;color:var(--orange);opacity:1}
 .key.blk{border-style:dashed;border-color:#5a4a2a}
 .key.blk .lk{opacity:.9}
 .key:disabled{cursor:not-allowed;color:#6b6f78;border-color:#2a2d33;background:repeating-linear-gradient(135deg,#1b1d21 0 8px,#202328 8px 16px);box-shadow:none}

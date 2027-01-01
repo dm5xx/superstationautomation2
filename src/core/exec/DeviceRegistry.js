@@ -1,6 +1,7 @@
 'use strict';
 const { EventEmitter } = require('node:events');
 const { apiVerdict } = require('./Dc3ApiVersion');
+const { orderedOf } = require('./CommandBuilder');
 
 // a rename does not recreate the connection (it would fail a command in flight and forget the PTT state)
 const CONNECTION_KEYS = ['kind', 'agPort', 'host', 'port', 'transport', 'heartbeatMs', 'failLimit'];
@@ -94,11 +95,17 @@ class DeviceRegistry extends EventEmitter {
     return Number.isInteger(v) ? v : null;
   }
 
-  /** Sends a switching command. Only TxGuard calls this (TX rule 1). @returns {Promise<{status, via}>} */
-  send(id, command) {
+  /** Bank value as ordered: relays that go on later (DeviceStatus.waiting) count as on. null when not known. */
+  orderedValue(id, bank) {
+    const e = this.entries.get(id);
+    return e ? orderedOf(e.conn.status, bank) : null;
+  }
+
+  /** Sends a switching command. Only TxGuard calls this (TX rule 1). `options`: ports SwitchOptions. @returns {Promise<{status, via}>} */
+  send(id, command, options) {
     const e = this.entries.get(id);
     if (!e) return Promise.reject(new Error(`device "${id}" is not configured`));
-    return e.conn.switch(command);
+    return e.conn.switch(command, options);
   }
 
   labels(id) {

@@ -1,7 +1,7 @@
 'use strict';
 const { SnapshotValidator, SNAPSHOT_NAME } = require('./model/SnapshotValidator');
 const { ValidationError, NotFoundError } = require('./model/Issues');
-const { buttonsOf } = require('./exec/CommandBuilder');
+const { buttonsOf, orderedOf } = require('./exec/CommandBuilder');
 const { RefusedError } = require('./exec/RefusedError');
 
 const DIR = 'snapshots';
@@ -71,7 +71,7 @@ class SnapshotService {
         missing.push(d.name);
         return null;
       }
-      const banks = info.status.values.slice(0, d.banks);
+      const banks = info.status.values.slice(0, d.banks).map((_, b) => orderedOf(info.status, b)); // as ordered: a relay that waits belongs to it
       const buttons = banks.map((_, b) => buttonsOf(info.status, b));
       return { deviceId: d.id, name: d.name, banks, ...(buttons.some((v) => v !== null) ? { buttons } : {}) };
     });
@@ -112,7 +112,7 @@ class SnapshotService {
       if (!dev) return { deviceId: d.deviceId, name: label, target: null, state: 'missing', banks: [], extraBanks: 0 };
       const info = this.devices.info(dev.id);
       const banks = d.banks.slice(0, dev.banks).map((stored, bank) => {
-        const now = this.devices.bankValue(dev.id, bank);
+        const now = this.devices.orderedValue(dev.id, bank);
         const on = buttonsOf(info && info.status, bank);
         if (on === null) return { bank, stored, now, changed: now !== stored };
         const buttons = (d.buttons && d.buttons[bank]) || 0;
