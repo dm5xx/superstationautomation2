@@ -584,3 +584,5 @@ Plan: `plan-ssa2.md`. Phase 0 done (../station-sim, tag v0.1.0).
 ## Antenna Genius (4O3A) - user decisions 2027-01-01
 - A device of its own beside DC3 boards and URL calls; firmware 4 and the old firmware 3. The user has no switch to test with:
   built from the published API and foreign code, proven only against tools/ag-sim.js.
+
+- 0.4.0 published 2027-01-01 (web folder + GitHub release v0.4.0); not installed on the station server yet.
