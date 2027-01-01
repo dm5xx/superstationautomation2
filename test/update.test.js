@@ -44,7 +44,7 @@ test('web folder: the description names both packages; a package holds program f
   assert.match(page('1.2.3'), /SSA2-Setup-1\.2\.3\.exe/);
   const tracked = spawnSync('git', ['ls-files', ...LINUX_PATHS], { cwd: path.join(__dirname, '..'), encoding: 'utf8' }).stdout.split('\n').filter(Boolean);
   assert.ok(tracked.length > 50);
-  assert.deepStrictEqual(tracked.filter((f) => f.endsWith('.json')).sort(), ['package-lock.json', 'package.json'], 'no station data (JSON) in a package');
+  assert.deepStrictEqual(tracked.filter((f) => f.endsWith('.json')).sort(), ['package-lock.json', 'package.json', 'src/streamdeck/manifest.json'], 'no station data (JSON) in a package; the manifest belongs to the StreamDeck plugin');
 });
 
 function installer(over = {}) {
