@@ -1,4 +1,5 @@
 'use strict';
+const BankLabels = require('../core/shared/BankLabels');
 const { EventEmitter } = require('node:events');
 const WebSocket = require('ws');
 const { applied, parseStatus, buttonsOf } = require('../core/exec/CommandBuilder');
@@ -319,10 +320,7 @@ class Dc3Connection extends EventEmitter {
     try {
       const res = await this.#get('/api/settings', REQUEST_TIMEOUT_MS);
       if (res.status !== 200) return null;
-      const s = JSON.parse(res.text);
-      if (!Array.isArray(s.titles) || !Array.isArray(s.labels)) return null;
-      this.labelCache = { titles: s.titles, labels: s.labels };
-      for (const k of ['virtual', 'bcd']) if (Array.isArray(s[k])) this.labelCache[k] = s[k]; // names of the extra keys, API 1.1
+      this.labelCache = BankLabels.checked(JSON.parse(res.text));
       return this.labelCache;
     } catch {
       return null;

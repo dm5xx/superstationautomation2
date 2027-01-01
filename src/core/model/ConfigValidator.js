@@ -1,6 +1,8 @@
 'use strict';
 const { Issues } = require('./Issues');
 const L = require('./Limits');
+const DeckArt = require('../shared/DeckArt');
+const ScheduleTimes = require('../shared/ScheduleTimes');
 
 const ID = /^[A-Za-z0-9_-]{1,40}$/;
 const HOST = /^[A-Za-z0-9.-]{1,253}$/;
@@ -29,6 +31,10 @@ class ConfigValidator {
     if (!is.object(config, '$')) return is.list;
     is.int(config.schemaVersion, 'schemaVersion', 1, Number.MAX_SAFE_INTEGER);
     const devices = this.#list(is, config.devices, 'devices', (d, p) => this.#device(is, d, p));
+    devices.forEach((d, i) => { // the same port twice: two names that switch the same antenna
+      const same = d && d.kind === 'ag' && devices.slice(0, i).find((x) => x && x.kind === 'ag' && x.agPort === d.agPort && x.port === d.port && String(x.host).toLowerCase() === String(d.host).toLowerCase());
+      if (same) is.add(`devices[${i}].agPort`, `port ${d.agPort === 2 ? 'B' : 'A'} of this Antenna Genius is "${same.name}" already`);
+    });
     const radios = this.#list(is, config.flexRadios, 'flexRadios', (r, p) => this.#radio(is, r, p));
     if (radios.length > L.MAX_FLEX_RADIOS) is.add('flexRadios', `at most ${L.MAX_FLEX_RADIOS} Flex radios`);
     const loggers = this.#list(is, config.loggers, 'loggers', (l, p) => this.#logger(is, l, p));
@@ -55,6 +61,7 @@ class ConfigValidator {
     if (is.object(config.settings, 'settings')) {
       is.bool(config.settings.updateCheck, 'settings.updateCheck');
       is.string(config.settings.stationRules, 'settings.stationRules', { max: L.MAX_STATION_RULES, allowEmpty: true });
+      if (is.string(config.settings.locator, 'settings.locator', { max: 6, allowEmpty: true }) && config.settings.locator && !ScheduleTimes.LOCATOR.test(config.settings.locator)) is.add('settings.locator', 'must be a locator such as JO62 or JO62qm');
       const net = config.settings.network; // optional (phase 6): where the server listens after the next start
       if (net !== undefined && is.object(net, 'settings.network')) {
         is.bool(net.lan, 'settings.network.lan');
@@ -73,7 +80,31 @@ class ConfigValidator {
     devices.forEach((d, i) => this.#deviceChains(is, d, `devices[${i}]`, buttons));
     const sources = { flex: ctx.radios, logger: new Set(loggers.filter((l) => l && typeof l.id === 'string').map((l) => l.id)) };
     this.#list(is, config.rules, 'rules', (rule, p) => this.#rule(is, rule, p, sources, buttonIds));
+    const schedules = this.#list(is, config.schedules, 'schedules', (s, p) => this.#schedule(is, s, p, buttonIds, config.settings));
+    if (schedules.length > L.MAX_SCHEDULES) is.add('schedules', `at most ${L.MAX_SCHEDULES} schedules`);
     return is.list;
+  }
+
+  /** See shared/ScheduleTimes.js; every field is always there, `kind` says which ones count. */
+  #schedule(is, s, p, buttonIds, settings) {
+    is.string(s.id, `${p}.id`, { pattern: ID });
+    is.string(s.name, `${p}.name`, { max: 60 });
+    is.bool(s.enabled, `${p}.enabled`);
+    is.bool(s.utc, `${p}.utc`);
+    if (is.string(s.buttonId, `${p}.buttonId`, { pattern: ID }) && !buttonIds.has(s.buttonId)) is.add(`${p}.buttonId`, `button "${s.buttonId}" does not exist`);
+    is.oneOf(s.kind, `${p}.kind`, ['weekly', 'once', 'sun']);
+    is.string(s.time, `${p}.time`, { pattern: /^([01]\d|2[0-3]):[0-5]\d$/ });
+    if (is.array(s.days, `${p}.days`)) {
+      if (s.days.some((d) => !Number.isInteger(d) || d < 0 || d > 6) || new Set(s.days).size !== s.days.length) is.add(`${p}.days`, 'must be days from 0 (Sunday) to 6');
+      else if (s.kind !== 'once' && !s.days.length) is.add(`${p}.days`, 'choose at least one day');
+    }
+    if (is.string(s.date, `${p}.date`, { max: 10, allowEmpty: s.kind !== 'once' }) && s.date) {
+      const t = /^\d{4}-\d{2}-\d{2}$/.test(s.date) ? new Date(`${s.date}T00:00:00Z`) : new Date(NaN);
+      if (Number.isNaN(t.getTime()) || t.toISOString().slice(0, 10) !== s.date) is.add(`${p}.date`, 'must be a date YYYY-MM-DD');
+    }
+    is.oneOf(s.event, `${p}.event`, ['rise', 'set']);
+    is.int(s.offsetMin, `${p}.offsetMin`, -L.MAX_SUN_OFFSET_MIN, L.MAX_SUN_OFFSET_MIN);
+    if (s.kind === 'sun' && !(settings && settings.locator)) is.add(`${p}.event`, 'needs your locator (sunrise and sunset depend on the place)');
   }
 
   assertValid(config) {
@@ -98,11 +129,14 @@ class ConfigValidator {
   #device(is, d, p) {
     is.string(d.id, `${p}.id`, { pattern: ID });
     is.string(d.name, `${p}.name`, { max: 60 });
-    is.oneOf(d.kind, `${p}.kind`, ['dc3']);
+    is.oneOf(d.kind, `${p}.kind`, ['dc3', 'ag']);
+    const ag = d.kind === 'ag'; // one port of a 4O3A Antenna Genius: relay n of its only bank = antenna n
     is.string(d.host, `${p}.host`, { pattern: HOST });
     is.int(d.port, `${p}.port`, 1, 65535);
-    is.oneOf(d.transport, `${p}.transport`, ['ws', 'http']);
-    is.int(d.banks, `${p}.banks`, 1, L.MAX_BANKS);
+    is.oneOf(d.transport, `${p}.transport`, ag ? ['tcp'] : ['ws', 'http']);
+    is.int(d.banks, `${p}.banks`, 1, ag ? 1 : L.MAX_BANKS);
+    if (ag) is.int(d.agPort, `${p}.agPort`, 1, 2);
+    else if (d.agPort !== undefined) is.add(`${p}.agPort`, 'is only for an Antenna Genius');
     is.oneOf(d.txSource, `${p}.txSource`, ['none', 'ptt']);
     is.int(d.holdMs, `${p}.holdMs`, 0, L.MAX_HOLD_MS);
     is.int(d.heartbeatMs, `${p}.heartbeatMs`, L.MIN_HEARTBEAT_MS, L.MAX_HEARTBEAT_MS);
@@ -110,6 +144,7 @@ class ConfigValidator {
     is.int(d.offlineAfterMs, `${p}.offlineAfterMs`, 0, L.MAX_TIMEOUT_MS);
     this.#pos(is, d.pos, `${p}.pos`);
     if (is.bool(d.simulated, `${p}.simulated`) && d.simulated) {
+      if (ag) is.add(`${p}.simulated`, 'the built-in simulator has no Antenna Genius');
       if (d.host !== L.SIM_HOST) is.add(`${p}.host`, `a simulated device runs on ${L.SIM_HOST}`);
       if (Number.isInteger(d.banks) && d.banks > L.MAX_SIM_BANKS) is.add(`${p}.banks`, `a simulated device has at most ${L.MAX_SIM_BANKS} banks`);
     }
@@ -267,6 +302,10 @@ class ConfigValidator {
     is.string(b.alt, `${p}.alt`, { max: 200, allowEmpty: true });
     if (is.object(b.style, `${p}.style`)) {
       for (const k of ['accent', 'bg', 'fg']) is.string(b.style[k], `${p}.style.${k}`, { pattern: COLOR });
+    }
+    if (b.deck !== undefined && is.object(b.deck, `${p}.deck`)) { // optional: how the key on a StreamDeck looks
+      is.string(b.deck.text, `${p}.deck.text`, { max: L.MAX_DECK_TEXT, allowEmpty: true });
+      is.oneOf(b.deck.icon, `${p}.deck.icon`, ['', 'none', ...DeckArt.ICONS]); // '' = chosen from the title
     }
     if (is.array(b.steps, `${p}.steps`)) {
       if (b.steps.length === 0) is.add(`${p}.steps`, 'needs at least one step');

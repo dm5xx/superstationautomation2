@@ -20,7 +20,7 @@ class DiscoveryDialog {
     const msg = el('div', { className: 'msg' });
     const dlg = el('dialog', { className: 'wide', id: 'discDialog' },
       el('h2', { textContent: 'Find devices' }),
-      el('p', { className: 'l', textContent: 'Listens about 5 s: DeviceClass3 / qro.cz controllers that announce themselves by mDNS or send the UDP status beacon (port 3334, switch it on in the device). Devices that do neither are entered by hand.' }),
+      el('p', { className: 'l', textContent: 'Listens about 5 s: DeviceClass3 / qro.cz controllers that announce themselves by mDNS or send the UDP status beacon (port 3334, switch it on in the device), and the Antenna Genius. Devices that do neither are entered by hand.' }),
       el('label', { className: 'chk' }, flex, 'Also FlexRadio (UDP 4992). On some Windows PCs this can disturb a running SmartSDR.'),
       el('div', { className: 'row' }, go, close), msg, out);
     document.body.append(dlg);
@@ -33,7 +33,7 @@ class DiscoveryDialog {
       out.replaceChildren();
       try {
         const res = await Api.post('/api/discovery/scan', { flex: flex.checked });
-        msg.textContent = res.dc3.length || res.flex.length ? '' : 'Nothing found.';
+        msg.textContent = res.dc3.length || res.ag.length || res.flex.length ? '' : 'Nothing found.';
         out.replaceChildren(...this.#results(res, dlg));
       } catch (e) {
         msg.className = 'msg err';
@@ -64,6 +64,16 @@ class DiscoveryDialog {
         return row;
       }))));
     }
+    if (res.ag.length) {
+      parts.push(el('h2', { textContent: 'Antenna Genius' }), el('table', {}, el('tbody', {}, ...res.ag.map((a) => {
+        const row = el('tr', {}, el('td', { textContent: a.name }), el('td', { className: 'br', textContent: `${a.host}:${a.port}` }),
+          el('td', { textContent: [`port ${a.agPort === 2 ? 'B' : 'A'}`, a.version && `firmware ${a.version}`, a.serial].filter(Boolean).join(' · ') }),
+          el('td', { className: 'w1' }, a.configured ? known(a.configured)
+            : add('Add', () => this.devicesCard.add({ kind: 'ag', name: a.name, host: a.host, port: a.port, agPort: a.agPort }))));
+        row.dataset.found = a.name;
+        return row;
+      }))));
+    }
     if (res.flex.length) {
       parts.push(el('h2', { textContent: 'FlexRadio' }), el('table', {}, el('tbody', {}, ...res.flex.map((f) => {
         const row = el('tr', {}, el('td', { textContent: f.name }), el('td', { className: 'br', textContent: `${f.host}:${f.port}` }),
@@ -79,7 +89,7 @@ class DiscoveryDialog {
   }
 }
 
-/** Settings > StreamDeck and scripts: an example address for every action of /execute. */
+/** Settings > Scripts and other programs: an example address for every action of /execute. */
 const EXECUTE_CALLS = [
   { text: 'Press a button', query: ['command=<button title or id>'] },
   { text: 'Load a snapshot', query: ['snapshot=<name>', 'snapshot=<name>&reachable=1'], note: 'reachable=1: switch only the reachable devices' },

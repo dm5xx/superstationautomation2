@@ -29,6 +29,7 @@ async function main() {
     restart: selfUpdate || process.env.SSA_RESTART === '1' ? () => stop(EXIT_RESTART) : null,
     scanner: new UdpDiscovery({
       beaconPort: Number(process.env.SSA_BEACON_PORT) || 3334, flexPort: Number(process.env.SSA_FLEX_DISCOVERY_PORT) || 4992,
+      agPort: Number(process.env.SSA_AG_DISCOVERY_PORT) || 9007,
     }),
   });
   const { host, port } = await app.start(process.env);

@@ -35,7 +35,7 @@
  * @property {{bank:number, mask:number, value:number, buttons?:boolean, not?:boolean}} expect  status that proves the
  *                               command was applied (buttons: compared with the virtual buttons; not: must differ)
  *
- * @typedef {object} IDeviceConnection  one DC3 / qro.cz controller (EventEmitter)
+ * @typedef {object} IDeviceConnection  one DC3 / qro.cz controller, or one port of an Antenna Genius (EventEmitter)
  * @property {() => void} start
  * @property {() => Promise<void>} close
  * @property {boolean} online    reachable: WebSocket open (heartbeat answered) or HTTP Get/ answered (fewer than
@@ -43,13 +43,15 @@
  * @property {boolean} checked   false until the first verdict (online, or failLimit misses): "connecting"
  * @property {boolean} linked    WebSocket open: PTT pushes arrive (TX source "ptt" needs it)
  * @property {number|null} latencyMs  round trip of the last heartbeat ("G" -> status) or HTTP Get/
- * @property {'ws'|'http'|'http-fallback'|null} via  path commands take now (null = offline)
+ * @property {'ws'|'http'|'http-fallback'|'tcp'|null} via  path commands take now (null = offline)
  * @property {DeviceStatus|null} status  last known status
  * @property {string|null|undefined} apiVersion  DC3 API version from /ESPStatus ("1.0"); null = firmware before API
  *                               1.0; undefined = not known yet (exec/Dc3ApiVersion)
+ * @property {{version:string|null, state:string, text:string}|null} [api]  ready verdict of a device that is no DC3 board
  * @property {(cmd:Dc3Command) => Promise<{status:DeviceStatus, via:string}>} switch  resolves only when a status
  *                               shows cmd.expect; via = 'ws' | 'http' | 'http-fallback' (WebSocket down)
- * @property {() => Promise<{titles:string[], labels:string[][][], virtual?:object[][], bcd?:object[][]}|null>} labels
+ * @property {() => Promise<{titles:string[], labels:string[][][], virtual?:object[][], bcd?:object[][],
+ *                               pins?:number[]}|null>} labels  (pins: the relays that exist; missing = all 16)
  *                               caesar /api/settings (virtual / bcd: only when the device has some), else null
  * events: 'status' (DeviceStatus), 'online' (bool), 'link' (bool), 'ptt' ({bank, on}), 'health' (latency changed)
  *

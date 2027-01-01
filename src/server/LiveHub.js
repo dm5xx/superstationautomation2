@@ -1,5 +1,5 @@
 'use strict';
-const { WebSocketServer } = require('ws');
+const { HttpError } = require('./Router');
 const { loggerState } = require('./LoggerRoutes');
 
 const PATH = '/live';
@@ -18,17 +18,19 @@ const MAX_MESSAGE_BYTES = 1024; // the browser only sends 'ping'
  * txSources {sources}, flex {radio}, run {run, queued}, warning {text}, notice {text}, config {revision}, update {update}
  * (UpdateChecker state; hello carries it as `update`), loggers {loggers} (loggerState; in hello too).
  * buttons {buttons: {blocked, active}} (gray with a reason / lit, see ButtonStates; in hello too).
+ * schedules {schedules: {zone, schedules, countdowns}} (Scheduler.state; in hello too).
  * A radio carries `rule` {fired, pending, slices} (rule ids, see FrequencyRuleEngine.current).
  */
 class LiveHub {
   /**
-   * @param {{httpServer:import('./HttpServer').HttpServer, devices:object, radios:object, rules:object,
+   * @param {{httpServer:import('./HttpServer').HttpServer, sockets:import('./WebSockets').WebSockets, devices:object, radios:object, rules:object,
    *          guard:object, engine:object, config:object, updates?:object, log?:(m:string)=>void}} deps
    */
-  constructor({ httpServer, devices, radios, programs, rules, loggers, loggerRules, guard, engine, config, updates = null, simulator = null, watch = null, buttonStates = null, log = () => {} }) {
+  constructor({ httpServer, sockets, devices, radios, programs, rules, loggers, loggerRules, guard, engine, config, updates = null, simulator = null, watch = null, buttonStates = null, scheduler = null, log = () => {} }) {
     this.updates = updates;
     this.simulator = simulator;
     this.buttonStates = buttonStates;
+    this.scheduler = scheduler;
     this.http = httpServer;
     this.devices = devices;
     this.radios = radios;
@@ -41,8 +43,7 @@ class LiveHub {
     this.config = config;
     this.log = log;
     this.clients = new Map(); // ws -> sid
-    this.wss = new WebSocketServer({ noServer: true, maxPayload: MAX_MESSAGE_BYTES });
-    httpServer.server.on('upgrade', (req, socket, head) => this.#upgrade(req, socket, head));
+    sockets.add(PATH, { maxPayload: MAX_MESSAGE_BYTES, admit: (req) => this.#admit(req), open: (ws, sid) => this.#accept(ws, sid) });
     devices.on('device', (device) => this.broadcast({ type: 'device', device }));
     guard.on('change', (id, state) => this.broadcast({ type: 'tx', id, state }));
     guard.on('sources', (sources) => this.broadcast({ type: 'txSources', sources }));
@@ -61,37 +62,19 @@ class LiveHub {
       watch.on('notice', (text) => this.broadcast({ type: 'notice', text }));
     }
     if (buttonStates) buttonStates.on('change', (buttons) => this.broadcast({ type: 'buttons', buttons }));
+    if (scheduler) {
+      scheduler.on('state', (schedules) => this.broadcast({ type: 'schedules', schedules }));
+      scheduler.on('warning', (text) => this.broadcast({ type: 'warning', text }));
+    }
     if (simulator) simulator.on('state', (state) => this.broadcast({ type: 'simulator', simulator: state }));
     this.unsubscribeConfig = config.onChange((_cfg, revision) => this.broadcast({ type: 'config', revision }));
     this.recheck = setInterval(() => this.#recheck(), RECHECK_MS);
   }
 
-  #upgrade(req, socket, head) {
-    const url = new URL(req.url, 'http://localhost');
-    if (url.pathname !== PATH) {
-      socket.destroy();
-      return;
-    }
-    socket.on('error', () => {});
-    const origin = req.headers.origin;
+  #admit(req) {
     const { sid, user } = this.http.userOf(req);
-    if (origin && !this.#sameHost(origin, req.headers.host)) return this.#refuse(socket, 403, 'Forbidden');
-    if (!user) return this.#refuse(socket, 401, 'Unauthorized');
-    this.wss.handleUpgrade(req, socket, head, (ws) => this.#accept(ws, sid));
-    return undefined;
-  }
-
-  #sameHost(origin, host) {
-    try {
-      return new URL(origin).host === host;
-    } catch {
-      return false; // "null" or garbage
-    }
-  }
-
-  #refuse(socket, code, text) {
-    socket.write(`HTTP/1.1 ${code} ${text}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
-    socket.destroy();
+    if (!user) throw new HttpError(401, 'Unauthorized');
+    return sid;
   }
 
   #accept(ws, sid) {
@@ -105,6 +88,7 @@ class LiveHub {
       loggers: loggerState(this.loggers, this.loggerRules), queued: this.engine.queued, revision: this.config.revision, update: this.updates ? this.updates.state() : null,
       buttons: this.buttonStates ? this.buttonStates.state() : null,
       simulator: this.simulator ? this.simulator.state() : null,
+      schedules: this.scheduler ? this.scheduler.state() : null,
     });
   }
 
@@ -158,7 +142,6 @@ class LiveHub {
     this.unsubscribeConfig();
     for (const ws of this.clients.keys()) ws.terminate();
     this.clients.clear();
-    this.wss.close();
   }
 }
 

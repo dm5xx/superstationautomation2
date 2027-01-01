@@ -10,8 +10,9 @@ const LOG_EVENT = {
   'flex-program': 'Flex rules follow a program', 'flex-service': 'Flex radio in / out of service', restore: 'backup restored',
   'device-offline': 'device offline', 'device-online': 'device back online', 'device-transport': 'device transport',
   'device-api': 'unknown device API',
+  'schedule-missed': 'timetable: missed', 'schedule-failed': 'timetable: not pressed', countdown: 'countdown',
 };
-const LOG_SOURCE = { execute: 'via /execute', offline: 'offline chain', online: 'online chain' };
+const LOG_SOURCE = { execute: 'via /execute', offline: 'offline chain', online: 'online chain', schedule: 'timetable', streamdeck: 'StreamDeck' };
 const LOG_VIA = { 'http-fallback': 'WebSocket down, commands via HTTP fallback', ws: 'WebSocket back' };
 
 class LogView {

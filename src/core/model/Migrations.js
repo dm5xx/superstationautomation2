@@ -29,7 +29,7 @@ class Migrations {
   }
 }
 
-const CONFIG_VERSION = 10;
+const CONFIG_VERSION = 11;
 /** The dashboard every station starts with; there is always at least one. */
 const MAIN_DASHBOARD = Object.freeze({ id: 'main', name: 'Main' });
 /** Contest loggers (N1MM format over UDP): off until the admin switches the listening on. */
@@ -103,6 +103,8 @@ const configMigrations = new Migrations('config', CONFIG_VERSION, {
     groups: (doc.groups || []).map((g) => ({ dashboardId: MAIN_DASHBOARD.id, ...g })),
     settings: { stationRules: '', ...(doc.settings || {}) },
   }),
+  // v11 (schedules, user decisions 2027-01-01): buttons pressed by the clock; settings.locator for sunrise and sunset
+  10: (doc) => ({ ...doc, schedules: doc.schedules || [], settings: { locator: '', ...(doc.settings || {}) } }),
 });
 const usersMigrations = new Migrations('users', USERS_VERSION, {
   // v2 (custom dashboards): the dashboard a user sees after the login, null = none
@@ -112,9 +114,9 @@ const snapshotMigrations = new Migrations('snapshot', SNAPSHOT_VERSION);
 
 function emptyConfig() {
   return {
-    schemaVersion: CONFIG_VERSION, devices: [], flexRadios: [], loggers: [], rules: [], buttons: [],
+    schemaVersion: CONFIG_VERSION, devices: [], flexRadios: [], loggers: [], rules: [], buttons: [], schedules: [],
     dashboards: [{ ...MAIN_DASHBOARD }], groups: [],
-    settings: { updateCheck: true, stationRules: '', logger: { ...LOGGER_DEFAULTS }, simulator: { controlPort: SIM_CONTROL_PORT }, notifications: { webhooks: [] } },
+    settings: { updateCheck: true, stationRules: '', locator: '', logger: { ...LOGGER_DEFAULTS }, simulator: { controlPort: SIM_CONTROL_PORT }, notifications: { webhooks: [] } },
   };
 }
 

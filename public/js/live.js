@@ -7,7 +7,7 @@ const fmtMHz = (hz) => (Number.isInteger(hz) ? (hz / 1e6).toFixed(6).replace(/(\
 /**
  * Store + /live client. Events (CustomEvent, detail): 'link' (state 'online'|'connecting'|'offline'),
  * 'devices' (devices or TX states changed), 'radios', 'runs', 'run' (run), 'warning' (text), 'notice' (text), 'config' (config),
- * 'buttons' (blocked / active buttons), 'loggers' (contest loggers changed), 'loggedout', 'update' (UpdateChecker state), 'simulator' (built-in simulator state).
+ * 'schedules' (timetable, countdowns), 'buttons' (blocked / active buttons), 'loggers' (contest loggers changed), 'loggedout', 'update' (UpdateChecker state), 'simulator' (built-in simulator state).
  */
 class Live extends EventTarget {
   constructor() {
@@ -21,6 +21,7 @@ class Live extends EventTarget {
     this.buttons = { blocked: {}, active: [] }; // blocked: id -> {text, pin?}, the chain would fail now; active: ids, relays are as the chain leaves them
     this.simulator = null; // {status, controlUrl, error, devices, radios}
     this.loggers = { state: null, at: 0 }; // contest loggers: LoggerRegistry.state() with rules, and when it came (Date.now)
+    this.schedules = { zone: 'UTC', schedules: [], countdowns: [], missedCountdowns: [] }; // Scheduler.state() of the server: next times in ms
     this.config = null;
     this.revision = null;
     this.ws = null;
@@ -107,14 +108,14 @@ class Live extends EventTarget {
   linkState(id) {
     const i = this.devices.get(id);
     if (!i || i.reach === 'connecting') return { cls: 'connecting', text: 'connecting', title: 'no answer yet', online: false };
-    if (!i.online) return { cls: 'disconnected', text: 'offline', title: 'neither the WebSocket nor HTTP Get/ answers', online: false };
+    if (!i.online) return { cls: 'disconnected', text: 'offline', title: i.kind === 'ag' ? 'the Antenna Genius does not answer (see the log of SSA²)' : 'neither the WebSocket nor HTTP Get/ answers', online: false };
     const ms = Number.isFinite(i.latencyMs) ? ` · ${i.latencyMs} ms` : '';
     const api = i.api ? `; ${i.api.text}` : '';
     const odd = i.api && i.api.state === 'unknown-major' ? ` · API ${i.api.version}?` : '';
     if (i.via === 'http-fallback') {
       return { cls: 'connecting', text: `HTTP fallback${ms}${odd}`, title: `WebSocket down: commands go via HTTP, PTT pushes are missing${api}`, online: true };
     }
-    return { cls: odd ? 'connecting' : 'connected', text: `online${ms}${odd}`, title: `online via ${i.via === 'http' ? 'HTTP' : 'WebSocket'}${ms ? `, latency${ms.slice(2)}` : ''}${api}`, online: true };
+    return { cls: odd ? 'connecting' : 'connected', text: `online${ms}${odd}`, title: `online via ${{ http: 'HTTP', tcp: 'TCP' }[i.via] || 'WebSocket'}${ms ? `, latency${ms.slice(2)}` : ''}${api}`, online: true };
   }
 
   /** True when the device has a TX source (own PTT or a Flex of a rule chain): it can be blocked. */
@@ -191,9 +192,12 @@ class Live extends EventTarget {
         if (m.update) this.emit('update', m.update);
         this.simulator = m.simulator || null;
         this.emit('simulator', this.simulator);
+        if (m.schedules) this.schedules = m.schedules;
+        this.emit('schedules');
         if (m.revision !== this.revision) this.loadConfig().catch(() => {});
         break;
       case 'device':
+        if (m.device.online && !(this.devices.get(m.device.id) || {}).online) DeviceLabels.refresh(m.device.id);
         this.devices.set(m.device.id, m.device);
         this.emit('devices');
         break;
@@ -208,6 +212,10 @@ class Live extends EventTarget {
       case 'flex':
         this.radios.set(m.radio.id, m.radio);
         this.emit('radios');
+        break;
+      case 'schedules':
+        this.schedules = m.schedules;
+        this.emit('schedules');
         break;
       case 'loggers':
         this.loggers = { state: m.loggers, at: Date.now() };

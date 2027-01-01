@@ -3,6 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
 const { createApp } = require('../src/app/App');
+const { byteRange } = require('../src/server/HttpServer');
 const { validConfig, tempDir, client } = require('./fixtures');
 
 async function startApp(t) {
@@ -46,6 +47,42 @@ test('roles: operator reads config but cannot change it or manage users', async 
   assert.strictEqual((await admin.call('DELETE', '/api/users/op')).status, 204);
   assert.strictEqual((await op.call('GET', '/api/config')).status, 401);
   assert.strictEqual((await admin.call('DELETE', '/api/users/admin')).status, 409, 'last admin stays');
+});
+
+test('byteRange: one range, open ends, outside the file; anything else is ignored', () => {
+  assert.deepStrictEqual(byteRange('bytes=0-', 10), { start: 0, end: 9 });
+  assert.deepStrictEqual(byteRange('bytes=2-4', 10), { start: 2, end: 4 });
+  assert.deepStrictEqual(byteRange('bytes=2-99', 10), { start: 2, end: 9 });
+  assert.deepStrictEqual(byteRange('bytes=-3', 10), { start: 7, end: 9 });
+  assert.deepStrictEqual(byteRange('bytes=-99', 10), { start: 0, end: 9 });
+  assert.strictEqual(byteRange('bytes=10-', 10), false);
+  assert.strictEqual(byteRange('bytes=-0', 10), false);
+  assert.strictEqual(byteRange('bytes=0-', 0), false);
+  for (const h of [undefined, '', 'bytes=-', 'bytes=4-2', 'bytes=0-1,3-4', 'items=0-1']) assert.strictEqual(byteRange(h, 10), null, String(h));
+});
+
+test('static files: parts of a file (a browser seeks in a film)', async (t) => {
+  const { base } = await startApp(t);
+  const get = (range, method = 'GET') => fetch(`${base}/manual/README.md`, { method, headers: range ? { Range: range } : {} });
+  const whole = Buffer.from(await (await get()).arrayBuffer());
+  const part = await get('bytes=5-9');
+  assert.strictEqual(part.status, 206);
+  assert.strictEqual(part.headers.get('content-range'), `bytes 5-9/${whole.length}`);
+  assert.strictEqual(part.headers.get('content-length'), '5');
+  assert.deepStrictEqual(Buffer.from(await part.arrayBuffer()), whole.subarray(5, 10));
+  const outside = await get(`bytes=${whole.length}-`);
+  assert.strictEqual(outside.status, 416);
+  assert.strictEqual(outside.headers.get('content-range'), `bytes */${whole.length}`);
+  const etag = part.headers.get('etag');
+  const ask = async (headers) => (await fetch(`${base}/manual/README.md`, { headers })).status;
+  assert.strictEqual(await ask({ 'If-None-Match': `"x", W/${etag}` }), 304);
+  assert.strictEqual(await ask({ 'If-None-Match': '"x"' }), 200);
+  assert.strictEqual(await ask({ Range: 'bytes=5-9', 'If-Range': etag }), 206);
+  assert.strictEqual(await ask({ Range: 'bytes=5-9', 'If-Range': '"older"' }), 200, 'another file: the whole one');
+  const head = await get('bytes=5-9', 'HEAD');
+  assert.strictEqual(head.status, 200);
+  assert.strictEqual(head.headers.get('accept-ranges'), 'bytes');
+  assert.strictEqual(head.headers.get('content-length'), String(whole.length));
 });
 
 test('config: save with revision, validation issues, conflict', async (t) => {

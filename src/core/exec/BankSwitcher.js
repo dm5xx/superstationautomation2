@@ -23,6 +23,25 @@ class BankSwitcher {
   }
 
   /**
+   * Why a click on a relay of the device would be refused now, without doing anything (the StreamDeck shows it on the key).
+   * @returns {{text:string, code:'offline'|'maintenance'|'busy'|'tx'|'override', state?:string}|null} 'override': refused
+   *   until the user confirms
+   */
+  refusal(deviceId) {
+    const device = this.config.get().devices.find((d) => d.id === deviceId);
+    const name = device ? device.name : deviceId;
+    const info = this.devices.info(deviceId);
+    if (!info || !info.online) return { code: 'offline', text: `${name} is not connected` };
+    const maintenance = this.engine.maintenanceReason();
+    if (maintenance) return { code: 'maintenance', text: maintenance };
+    const busy = this.engine.runOn(deviceId);
+    if (busy) return { code: 'busy', text: `${name} is switched by the running chain "${busy}"; wait or stop it` };
+    const state = this.guard.state(deviceId);
+    if (state === 'tx' || state === 'hold') return { code: 'tx', state, text: `${name} ${TX_TEXT[state]}: not switched` };
+    return state === 'unknown' ? { code: 'override', state, text: `${name} ${TX_TEXT.unknown}` } : null;
+  }
+
+  /**
    * @param {string} deviceId
    * @param {{bank:number, pin?:number, button?:number, group?:number, code?:number, on?:boolean, value?:number}} req
    *   pin + on = one relay, button + on = virtual button, group + code + on = BCD code, value = whole bank
@@ -34,24 +53,19 @@ class BankSwitcher {
     if (!device) throw new NotFoundError(`device "${deviceId}" does not exist`);
     const step = this.#step(req, device);
     const command = stepCommand(step);
+    const refuse = (no) => { const { text, ...extra } = no; throw new RefusedError(text, extra); };
+    const no = this.refusal(deviceId);
+    if (no && no.code === 'offline') refuse(no);
     const info = this.devices.info(deviceId);
-    if (!info || !info.online) throw new RefusedError(`${device.name} is not connected`, { code: 'offline' });
     const problem = info.status ? keyProblem(step, info) : '';
     if (problem) throw new RefusedError(problem, { code: 'unsupported' });
-    this.engine.assertNoMaintenance(`Bank view: ${device.name}`);
+    this.engine.assertNoMaintenance(`Bank view: ${device.name}`); // logs it
+    if (no && !(no.code === 'override' && override)) refuse(no);
+    const overridden = Boolean(no);
     const notBusy = () => {
-      const busy = this.engine.runOn(deviceId);
-      if (busy) throw new RefusedError(`${device.name} is switched by the running chain "${busy}"; wait or stop it`, { code: 'busy' });
+      const now = this.refusal(deviceId);
+      if (now && now.code === 'busy') refuse(now);
     };
-    notBusy();
-    const state = this.guard.state(deviceId);
-    if (state === 'tx' || state === 'hold') {
-      throw new RefusedError(`${device.name} ${TX_TEXT[state]}: not switched`, { code: 'tx', state });
-    }
-    if (state === 'unknown' && !override) {
-      throw new RefusedError(`${device.name} ${TX_TEXT.unknown}`, { code: 'override', state });
-    }
-    const overridden = state === 'unknown';
     if (overridden) this.#log({ event: 'override', user, device: deviceId, reason: `bank view: ${command.ws}` });
     const r = await this.guard.switch(deviceId, command, {
       mayOverride: () => overridden,

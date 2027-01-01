@@ -50,7 +50,7 @@ function newAddresses(cfg, f) {
  */
 function checkParts(cfg, f, deviceIds, radioIds) {
   return new ConfigValidator().validate({
-    ...cfg, schemaVersion: CONFIG_VERSION, dashboards: f.dashboards, groups: f.groups, rules: [], buttons: f.buttons,
+    ...cfg, schemaVersion: CONFIG_VERSION, dashboards: f.dashboards, groups: f.groups, rules: [], schedules: [], buttons: f.buttons,
     devices: deviceIds.map((id) => ({ id, banks: L.MAX_BANKS })), flexRadios: radioIds.map((id) => ({ id })),
   }).filter((x) => /^(buttons|groups|dashboards)\b/.test(x.path));
 }
@@ -62,7 +62,7 @@ function checkParts(cfg, f, deviceIds, radioIds) {
 function checkFile(cfg, f) {
   const own = new Set(f.buttons.map((b) => b.id));
   const issues = new ConfigValidator().validate({
-    ...cfg, schemaVersion: CONFIG_VERSION, dashboards: f.dashboards, groups: f.groups, rules: f.rules,
+    ...cfg, schemaVersion: CONFIG_VERSION, dashboards: f.dashboards, groups: f.groups, rules: f.rules, schedules: [],
     buttons: [...f.buttons, ...cfg.buttons.filter((b) => !own.has(b.id))],
     devices: cfg.devices.map((d) => ({ ...d, offlineButtonId: null, onlineButtonId: null })),
   });
@@ -89,9 +89,9 @@ function matchButtons(old, buttons) {
   return out;
 }
 
-/** What presses button `id` without a person: rules that are on, offline / online chains of devices. */
+/** What presses button `id` without a person: rules and schedules that are on, offline / online chains of devices. */
 function pressedBy(cfg, id) {
-  return usersOf({ devices: cfg.devices, rules: cfg.rules.filter((r) => r.enabled) }, [id]);
+  return usersOf({ devices: cfg.devices, rules: cfg.rules.filter((r) => r.enabled), schedules: cfg.schedules.filter((s) => s.enabled) }, [id]);
 }
 
 /**

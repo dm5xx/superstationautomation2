@@ -10,7 +10,8 @@ Only admins see the **Settings** tab. It holds everything that sets up your stat
 | Devices | relay boards | [Devices and the bank view](devices.md) |
 | Users | who may log in and what they may do | below |
 | Remote access | SSA² from anywhere over the Caesar Portal | [Remote control](remote-control.md#remote-access-over-the-caesar-portal) |
-| StreamDeck and scripts | Addresses for other programs | [Remote control](remote-control.md#streamdeck-and-scripts) |
+| StreamDeck | Your dashboards on the keys of a StreamDeck | [StreamDeck](streamdeck.md) |
+| Scripts and other programs | Addresses for other programs | [Remote control](remote-control.md#scripts-and-other-programs) |
 | Notifications | messages to Slack, Discord, Home Assistant | [When a device goes offline](connection-watch.md) |
 | Backup, Export and import, Clone, Reset, Audit log | keep and move your data | [Backups](backup-and-data.md) |
 | Network | access from other computers | below |
@@ -23,13 +24,15 @@ Every change is saved at once; there is no extra "save all" button.
 
 ## Users and roles
 
+[Video: Who may do what in SSA²](video/users.en.webm)
+
 ![The list of users](img/users-card.png)
 
 There are two **roles**:
 
 - **Admin** may do everything.
-- **Operator** may run the station: press buttons, switch relays, save and load snapshots, switch the Flex rules on
-  and off, answer the TX question, use the emergency stop and move the boxes of the overview. An operator cannot
+- **Operator** may run the station: press buttons, switch relays, save and load snapshots, switch the Flex rules and
+  the entries of the timetable on and off, start countdowns, answer the TX question, use the emergency stop and move the boxes of the overview. An operator cannot
   change the setup, users, remote access or backups.
 
 To add a user, type a name and a password (at least 8 characters), pick the role and click **Create**. In the list
@@ -80,6 +83,8 @@ When a new version knows additional settings, SSA² adds them to your data with 
 first ([automatic backups](backup-and-data.md#automatic-backups)).
 
 ## The log
+
+[Video: Read the diary of SSA²](video/log.en.webm)
 
 The **Log** tab shows what SSA² did, one day at a time. The last 10 days are kept.
 

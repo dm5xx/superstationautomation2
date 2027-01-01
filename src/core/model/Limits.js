@@ -16,6 +16,7 @@ module.exports = Object.freeze({
   MAX_TIMEOUT_MS: 3600000,
   MIN_INTERVAL_MS: 100,
   MAX_STEPS: 200,
+  MAX_DECK_TEXT: 24, // characters of button.deck.text: a key of a StreamDeck shows no more
   MAX_BODY: 100000,
   MAX_HZ: 100000000,
   MIN_HEARTBEAT_MS: 1000,
@@ -24,5 +25,9 @@ module.exports = Object.freeze({
   MAX_WEBHOOKS: 20,
   MAX_STATION_RULES: 20000, // characters of settings.stationRules (Markdown for the AI assistant)
   MAX_LOGGERS: 8,
+  MAX_SCHEDULES: 100,
+  MAX_SUN_OFFSET_MIN: 180,
+  MAX_COUNTDOWNS: 20,
+  MAX_COUNTDOWN_MIN: 1440,
   MAX_FLEX_RADIOS: 8, // user decision 2026-12-28; the number of listener rules has no limit
 });

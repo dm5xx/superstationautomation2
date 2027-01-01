@@ -79,6 +79,10 @@ const DeviceLabels = {
     if (onLoaded && this.waiting.has(id)) this.waiting.get(id).push(onLoaded);
     return this.peek(id);
   },
+  /** The device is online again, maybe with other names or as another port: ask once more. */
+  refresh(id) {
+    if (this.map.get(id) !== 'loading') this.map.delete(id);
+  },
   peek(id) {
     const l = this.map.get(id);
     return l === 'loading' || l === undefined ? null : l;
@@ -175,23 +179,7 @@ const Toast = {
 const Color = {
   PALETTE: ['#32cd32', '#ffb347', '#d4af37', '#4da6ff', '#1f51ff', '#ff3b3b', '#dc143c', '#b266ff', '#00c8c8', '#808080'],
   BG: ['#24272d', '#1a1c20', '#000000', '#2b3a2b', '#3a2b2b', '#2b2f3a', '#ffffff'],
-  luminance(hex) {
-    const n = parseInt(hex.slice(1), 16);
-    const ch = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => {
-      const c = v / 255;
-      return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-    });
-    return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2];
-  },
-  ratio(a, b) {
-    const [x, y] = [Color.luminance(a), Color.luminance(b)].sort((p, q) => q - p);
-    return (x + 0.05) / (y + 0.05);
-  },
-  /** Text color actually used on `bg`: `fg` when readable (>= 4.5), else black or white, whichever reads better. */
-  readable(fg, bg) {
-    if (Color.ratio(fg, bg) >= 4.5) return fg;
-    return Color.ratio('#000000', bg) >= Color.ratio('#ffffff', bg) ? '#000000' : '#ffffff';
-  },
+  ...Contrast,
   /** Sets the CSS variables of a dashboard button (CSP: no style attribute, CSSOM is allowed). */
   apply(node, style) {
     node.style.setProperty('--accent', style.accent);
@@ -209,12 +197,8 @@ function idFrom(name, taken, fallback = 'item') {
   for (let i = 2; ; i++) if (!set.has(`${base}-${i}`)) return `${base}-${i}`;
 }
 
-/** Pin label from caesar /api/settings labels (array of lines or text); '' when unknown. */
-function pinLabelText(labels, bank, pin) {
-  const l = labels && Array.isArray(labels.labels) && labels.labels[bank] ? labels.labels[bank][pin] : null;
-  if (Array.isArray(l)) return l.filter(Boolean).join(' ');
-  return typeof l === 'string' ? l : '';
-}
+/** Names stored in a caesar board (shared with the server). */
+const { pinLabelText, virtualButtons, bcdGroups, buttonLabelText, codeLabelText } = BankLabels;
 
 /**
  * Names for StepText: devices, radios and what is loaded of the relay names. `deviceOf` / `radioOf` = id here for the id in
@@ -231,28 +215,6 @@ const stationNames = (live, deviceOf = (id) => id, radioOf = (id) => id) => {
     codeLabel: (dev, bank, group, code) => codeLabelText(labels(dev), bank, group, code),
   };
 };
-
-/** Two-line caesar label as one text. */
-const labelText = (lines) => (Array.isArray(lines) ? lines.filter(Boolean).join(' ') : '');
-
-/** Virtual buttons of a bank from the labels: [{index, text}]; empty when the device has none. */
-function virtualButtons(labels, bank) {
-  const list = (labels && labels.virtual && labels.virtual[bank]) || [];
-  return list.map((v, index) => ({ index, text: labelText(v.label) }));
-}
-
-/** BCD groups of a bank from the labels: [{group, title, codes:[{code, text}]}]; empty when the device has none. */
-function bcdGroups(labels, bank) {
-  const list = (labels && labels.bcd && labels.bcd[bank]) || [];
-  return list.map((g) => ({ group: g.group, title: g.title || `BCD group ${g.group}`, codes: g.codes.map(([code, ...lines]) => ({ code, text: labelText(lines) })) }));
-}
-
-const buttonLabelText = (labels, bank, button) => { const v = virtualButtons(labels, bank)[button]; return v ? v.text : ''; };
-function codeLabelText(labels, bank, group, code) {
-  const g = bcdGroups(labels, bank).find((x) => x.group === group);
-  const c = g && g.codes.find((x) => x.code === code);
-  return c ? c.text : '';
-}
 
 /** Label + input for forms built in code; `help` = key of a help text (public/js/help.js) shown as "?" icon. */
 function field(label, input, help = null) {

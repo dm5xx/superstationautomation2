@@ -1,4 +1,7 @@
 'use strict';
+/** Icons of a StreamDeck key (DeckArt.ICONS) with their names in the editor. */
+const DECK_ICONS = [['', 'Icon: by itself'], ['none', 'No icon'], ['ant', 'Antenna'], ['beam', 'Beam'], ['amp', 'Amplifier'], ['filter', 'Filter'], ['rotor', 'Rotator'],
+  ['radio', 'Radio'], ['power', 'Power'], ['light', 'Light'], ['ear', 'Receive'], ['off', 'Off']];
 // Button editor (admin): title, colors, step cards (dc3 guided with relay tiles / ShiftHelper / free text, http,
 // flex, sub-chain checks), error chain, Save (validated by the server) and Test (dry run of the unsaved button).
 
@@ -37,6 +40,13 @@ class ButtonEditor {
     title.addEventListener('input', () => { this.draft.title = title.value; this.#refresh(); });
     const alt = el('input', { id: 'eAlt', value: this.draft.alt, maxLength: 200, placeholder: 'second line, also the tooltip' });
     alt.addEventListener('input', () => { this.draft.alt = alt.value; this.#refresh(); });
+    const deck = (key, value) => { this.draft.deck = { text: '', icon: '', ...this.draft.deck, [key]: value }; if (!this.draft.deck.text && !this.draft.deck.icon) delete this.draft.deck; this.#refresh(); };
+    const deckNow = this.draft.deck || { text: '', icon: '' };
+    const deckText = el('input', { id: 'eDeckText', value: deckNow.text, maxLength: 24, placeholder: 'short text, empty = the title', ariaLabel: 'Short text on the StreamDeck' });
+    deckText.addEventListener('input', () => deck('text', deckText.value.trim()));
+    const deckIcon = el('select', { id: 'eDeckIcon', ariaLabel: 'Icon on the StreamDeck' }, ...DECK_ICONS.map(([v, t]) => opt(v, t, v === deckNow.icon)));
+    deckIcon.addEventListener('change', () => deck('icon', deckIcon.value));
+    this.deckKey = el('img', { className: 'dkeypic', alt: 'The key on a StreamDeck', id: 'eDeckKey' });
     this.group = el('select', { id: 'eGroup' }, opt('', '(no group)'), ...cfg.groups.map((g) => opt(g.id, Dashboards.groupLabel(cfg, g), g.id === this.groupBefore)));
     this.preview = el('span', { className: 'mbtn ssa' });
     this.contrast = el('p', { className: 'l warn' });
@@ -51,7 +61,8 @@ class ButtonEditor {
     const form = el('form', {},
       el('h2', { textContent: this.orig ? `Button ${this.orig.title}` : 'New button' }),
       el('div', { className: 'ecols' },
-        el('div', { className: 'form' }, ...field('Title', title), ...field('Second line', alt), ...field('Group', this.group)),
+        el('div', { className: 'form' }, ...field('Title', title), ...field('Second line', alt), ...field('Group', this.group),
+          ...field('StreamDeck', el('div', { className: 'deckrow' }, deckText, deckIcon, this.deckKey), 'editor.deck')),
         el('div', { className: 'colors' }, this.#colorRow('Accent', 'accent', Color.PALETTE), this.#colorRow('Background', 'bg', Color.BG),
           this.#colorRow('Text', 'fg', ['#ffffff', '#000000', '#d4af37', '#32cd32']), el('div', { className: 'row' }, this.preview), this.contrast)),
       el('h3', {}, 'Steps (run in this order; the delay is waited after the step)', Help.icon('editor.steps')), this.lists.steps, this.#addRow('steps'),
@@ -214,6 +225,7 @@ class ButtonEditor {
     for (const f of this.sums) f();
     this.preview.replaceChildren(el('span', { className: 'tt', textContent: this.draft.title || 'Title' }), this.draft.alt ? el('small', { textContent: this.draft.alt }) : '');
     Color.apply(this.preview, this.draft.style);
+    this.deckKey.src = DeckArt.dataUrl(DeckArt.draw(DeckArt.buttonFace({ ...this.draft, title: this.draft.title || 'Title' })));
     const { fg, bg } = this.draft.style;
     const used = Color.readable(fg, bg);
     this.contrast.textContent = used === fg ? '' : `The text color is hard to read on this background; ${used === '#000000' ? 'black' : 'white'} is used instead.`;
@@ -288,6 +300,11 @@ class ButtonEditor {
     return s;
   }
 
+  /** A port of an Antenna Genius: relay n is antenna n, one at a time. */
+  #isAg(id) {
+    return (this.live.config.devices.find((d) => d.id === id) || {}).kind === 'ag';
+  }
+
   #deviceSelect(obj, redo) {
     const devs = this.live.config.devices;
     const known = devs.some((d) => d.id === obj.deviceId);
@@ -321,7 +338,7 @@ class ButtonEditor {
 
   #dc3Form(s, redo) {
     const action = el('select', { className: 'eAction' }, opt('pin', 'One relay (pin on/off)', s.action === 'pin'), opt('off', 'Several relays off', s.action === 'off'), opt('bank', 'Whole bank (value)', s.action === 'bank'),
-      opt('button', 'Virtual button', s.action === 'button'), opt('code', 'BCD code', s.action === 'code'));
+      ...(this.#isAg(s.deviceId) ? [] : [opt('button', 'Virtual button', s.action === 'button'), opt('code', 'BCD code', s.action === 'code')]));
     action.addEventListener('change', () => {
       const pins = s.action === 'pin' ? [s.pin] : s.action === 'off' ? s.pins : StepText.pinsOf(s.value || 0);
       const lit = s.action !== 'off' && (s.action === 'bank' || s.on);
@@ -337,7 +354,7 @@ class ButtonEditor {
     });
     const labels = this.#labelsOf(s.deviceId, redo);
     const extra = s.action === 'button' || s.action === 'code';
-    const tiles = extra ? this.#keyTiles(s, labels, redo) : el('div', { className: 'keys tiles' }, ...Array.from({ length: StepText.PINS }, (_, p) => {
+    const tiles = extra ? this.#keyTiles(s, labels, redo) : el('div', { className: 'keys tiles' }, ...this.#pins(labels, StepText.pinsOf(s.action === 'bank' ? s.value || 0 : 0), s.action === 'pin' ? [s.pin] : s.pins).map((p) => {
       const on = s.action === 'pin' ? (p === s.pin && s.on) : s.action === 'off' ? s.pins.includes(p) : Boolean((s.value || 0) & (1 << p));
       const t = el('button', { type: 'button', className: `key${on ? ' on' : ''}${s.action === 'pin' && p === s.pin ? ' sel' : ''}` },
         el('span', { textContent: `${p}` }), el('span', { className: 'l2', textContent: pinLabelText(labels, s.bank, p) }));
@@ -355,7 +372,7 @@ class ButtonEditor {
       return t;
     }));
     const rows = [...field('Device', this.#deviceSelect(s, redo)), ...field('Bank', this.#bankSelect(s, redo)), ...field('Switch', action),
-      el('span', { className: 'l', textContent: extra ? this.#keyHint(s, labels) : s.action === 'pin' ? 'Click a relay to pick it, again to toggle on/off.' : s.action === 'off' ? 'Click the relays that go off; the others stay as they are.' : 'Click relays to set the bank value.' }), tiles];
+      el('span', { className: 'l', textContent: this.#isAg(s.deviceId) ? 'Antenna Genius: pin = antenna. One antenna at a time: switching one on puts the other one off. "Whole bank" with "All off" = no antenna.' : extra ? this.#keyHint(s, labels) : s.action === 'pin' ? 'Click a relay to pick it, again to toggle on/off.' : s.action === 'off' ? 'Click the relays that go off; the others stay as they are.' : 'Click relays to set the bank value.' }), tiles];
     if (s.action === 'pin') {
       const onOff = el('select', { className: 'eOn' }, opt('1', 'on', s.on), opt('0', 'off', !s.on));
       onOff.addEventListener('change', () => { s.on = onOff.value === '1'; redo(); });
@@ -389,6 +406,12 @@ class ButtonEditor {
     counts.addEventListener('change', () => { if (counts.value === '1') delete s.ignoreState; else s.ignoreState = true; redo(); });
     rows.push(...field('Button glow', counts, 'editor.glow'));
     return rows;
+  }
+
+  /** Relays to choose from: those of the device, and what is chosen already. */
+  #pins(labels, ...chosen) {
+    const list = BankLabels.pinList(labels, StepText.PINS);
+    return [...new Set([...list, ...chosen.flat().filter(Number.isInteger)])].sort((a, b) => a - b);
   }
 
   /** Removes what belongs to the action of a relay step. */
@@ -448,7 +471,7 @@ class ButtonEditor {
         set bank(v) { c.bank = v; },
       };
       const labels = this.#labelsOf(ref.deviceId, redo);
-      const pin = el('select', { className: 'oiPin' }, ...Array.from({ length: StepText.PINS }, (_, p) => {
+      const pin = el('select', { className: 'oiPin' }, ...this.#pins(labels, [c.pin]).map((p) => {
         const l = pinLabelText(labels, c.bank, p);
         return opt(p, `pin ${p}${l ? ` (${l})` : ''}`, p === c.pin);
       }));
@@ -616,7 +639,7 @@ class ButtonEditor {
         return [this.#select(cond, 'op', [['contains', 'contains'], ['equals', 'equals'], ['regex', 'matches regex']]), this.#text(cond, 'value')];
       case 'pin': {
         const labels = this.#labelsOf(src.deviceId, redo);
-        const pin = el('select', {}, ...Array.from({ length: StepText.PINS }, (_, p) => {
+        const pin = el('select', {}, ...this.#pins(labels, [cond.pin]).map((p) => {
           const l = pinLabelText(labels, src.bank, p);
           return opt(p, `pin ${p}${l ? ` (${l})` : ''}`, p === cond.pin);
         }));

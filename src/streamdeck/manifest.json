@@ -1,0 +1,33 @@
+{
+  "$schema": "https://schemas.elgato.com/streamdeck/plugins/manifest.json",
+  "UUID": "com.dm5xx.ssa2",
+  "Name": "SSA²",
+  "Version": "0.0.0.0",
+  "Author": "DM5XX",
+  "Description": "Your SuperStationAutomation² dashboards and relay banks on a StreamDeck, always with the current state.",
+  "Category": "SSA²",
+  "CategoryIcon": "img/category",
+  "Icon": "img/plugin",
+  "CodePath": "plugin.js",
+  "SDKVersion": 2,
+  "Nodejs": { "Version": "24" },
+  "Software": { "MinimumVersion": "7.1" },
+  "OS": [
+    { "Platform": "windows", "MinimumVersion": "10" },
+    { "Platform": "mac", "MinimumVersion": "12" }
+  ],
+  "Actions": [
+    {
+      "UUID": "com.dm5xx.ssa2.key",
+      "Name": "SSA² key",
+      "Icon": "img/action",
+      "Tooltip": "Put it on every key that SSA² may use (4 or more). SSA² decides what the key shows.",
+      "Controllers": ["Keypad"],
+      "DisableAutomaticStates": true,
+      "SupportedInMultiActions": false,
+      "UserTitleEnabled": false,
+      "PropertyInspectorPath": "ui/address.html",
+      "States": [{ "Image": "img/key", "ShowTitle": false }]
+    }
+  ]
+}

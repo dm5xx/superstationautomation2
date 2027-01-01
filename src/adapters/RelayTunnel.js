@@ -5,7 +5,7 @@ const { WebSocket } = require('ws');
 const { TUNNEL_HEADERS } = require('../core/relay/RelayService');
 
 const CHUNK = 8 * 1024; // the portal takes frames up to 16 KB
-const WINDOW = 1024 * 1024; // bytes of one answer on the way to the browser
+const WINDOW = 256 * 1024; // bytes of one answer on the way to the browser: a film must not hold up the live data on a slow line
 const MAX_WS_WAITING = 4 * 1024 * 1024; // the line does not take the live data any more
 const CLOSE_REJECTED = 4003;
 const CLOSE_REPLACED = 4001;
@@ -20,8 +20,10 @@ const TIMES = Object.freeze({
 });
 const PAIRING_TRIES = 20;
 const URL_PATH = /^\/[\x21-\x7e]*$/;
+// Both lists are in caesar/relay/tunnel.js too. "range" and "content-range" belong together (jumping inside a film).
+const FORWARD = ['content-type', 'authorization', 'accept', 'cookie', 'if-none-match', 'range', 'if-range'];
 const RETURN = ['content-type', 'content-disposition', 'content-security-policy', 'cache-control', 'retry-after', 'etag',
-  'last-modified', 'allow', 'access-control-allow-origin', 'set-cookie'];
+  'last-modified', 'allow', 'access-control-allow-origin', 'set-cookie', 'content-range', 'accept-ranges'];
 
 /**
  * IRelayTunnel: outbound WebSocket to the Caesar Portal (caesar/relay/tunnel.js holds the frame contract, protocol 2).
@@ -195,7 +197,7 @@ class RelayTunnel {
     const address = !host || host === '0.0.0.0' ? '127.0.0.1' : host === '::' ? '::1' : host;
     const h = m.h && typeof m.h === 'object' ? m.h : {};
     const headers = {};
-    for (const k of ['content-type', 'authorization', 'accept', 'cookie']) if (typeof h[k] === 'string') headers[k] = h[k];
+    for (const k of FORWARD) if (typeof h[k] === 'string') headers[k] = h[k];
     headers[TUNNEL_HEADERS.key] = this.key;
     headers[TUNNEL_HEADERS.ip] = String(m.ip || '').replace(/[^0-9a-fA-F.:]/g, '').slice(0, 45);
     headers[TUNNEL_HEADERS.user] = String(m.user || '').replace(/[^\w.-]/g, '').slice(0, 32);

@@ -3,10 +3,10 @@ const { EventEmitter } = require('node:events');
 const { apiVerdict } = require('./Dc3ApiVersion');
 
 // a rename does not recreate the connection (it would fail a command in flight and forget the PTT state)
-const CONNECTION_KEYS = ['host', 'port', 'transport', 'heartbeatMs', 'failLimit'];
+const CONNECTION_KEYS = ['kind', 'agPort', 'host', 'port', 'transport', 'heartbeatMs', 'failLimit'];
 
 /**
- * Holds one IDeviceConnection per configured DC3 device and follows config changes (new, changed address or
+ * Holds one IDeviceConnection per configured device (DC3 board or port of an Antenna Genius) and follows config changes (new, changed address or
  * transport = new connection; removed = closed). Connections come from a factory port, so the core never
  * creates network code itself.
  *
@@ -67,19 +67,19 @@ class DeviceRegistry extends EventEmitter {
 
   /**
    * reach: 'online' | 'offline' | 'connecting' (no verdict yet); via: path of commands now ('ws', 'http',
-   * 'http-fallback', null); latencyMs: last heartbeat / Get/ round trip; api: Dc3ApiVersion.apiVerdict (null = not
-   * known yet).
-   * @returns {{id, name, host, port, transport, banks, online, reach, linked, via, latencyMs, status, api}|null}
+   * 'http-fallback', 'tcp', null); latencyMs: last heartbeat / Get/ round trip; api: Dc3ApiVersion.apiVerdict (null = not
+   * known yet); taken (Antenna Genius only): {port, antennas}, the antennas of the other port.
+   * @returns {{id, kind, name, host, port, transport, banks, online, reach, linked, via, latencyMs, status, api}|null}
    */
   info(id) {
     const e = this.entries.get(id);
     if (!e) return null;
     const { device: d, conn } = e;
     return {
-      id: d.id, name: d.name, host: d.host, port: d.port, transport: d.transport, banks: d.banks,
+      id: d.id, kind: d.kind, name: d.name, host: d.host, port: d.port, transport: d.transport, banks: d.banks,
       online: conn.online, reach: reachOf(conn), linked: conn.linked, via: conn.via || null,
       latencyMs: Number.isFinite(conn.latencyMs) ? conn.latencyMs : null, status: conn.status,
-      api: apiVerdict(conn.apiVersion),
+      api: conn.api || apiVerdict(conn.apiVersion), ...(conn.taken ? { taken: conn.taken } : {}),
     };
   }
 

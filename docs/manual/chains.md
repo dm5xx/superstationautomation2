@@ -19,6 +19,8 @@ Every step can wait a little **after** it is done, for example 100 ms between tw
 
 ## Press a button
 
+[Video: Switch the station with one click](video/press-button.en.webm)
+
 The buttons are on the **Dashboard**. Groups such as **Bands** or **Amplifier** keep them in order; click the name
 of a group to fold it.
 
@@ -28,6 +30,8 @@ of a group to fold it.
   button safely.
 
 ### Glowing and gray buttons
+
+[Video: Test safely, and what gray buttons tell you](video/test-button.en.webm)
 
 ![40 m glows because it is set; the gray button cannot be pressed now](img/gray-button.png)
 
@@ -50,6 +54,8 @@ OM is on". On a tablet, tap the button. As soon as the reason is gone, the butto
 - SSA² cannot look ahead into checks that ask a web address or that wait for something. Such a button stays in color and
   the chain finds out when it runs.
 
+The small **⏱** in the corner presses the button later, for example in 30 minutes: see [The timetable](schedules.md).
+
 ## Watch a run
 
 The **Runs** card at the bottom of the dashboard shows the last 5 runs. It is folded: click its heading to open it (your
@@ -65,6 +71,8 @@ steps:
 - **Clear finished** hides finished runs in this browser. The [log](settings.md#the-log) still has them.
 
 ## Never switch while transmitting
+
+[Video: Nothing is switched while you transmit](video/tx-safety.en.webm)
 
 Switching a relay while your transmitter sends power can burn the relay contacts or the amplifier. So SSA² follows
 one rule above all others: **a device is never switched while it transmits.**
@@ -89,6 +97,8 @@ nothing transmits, and SSA² switches anyway (for the rest of this run). Every o
 
 ## When something goes wrong
 
+[Video: What happens when something goes wrong](video/when-it-fails.en.webm)
+
 If a step fails (a device is offline, a relay did not switch, a check is not met), SSA² does three things:
 
 1. It stops the run.
@@ -110,6 +120,8 @@ The [Listener](listener.md) is a little more relaxed: buttons that its rules pre
 same time on one relay board, as long as they switch different banks.
 
 ## Make and change buttons
+
+[Video: A button that checks first, then switches](video/edit-button.en.webm)
 
 Admins make buttons under **Settings > Buttons**:
 

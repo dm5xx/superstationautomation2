@@ -104,6 +104,7 @@ function buttonsOf(status, bank) {
  * @param {object} info  DeviceRegistry.info with a status
  */
 function keyProblem(step, info) {
+  if (info.kind === 'ag' && (step.action === 'button' || step.action === 'code')) return `${info.name} is an Antenna Genius: it has antennas only, no virtual buttons and no BCD codes`;
   if (step.action === 'button' && buttonsOf(info.status, step.bank) === null) return `${info.name} has no virtual buttons on bank ${step.bank}`;
   if (step.action === 'code') { // older firmware must not get key numbers above 31, and "off" would look confirmed there
     const { version, text } = info.api || { version: null, text: 'API version not known yet' };

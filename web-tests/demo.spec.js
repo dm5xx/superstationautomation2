@@ -1,5 +1,6 @@
 'use strict';
 const { test, expect } = require('@playwright/test');
+const { AgSim } = require('../tools/ag-sim');
 const { openTab, runsOpen } = require('./tabs');
 
 // Phase 8: fresh SSA² (web-tests/serve-demo.js) -> first-run demo setup on the built-in simulator. Serial.
@@ -46,6 +47,216 @@ test('demo buttons switch the simulated relays; the 20 m rule fired on connect',
   await expect(liveRun(page).locator('.rs')).toHaveText('done');
   const devs = await (await page.request.get('/api/devices')).json();
   expect(devs.find((d) => d.id === 'demo-amp').status.values[0] & 1).toBe(1);
+});
+
+// StreamDeck (user decision 2027-01-01): the picture in the dialog is a real one; another browser sees what it does
+test('StreamDeck: keys follow the other browser and switch; short text in the editor; the file to download', async ({ page, browser }) => {
+  const errors = [];
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  await login(page);
+  await page.click('#dashDeck');
+  const key = (label) => page.locator(`#sdKeys .dkey[aria-label^="${label}"]`);
+  await expect(page.locator('#sdKeys .dkey')).toHaveCount(15);
+  await expect(page.locator('#sdLocal')).toContainText('this computer');
+  await key('Bands').click();
+  await expect(key('40 m')).toBeEnabled();
+  const other = await browser.newPage();
+  await login(other);
+  await other.locator('#groups .bw[data-button="demo-40m"] .mbtn').click();
+  await expect(key('40 m, active')).toBeVisible({ timeout: 10000 });
+  await key('20 m').click();
+  await expect(other.locator('#groups .bw.lit[data-button="demo-20m"]')).toBeVisible({ timeout: 10000 });
+  await expect(key('20 m, active')).toBeVisible();
+  await page.selectOption('#sdSize', 'xl');
+  await expect(page.locator('#sdKeys .dkey')).toHaveCount(32);
+  await expect(key('STOP')).toBeVisible();
+  await page.fill('#sdAddress', 'shack-pc:3000');
+  await expect(page.locator('#sdGet')).toHaveAttribute('href', /address=http%3A%2F%2Fshack-pc%3A3000&/);
+  await expect(page.locator('#sdLocal')).toContainText('Allow access from other computers');
+  const file = await page.request.get(await page.locator('#sdGet').getAttribute('href'));
+  expect(file.headers()['content-disposition']).toContain('SSA2.streamDeckPlugin');
+  await page.fill('#sdAddress', 'nonsense');
+  await expect(page.locator('#sdLocal')).toContainText('not an address');
+  await expect(page.locator('#sdGet')).not.toHaveAttribute('href', /./);
+  await other.goto('/#settings');
+  await openTab(other, 'settings');
+  await other.click('#btnRows tr[data-button="demo-20m"] button:has-text("Edit")');
+  await other.fill('#eDeckText', 'Twenty');
+  await other.selectOption('#eDeckIcon', 'beam');
+  await other.click('#eSave');
+  await expect(other.locator('#btnEditor')).toHaveCount(0);
+  await key('Bands').click();
+  await expect(key('Twenty')).toBeVisible();
+  await page.click('#sdDialog button:has-text("Close")');
+  await other.close();
+  expect(errors).toEqual([]);
+});
+
+test('StreamDeck dialog: a lost connection clears the keys and comes back by itself; over the portal it asks for the LAN address', async ({ page }) => {
+  await page.routeWebSocket(/\/deck$/, (ws) => { const server = ws.connectToServer(); page.cutDeck = () => { server.close(); ws.close(); }; });
+  await login(page);
+  await page.click('#dashDeck');
+  const stop = page.locator('#sdKeys .dkey[aria-label^="STOP"]');
+  await expect(stop).toBeEnabled();
+  await page.cutDeck();
+  await expect(page.locator('#sdState')).toContainText('Trying again');
+  await expect(stop).toHaveCount(0);
+  await expect(page.locator('#sdKeys img[src]')).toHaveCount(0);
+  await expect(stop).toBeEnabled({ timeout: 10000 });
+  await expect(page.locator('#sdState')).toBeEmpty();
+  await stop.click();
+  await expect(page.locator('#sdKeys .dkey[aria-label="STOP, nothing was running"]')).toBeVisible();
+  await page.click('#sdDialog button:has-text("Close")');
+  await page.route('**/api/streamdeck', async (route) => { const r = await route.fetch(); await route.fulfill({ json: { ...(await r.json()), lan: true, portal: true } }); });
+  await page.click('#dashDeck');
+  await expect(page.locator('#sdAddress')).toHaveValue('');
+  await expect(page.locator('#sdLocal')).toContainText('cannot use the portal');
+  await page.fill('#sdAddress', page.url());
+  await expect(page.locator('#sdGet')).toHaveClass(/off/);
+  await page.fill('#sdAddress', 'http://192.168.1.10:3000');
+  await expect(page.locator('#sdLocal')).toBeHidden();
+  await expect(page.locator('#sdGet')).not.toHaveClass(/off/);
+});
+
+// Antenna Genius (user decision 2027-01-01): one port = one device
+test('Antenna Genius: wizard, antennas in the bank view, one at a time, editor offers only its antennas', async ({ page }) => {
+  const sim = new AgSim();
+  const port = await sim.listen();
+  try {
+    await login(page);
+    await openTab(page, 'settings');
+    await page.click('#devAdd');
+    await page.click('#devWizard [data-choice="ag"]');
+    await page.click('#devWizardNext');
+    await page.fill('#wdName', 'AG radio 2');
+    await page.click('#devWizardNext');
+    await expect(page.locator('#wdPort')).toHaveValue('9007');
+    await page.fill('#wdHost', '127.0.0.1');
+    await page.fill('#wdPort', String(port));
+    await page.locator('#devWizard select').selectOption({ label: 'Port B' });
+    await page.click('#wdTest');
+    await expect(page.locator('#wdProbe')).toHaveText('OK: Antenna Genius, firmware 4.1.16, 8 antennas.');
+    await page.click('#devWizardNext');
+    await expect(page.locator('#wdBanks')).toHaveCount(0);
+    await page.click('#devWizardNext');
+    await expect(page.locator('#devWizard')).toContainText('Please choose: is the PTT');
+    await page.selectOption('#wdTx', 'ptt'); // nothing is preset: a wrong "yes" would promise a protection that is not there
+    await page.click('#devWizardNext');
+    await expect(page.locator('#devWizard .wsum')).toContainText('Antenna Genius, port B');
+    await page.click('#devWizardNext');
+    const row = page.locator('#devRows tr[data-device="ag-radio-2"]');
+    await expect(row).toContainText('online');
+    await row.locator('button:has-text("Edit")').click();
+    await expect(page.locator('#dAgPort')).toHaveValue('2');
+    await expect(page.locator('#dTransport')).toHaveCount(0);
+    await page.fill('#dHold', '100');
+    await page.click('dialog[open] button.p');
+    await expect(page.locator('dialog[open]')).toHaveCount(0);
+
+    await openTab(page, 'devices');
+    const key = (n) => page.locator(`#bankList .devblock[data-device="ag-radio-2"] .key[data-pin="${n}"]`);
+    await expect(key(1)).toContainText('Yagi 20m');
+    await expect(page.locator('#bankList .devblock[data-device="ag-radio-2"] .key')).toHaveCount(6);
+    await key(1).click();
+    await expect(key(1)).toHaveClass(/ on/);
+    await key(2).click();
+    await expect(key(2)).toHaveClass(/ on/);
+    await expect(key(1)).not.toHaveClass(/ on/);
+    expect(sim.ports[2].rx).toBe(2);
+    const head = page.locator('#bankList .devblock[data-device="ag-radio-2"] .bhead');
+    await expect(head).toContainText('Port B');
+    await expect(head).toContainText('antenna 2: Dipole 40m');
+    await expect(head).not.toContainText('Bank');
+    sim.set(1, { rx: 5, tx: 5 });
+    await expect(key(5)).toContainText('in use on port A');
+    await expect(key(5)).toBeDisabled();
+    sim.set(1, { rx: 0, tx: 0 });
+    await expect(key(5)).toBeEnabled();
+    sim.antennas[0].name = 'New_Yagi';
+    for (const s of sim.sockets.keys()) s.destroy();
+    await expect(key(1), 'names are read again after a new connection').toContainText('New Yagi', { timeout: 15000 });
+    sim.set(2, { sending: 1 });
+    await expect(page.locator('#bankList .devblock[data-device="ag-radio-2"]')).toHaveAttribute('data-tx', 'tx');
+    await key(1).click();
+    await expect(page.locator('.toast', { hasText: 'is transmitting' })).toBeVisible();
+    expect(sim.ports[2].rx).toBe(2);
+
+    await openTab(page, 'settings');
+    page.once('dialog', (d) => d.accept());
+    await row.locator('button:has-text("Delete")').click();
+    await expect(row).toHaveCount(0);
+  } finally {
+    await sim.close();
+  }
+});
+
+// Time control (user decisions 2027-01-01)
+test('timetable: countdown at the button, entries by day and by sun, switch, edit, delete, missing values', async ({ page }) => {
+  await login(page);
+  await page.click('#groups .bw[data-button="demo-40m"] .later');
+  await page.click('dialog[open] button:has-text("10 min")');
+  await page.click('dialog[open] button.p');
+  const size = await page.evaluate(() => { const c = document.querySelector('#groups .bw .later').getBoundingClientRect(); const t = document.querySelector('#groups .bw small').getBoundingClientRect(); return t.bottom <= c.top; });
+  expect(size, 'the clock does not cover the text of the button').toBe(true);
+  const down = page.locator('tr[data-countdown="demo-40m"]');
+  await expect(down).toContainText('in 10 min, started by');
+  await expect(page.locator('#ttNext')).toHaveText('next in 10 min');
+  await expect(page.locator('#groups .bw[data-button="demo-40m"] .due')).toContainText(/⏱ \d\d:\d\d local/);
+  await down.locator('button').click();
+  await expect(down).toHaveCount(0);
+  await expect(page.locator('#groups .bw[data-button="demo-40m"] .due')).toBeHidden();
+
+  await page.click('#ttAdd');
+  await page.selectOption('#scButton', 'demo-20m');
+  for (const d of [1, 2, 4, 5, 6, 0]) await page.uncheck(`#scDays [data-day="${d}"]`);
+  await page.fill('#scName', 'Club evening');
+  await page.click('dialog[open] button.p');
+  const club = page.locator('tr[data-schedule="club-evening"]');
+  await expect(club).toContainText('18:00 UTC, Wed');
+  await expect(club).toContainText(/Wed.*18:00 UTC \(in/);
+  await club.locator('input').click();
+  await expect(club).toContainText('switched off');
+  await club.locator('input').click();
+  await expect(club).toContainText('(in ');
+
+  await page.click('#ttAdd');
+  await page.selectOption('#scKind', 'once');
+  await page.click('dialog[open] button.p');
+  await expect(page.locator('dialog[open] .msg')).toHaveText('Choose a date.');
+  await page.fill('#scDate', '2026-01-01');
+  await page.fill('#scName', 'Too late');
+  await page.click('dialog[open] button.p');
+  await expect(page.locator('.toast', { hasText: 'already over' })).toBeVisible();
+  const late = page.locator('tr[data-schedule="too-late"]');
+  await expect(late).toContainText('over');
+  await late.locator('button:has-text("Delete")').click();
+  await page.click('dialog[open] button.p');
+  await expect(late).toHaveCount(0);
+
+  await page.click('#ttAdd');
+  await page.selectOption('#scKind', 'sun');
+  await expect(page.locator('#scTime')).toBeHidden();
+  await page.fill('#scOffset', '15');
+  await page.selectOption('#scSide', 'before');
+  await page.click('dialog[open] button.p');
+  await expect(page.locator('dialog[open] .msg')).toContainText('locator');
+  await page.fill('#scLocator', 'JO62');
+  await page.fill('#scName', 'Evening');
+  await page.click('dialog[open] button.p');
+  await expect(page.locator('tr[data-schedule="evening"]')).toContainText('15 min before sunset, every day');
+
+  await club.locator('button:has-text("Edit")').click();
+  await expect(page.locator('#scName')).toHaveValue('Club evening');
+  await page.fill('#scTime', '19:30');
+  await page.selectOption('#scUtc', 'local');
+  await page.click('dialog[open] button.p');
+  await expect(club).toContainText('19:30 local time, Wed');
+  for (const id of ['club-evening', 'evening']) {
+    await page.locator(`tr[data-schedule="${id}"] button:has-text("Delete")`).click();
+    await page.click('dialog[open] button.p');
+    await expect(page.locator(`tr[data-schedule="${id}"]`)).toHaveCount(0);
+  }
+  await expect(page.locator('#ttEmpty')).toBeVisible();
 });
 
 // Custom dashboards (user decisions 2026-12-30)
@@ -538,6 +749,53 @@ test('Help tab (phase 14): chapter list, pictures, links between chapters; "More
   await page.goto('/#help/nope.md');
   await expect(page.locator('#manText h1')).toHaveText('SSA² user manual');
   expect(errors, 'no console errors').toEqual([]);
+});
+
+test('films: "Watch the video" plays the film in the Help tab; language is remembered; seeking; new window from a dialog', async ({ page }) => {
+  const errors = [];
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  await login(page);
+  await openTab(page, 'settings');
+  await page.click('h2[data-help-at="devices"] .hlp');
+  await page.click('#helpPop a.hvid');
+  await expect(page).toHaveURL(/#help\/videos\.md#video-new-device$/);
+  const fig = page.locator('#man-video-new-device');
+  await expect(fig).toBeInViewport();
+  await expect(fig.locator('video')).toBeFocused();
+  // the picture ends above the controls, so they never cover the subtitles
+  expect(await fig.locator('video').evaluate((v) => v.clientHeight - v.clientWidth * 0.625)).toBeGreaterThan(55);
+  const at = () => fig.locator('video').evaluate((v) => v.currentTime);
+  await expect.poll(at, { timeout: 10000 }).toBeGreaterThan(0.3);
+  // the other language: every film of the page, the running one goes on in it
+  await fig.locator('[data-lang="de"]').click();
+  await expect(fig.locator('video')).toHaveAttribute('src', '/manual/video/new-device.de.webm');
+  await expect(page.locator('#man-video-first-start video')).toHaveAttribute('src', '/manual/video/first-start.de.webm');
+  await expect.poll(at, { timeout: 10000 }).toBeGreaterThan(0.3);
+  await fig.locator('video').evaluate((v) => { v.currentTime = 20; });
+  await expect.poll(() => fig.locator('video').evaluate((v) => !v.seeking && v.currentTime >= 20 && v.readyState >= 2), { timeout: 10000 }).toBe(true);
+  // starting another film stops this one
+  await page.locator('#man-video-first-start video').evaluate((v) => v.play());
+  await expect.poll(() => fig.locator('video').evaluate((v) => v.paused)).toBe(true);
+  await page.goto('/#help/chains.md');
+  await page.reload();
+  await expect(page.locator('#manText .vid video').first()).toHaveAttribute('src', /\.de\.webm$/);
+  await openTab(page, 'settings');
+  await page.click('#devRows tr[data-device="antenna-switch"] button:has-text("Edit")');
+  await page.locator('dialog[open] .hlp[data-help="device.heartbeat"]').click();
+  await expect(page.locator('#helpPop a.hvid')).toHaveAttribute('target', '_blank');
+  await page.keyboard.press('Escape');
+  await page.click('dialog[open] button:has-text("Cancel")');
+  expect(errors, 'no console errors').toEqual([]);
+  // a film that does not load says so; the message goes when it plays
+  await page.route('**/video/press-button.*.webm', (r) => r.abort());
+  await page.goto('/#help/videos.md#video-press-button');
+  const broken = page.locator('#man-video-press-button');
+  await expect(broken.locator('.msg')).toContainText('could not be loaded');
+  await page.unroute('**/video/press-button.*.webm');
+  await broken.locator('[data-lang="en"]').click();
+  await broken.locator('video').evaluate((v) => v.play());
+  await expect(broken.locator('.msg')).toHaveCount(0);
+  await page.evaluate(() => localStorage.removeItem('ssa.videoLang'));
 });
 
 test('device wizard: Test connection reads the bank count; "Use the plain form" keeps the answers', async ({ page }) => {

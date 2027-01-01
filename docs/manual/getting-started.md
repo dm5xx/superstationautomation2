@@ -2,6 +2,8 @@
 
 ## 1. Create the first admin
 
+[Video: Start SSA² for the first time](video/first-start.en.webm)
+
 When SSA² starts for the very first time, nobody has an account yet. SSA² asks you to create the first **admin**.
 The admin may change everything: devices, buttons, users and settings.
 

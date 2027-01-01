@@ -363,6 +363,7 @@ class TransferService {
       const kept = (id) => (id ? keep(id, titleOf.get(id) ?? null) : null);
       cfg.rules = cfg.rules.map((rule) => ({ ...rule, onButtonId: kept(rule.onButtonId), offButtonId: kept(rule.offButtonId) }))
         .filter((rule) => rule.onButtonId);
+      cfg.schedules = cfg.schedules.map((s) => ({ ...s, buttonId: kept(s.buttonId) })).filter((s) => s.buttonId);
       res.replaced.push('All buttons and groups');
       res.added.push(...f.buttons.map((b) => `Button "${b.title}"`), ...f.groups.map((g) => `Group "${g.name}"`));
       res.dropped = losses;
@@ -597,6 +598,7 @@ class TransferService {
       if (lost(rule.onButtonId)) out.push(`Rule "${rule.name}" dropped (button "${titleOf.get(rule.onButtonId)}" is not in the file)`);
       else if (rule.offButtonId && lost(rule.offButtonId)) out.push(`Rule "${rule.name}": OFF button "${titleOf.get(rule.offButtonId)}" is not in the file (set to none)`);
     }
+    for (const s of cfg.schedules) if (lost(s.buttonId)) out.push(`Schedule "${s.name}" dropped (button "${titleOf.get(s.buttonId)}" is not in the file)`);
     return out;
   }
 

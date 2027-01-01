@@ -17,6 +17,8 @@ If the address names a dashboard that does not exist any more, SSA² tells you a
 
 ## Make a new one from a big one
 
+[Video: A page with only your buttons](video/dashboards.en.webm)
+
 1. Open the big dashboard and press **Save as new ...**.
 2. Give it a name, for example "Contest".
 3. Go to Settings, "Dashboards and groups", choose "Contest" and delete, move or rename what you do not need. Change the
@@ -29,7 +31,7 @@ Good to know:
 - The copy has **its own buttons** with the same titles. If you correct a chain in one dashboard, the other one keeps the old
   chain. Correct it there too if you need it.
 - Rules and device chains (offline, online) keep pressing the buttons of the original.
-- StreamDeck and scripts: the title of a button presses the original. To press the copy, use its id from the button list.
+- Scripts (`/execute`): the title of a button presses the original. To press the copy, use its id from the button list.
 - Both buttons can glow at the same time: they show the state of the same relays.
 - Buttons without a group are shown on the first dashboard under "Other".
 
@@ -54,6 +56,8 @@ In Settings, "Users", an admin chooses the **Start dashboard** of a user. It ope
 another dashboard wins. The user can still choose the other dashboards: this is a comfort, not a lock.
 
 ## Let an AI build it
+
+[Video: An AI builds buttons for you](video/ai-assistant.en.webm)
 
 You can let an AI chat build or change a dashboard, with its buttons and rules. SSA² does not talk to the AI itself: you copy
 a text into the chat of your choice, and copy the answer back. Any chat works, also a free one, and SSA² needs no key.

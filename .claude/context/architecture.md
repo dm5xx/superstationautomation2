@@ -13,15 +13,15 @@ src/core   pure logic, no fs/net: model/ (validators, Limits, Migrations), Confi
            (UMD, also served to the browser as /shared/StepText.js), net/LanAccess, relay/RelayService, BackupService, DiscoveryService,
            UpdateChecker, ports.js (IStore, IClock, ITimer,
            IPasswordHasher, IRandom, IDeviceConnection, IRadioConnection, IHttpClient, IRunLog)
-src/adapters JsonFileStore, ScryptHasher + cryptoRandom, Dc3Connection, FlexConnection, FetchHttpClient, JsonlRunLog,
-           UdpDiscovery (DC3 beacon UDP 3334, Flex UDP 4992, mDNS via multicast-dns)
+src/adapters JsonFileStore, ScryptHasher + cryptoRandom, Dc3Connection, AntennaGeniusConnection, FlexConnection, FetchHttpClient, JsonlRunLog,
+           UdpDiscovery (DC3 beacon UDP 3334, Flex UDP 4992, Antenna Genius UDP 9007, mDNS via multicast-dns)
 src/server HttpServer (+userOf, sharedFiles, ctx.can, ctx.status, route maxBody, /execute), Router, ApiRoutes, ExecRoutes,
            StationRoutes, FlexRoutes, SystemRoutes,
-           LiveHub (WS /live)
-src/index.js CLI/Docker entry (env SSA_DATA_DIR, PORT, SSA_HOST, SSA_RELEASE_URL ('off'), SSA_BEACON_PORT, SSA_FLEX_DISCOVERY_PORT);
+           WebSockets (upgrade: path -> owner), LiveHub (WS /live), DeckHub (WS /deck, StreamDecks)
+src/index.js CLI/Docker entry (env SSA_DATA_DIR, PORT, SSA_HOST, SSA_RELEASE_URL ('off'), SSA_BEACON_PORT, SSA_FLEX_DISCOVERY_PORT, SSA_AG_DISCOVERY_PORT);
            createApp defaults: releaseUrl null (no update checks, tests), scanner UdpDiscovery
 ```
-Core never requires adapters or server. node:crypto is only used in adapters.
+Core never requires adapters or server. It does no I/O; node:crypto there only hashes (UpdatePackage, PluginPackage).
 
 ## Persistence (data dir: SSA_DATA_DIR, default ./data, gitignored)
 - `config.json` {schemaVersion:10, devices, flexRadios, loggers, rules, buttons, dashboards, groups, settings:{updateCheck, stationRules, logger {enabled, port}, simulator, notifications, network?}}.
@@ -48,7 +48,7 @@ Core never requires adapters or server. node:crypto is only used in adapters.
 - Migrations: `steps[n]` turns v n into n+1; newer schemaVersion than the software is refused.
 
 ## Data model (config.json), validated by ConfigValidator, no silent defaults
-- device {id, name, kind:'dc3', host, port, transport:'ws'|'http', banks 1-64, txSource:'none'|'ptt', holdMs, simulated,
+- device {id, name, kind:'dc3'|'ag' (ag: + agPort 1|2, see Antenna Genius), host, port, transport:'ws'|'http', banks 1-64, txSource:'none'|'ptt', holdMs, simulated,
   heartbeatMs 1000-60000, failLimit 1-10, offlineAfterMs 0-3600000, offlineButtonId|null (must not switch the device
   itself, steps + errorSteps), onlineButtonId|null, pos: {x, y} 0-1 | null (Overview place, null = automatic)}
 - flexRadio {id, name, host, port, settleMs, quietMs, enabled (in service), rulesEnabled, program {clientId, name}|null (= all), simulated, pos}, at most 8 (Limits)
@@ -417,6 +417,16 @@ style.css = caesar CSS + SSA² additions; logo.svg.
 - Help popover "More in the manual" -> `#help/...` in place (closes the popover); inside an open dialog target=_blank
   so the dialog keeps its input. Every help text has a manual link (test/manual.test.js).
 
+## Films in the manual (user decisions 2027-01-01 in progress.md)
+- docs/manual/video/<name>.<de|en>.webm + .jpg (first picture). A paragraph that is only `[Video: title](video/<name>.en.webm)` becomes a player
+  (manual.js ManualFilms: language buttons, choice in localStorage `ssa.videoLang`, one film at a time). GitHub shows a plain link.
+- help.js texts may have `video: '<name>'` -> "Watch the video" -> `#help/videos.md#video-<name>`, which plays the film at once.
+- HttpServer static files: one byte range (206, 416 outside the file), needed for seeking. ETag = hash of the content (304, If-Range).
+  Through the portal the lists FORWARD/RETURN of RelayTunnel.js and caesar/relay/tunnel.js must both know `range` and `content-range`; an older
+  portal passes no range on: films play, but cannot jump. Window of an answer 256 KB so a film does not hold up /live.
+- tools/film/: lib.js (Station = app in this process with temp data, Film = screencast -> ffmpeg, Stage = ring/click/type...), overlay.js,
+  scenes/*.js = one entry per film `{tab, steps: [[de, en, action]]}`.
+
 ## Phase 15: review fixes (user decisions 2026-12-16 in progress.md)
 - ConfigService: save/replace/update run one after another (promise queue; the revision check sees every earlier
   save). `update(fn, meta)` = read-modify-write inside the queue (no revision) for internal callers (Flex rules
@@ -505,3 +515,41 @@ style.css = caesar CSS + SSA² additions; logo.svg.
   replaces URLs, POST bodies / headers and ping hosts by "kept:<sha256, 16 hex>" and finds them again in the station's own buttons.
   SSA² calls no AI service. A new step or check type must be added to briefFormat.js (test/assistant.test.js plays its forms).
 - Routes: POST /api/assistant/brief {mode new|change, dashboardId|null, wish}, POST /api/assistant/answer {text} (config.write).
+
+## StreamDeck (user decisions 2027-01-01)
+- SSA² draws, the StreamDeck only shows: src/streamdeck (plugin for the Elgato software, plain Node.js 24, no packages) carries pictures to
+  the keys and presses back over WS /deck (messages: header of server/DeckHub.js). New functions need no new plugin.
+- core/deck: DeckPages (state -> keys of a place: dashboard, group, device, bank, dashboards; made anew per drawing), DeckLayout (any size;
+  bottom row for navigation from 12 keys on, else the last two keys), DeckSession (place per deck, presses). shared/DeckArt draws the SVG (also
+  the key picture in the button editor); shared/BankLabels = names of a board, shared/Contrast = readable colors (both used by the browser too).
+- Presses: every key carries the picture number (`rev`) of its last change of meaning; an older press does nothing. A key that got another meaning
+  less than 400 ms ago does not switch (double press on a group); STOP never waits. Buttons go through ExecutionEngine.fire, relays through
+  BankSwitcher.switch without override. A blocked or running key shows why instead of firing.
+- Access: session with chain.fire + bank.switch, else LanAccess (like /execute); over the portal only with a session. 20 decks at most.
+- STOP is the last key at every place and size (crew review 2027-01-01); small decks show "next page" only when needed.
+- A key whose action changed < 400 ms ago does not switch (also the same relay with the other direction). What is shown as
+  refused comes from BankSwitcher.refusal(), the same rules as the switching itself. BoardNames reads the names of the boards.
+- /deck without a login only for programs: a request with an Origin header is a web page and needs the session (DNS rebinding).
+- plugin.js: no press on a key without a picture, none when SSA² was silent for 12 s (it would switch much later).
+- core/deck/PluginPackage + zip: GET /api/streamdeck/plugin?address=&dashboard= builds the .streamDeckPlugin for every download: plugin files,
+  ssa2.json {address, dashboard, madeAt}, one profile per size (types 0, 1, 2, 7, 9). Fourth number of the version = minutes, so a later
+  download replaces an older one. The plugin takes a new ssa2.json once (`taken`), then an address typed into the key's settings counts.
+- Lost line: server says "alive" every 10 s, the plugin shows "not connected" after 25 s of silence and never keeps old pictures.
+- button.deck {text, icon} is optional (no schema change).
+
+## Time control (user decisions 2027-01-01)
+- core/exec/Scheduler: plans are in config.json (`schedules`), its own state {done, missed, countdowns, at} in schedule.json. A press goes
+  through ExecutionEngine.fire like a click; entries that share a device (`devicesOf`) are pressed one after another (`#queue`).
+- A missed time is never made up for: a press may wait at most 1 minute (`LATE_MS`; also in the TX queue, `maxWaitMs`), then it is
+  noted as missed (schedule: until the next press, countdown: until OK). A clock set back presses nothing twice.
+- Dashboard only, nothing of it on the StreamDeck (user decision).
+
+## Antenna Genius, 4O3A (user decisions 2027-01-01)
+- Each radio port (A/B) is a device of its own: kind 'ag', agPort 1|2, transport 'tcp', one bank, pin n = antenna n (1-15, pin 0 does not
+  exist), one antenna at a time, all off = no antenna. So chains, snapshots, rules and the TX guard need no special case.
+- adapters/AntennaGeniusConnection: a greeting after the connect = firmware 4 (V4Session, text lines); none = ask in v4, then V3Session.
+  TX of the port comes from the switch itself (txSource 'ptt'); a state it does not tell is "lost", never "idle". Before every command both
+  ports are read and `mayWrite` checks TX and the other port right at the write; a must-answer without an answer ends the link at once.
+  An antenna in use on the other port is refused; the band source is not touched.
+- Never simulated by SSA²'s simulator. tools/ag-sim.js stands in for tests, pictures and the film. Never tried with a real switch.
+- Protocol facts: ~/knowledge/proto/antenna-genius.md.

@@ -156,6 +156,12 @@ test('through the portal: login, cookies, PUT with a body, /execute as the porta
   let r = await portal.call('GET', '/');
   assert.match(r.text, /<html/);
   assert.match(r.headers['content-security-policy'], /default-src 'self'/);
+  // a browser jumps inside a film: a part comes with its place, a place outside the file is refused
+  r = await portal.call('GET', '/manual/README.md', { h: { range: 'bytes=30-34' } }); // plain ASCII there
+  assert.deepStrictEqual([r.status, r.text.length, r.headers['accept-ranges']], [206, 5, 'bytes']);
+  assert.match(r.headers['content-range'], /^bytes 30-34\/\d+$/);
+  assert.strictEqual((await portal.call('GET', '/manual/README.md', { h: { range: 'bytes=99999999-' } })).status, 416);
+  assert.strictEqual((await portal.call('GET', '/manual/README.md', { h: { 'if-none-match': r.headers.etag } })).status, 304);
   assert.strictEqual((await portal.json('POST', '/api/auth/login', { name: 'admin', password: 'nope' })).status, 401);
   r = await portal.json('POST', '/api/auth/login', { name: 'admin', password: 'geheim123' });
   assert.strictEqual(r.status, 200);
@@ -176,9 +182,9 @@ test('through the portal: login, cookies, PUT with a body, /execute as the porta
   app.router.post('/api/len', { public: true, maxBody: 8 * 1024 * 1024 }, (ctx) => ({ n: ctx.body.pad.length, ip: ctx.ip, user: ctx.portalUser }));
   const i = portal.start('GET', '/api/big');
   const arrived = () => portal.frames.filter((m) => m.i === i && m.t === 'b').reduce((n, m) => n + Buffer.from(m.b, 'base64').length, 0);
-  await until(() => arrived() >= 1024 * 1024, 'the first window', 10000);
+  await until(() => arrived() >= 256 * 1024, 'the first window', 10000);
   await new Promise((res) => setTimeout(res, 300)); // time for more, if it did not stop
-  assert.ok(arrived() < 2 * 1024 * 1024, `window: ${arrived()}`);
+  assert.ok(arrived() < 1024 * 1024, `window: ${arrived()}`);
   assert.strictEqual((await portal.answer(i)).data.pad.length, 5 * 1024 * 1024);
   r = await portal.json('POST', '/api/len', { pad: 'y'.repeat(3 * 1024 * 1024) });
   assert.deepStrictEqual(r.data, { n: 3 * 1024 * 1024, ip: '203.0.113.9', user: 'mike' });

@@ -91,7 +91,7 @@ function addSystemRoutes(r, { access, engine, backup, discovery, updates, instal
   });
 
   r.post('/api/discovery/scan', { perm: 'config.write' }, (ctx) => discovery.scan({ flex: Boolean(ctx.body && ctx.body.flex), dc3: !(ctx.body && ctx.body.dc3 === false) }));
-  r.post('/api/discovery/probe', { perm: 'config.write' }, (ctx) => discovery.probe({ host: ctx.body && ctx.body.host, port: ctx.body && ctx.body.port }));
+  r.post('/api/discovery/probe', { perm: 'config.write' }, (ctx) => discovery.probe({ host: ctx.body && ctx.body.host, port: ctx.body && ctx.body.port, kind: ctx.body && ctx.body.kind }));
 
   r.get('/api/update', {}, () => updates.state());
   r.post('/api/update/check', { perm: 'config.write' }, () => updates.check());

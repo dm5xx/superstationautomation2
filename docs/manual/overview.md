@@ -2,6 +2,8 @@
 
 ## The overview
 
+[Video: The whole station in one picture](video/overview.en.webm)
+
 **Overview** is the first tab. It shows your whole station on one picture: SSA² in the middle, and one box for every
 device and every FlexRadio around it.
 
@@ -34,6 +36,8 @@ The overview updates by itself.
 
 ## The emergency stop
 
+[Video: The red STOP button](video/emergency-stop.en.webm)
+
 The red **STOP** button in the header stops **every** chain at once: the ones that run and the ones that wait in the TX
 queue. There is no "are you sure?" question: in an emergency every second counts.
 
@@ -48,7 +52,7 @@ What STOP does:
 
 ![After STOP: the run shows "stopped", the warning names the user](img/estop-done.png)
 
-Admins and operators may press STOP. A StreamDeck or a script can press it too, see [Remote control](remote-control.md#streamdeck-and-scripts).
+Admins and operators may press STOP. A [StreamDeck](streamdeck.md) or a [script](remote-control.md#scripts-and-other-programs) can press it too.
 
 Good to know: STOP never switches a relay while a device transmits. The rollback goes through the same TX rules as
 every other switching step. If a rollback already waits (for example for a device that transmits), pressing STOP

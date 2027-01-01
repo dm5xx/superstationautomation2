@@ -38,7 +38,7 @@ ${JSON.stringify(EXAMPLE, null, 1)}
 - \`dashboard.name\`: at most 60 characters.
 - \`groups\`: sections of the dashboard in this order. Every button is in exactly one group.
 - \`buttons\`: \`id\` = letters, digits, "-", "_", at most 40, unique. \`title\` at most 60 characters, \`alt\` = second line, may be "".
-  \`style\` = three colors "#rrggbb".
+  \`style\` = three colors "#rrggbb". Optional \`deck\` = {"text": short text for the small key of a StreamDeck (at most 24), "icon": ""}.
 - \`steps\` (1 to 200) run strictly one after the other. \`delayMs\` (0 to 600000) is waited AFTER the step.
 - \`errorSteps\` run after a failed step, for a safe state. Always write it, \`[]\` when there is nothing to do.
 - The answer is complete: a button of the given dashboard that you leave out is deleted. Use only the fields shown here.
@@ -95,7 +95,8 @@ const FIELDS = {
   answer: words('dashboard groups buttons rules'),
   dashboard: words('id name'),
   group: words('id name collapsed dashboardId buttonIds'),
-  button: words('id title alt style steps errorSteps'),
+  button: words('id title alt style deck steps errorSteps'),
+  deck: words('text icon'),
   rule: words('id name enabled source radioIds slices minHz maxHz rxAnt txAnt run role onButtonId offButtonId'),
   step: {
     dc3: words('type delayMs deviceId action bank pin on pins value button group code onlyIf ignoreState'),
@@ -134,6 +135,7 @@ function unknownFields(answer) {
   each(answer.rules, 'rules', (r, p) => look(r, FIELDS.rule, p));
   each(answer.buttons, 'buttons', (b, p) => {
     if (!look(b, FIELDS.button, p)) return;
+    look(b.deck, FIELDS.deck, `${p}.deck`);
     each(b.steps, `${p}.steps`, step);
     each(b.errorSteps, `${p}.errorSteps`, step);
   });

@@ -70,6 +70,7 @@ class Dashboard {
     live.on('config', () => this.render());
     live.on('runs', () => { this.render(); });
     live.on('buttons', () => this.#marks());
+    live.on('schedules', () => this.#marks());
     live.on('run', () => { this.renderRuns(); this.#marks(); });
     $('runsClear').addEventListener('click', () => {
       this.clearedAt = Date.now();
@@ -120,7 +121,9 @@ class Dashboard {
     main.addEventListener('click', () => this.fire(b, false));
     const test = el('button', { className: 'tst', textContent: 'test', title: 'Test: dry run, switches nothing', disabled: !canFire });
     test.addEventListener('click', () => this.fire(b, true));
-    const wrap = el('div', { className: 'bw' }, main, test);
+    const later = this.shell.can('schedule.use') ? el('button', { className: 'tst later', textContent: '⏱', title: 'Press this button later ...', ariaLabel: `Press ${b.title} later` }) : null;
+    if (later) later.addEventListener('click', () => CountdownDialog.open(b));
+    const wrap = el('div', { className: 'bw' }, main, el('span', { className: 'due', hidden: true }), later, test);
     wrap.dataset.button = b.id;
     return wrap;
   }
@@ -131,7 +134,7 @@ class Dashboard {
     if (!r || !r.pin) return r ? r.text : '';
     const { deviceId, bank, pin, on } = r.pin;
     const labels = DeviceLabels.get(deviceId, () => this.#marks());
-    const title = ((labels && labels.titles[bank]) || '').trim() || `bank ${bank}`;
+    const title = BankLabels.bankTitle(labels, bank) || `bank ${bank}`;
     return `${title}: ${pinLabelText(labels, bank, pin) || `pin ${pin}`} is ${on ? 'on' : 'off'} (${this.live.deviceName(deviceId)})`;
   }
 
@@ -170,7 +173,11 @@ class Dashboard {
       const lit = !run && this.live.buttons.active.includes(w.dataset.button);
       w.classList.toggle('lit', lit);
       if (lit) main.setAttribute('aria-current', 'true'); else main.removeAttribute('aria-current');
-      const notes = [lit ? this.#activeText(w.dataset.button) : '', why ? `Blocked: ${why}` : ''].filter(Boolean);
+      const planned = TimetableCard.nextOf(this.live, w.dataset.button);
+      const due = w.querySelector('.due');
+      due.hidden = !planned;
+      due.textContent = planned ? `⏱ ${planned.clock}` : '';
+      const notes = [planned ? planned.text : '', lit ? this.#activeText(w.dataset.button) : '', why ? `Blocked: ${why}` : ''].filter(Boolean);
       main.title = (why ? notes : [main.dataset.title, ...notes]).join('\n');
       if (why) main.setAttribute('aria-disabled', 'true'); else main.removeAttribute('aria-disabled');
     });

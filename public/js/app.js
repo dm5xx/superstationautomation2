@@ -157,6 +157,7 @@ class Shell {
     this.pwDialog = new PasswordDialog();
     this.usersCard = new UsersCard(this, this.pwDialog);
     this.dashboard = new Dashboard(this, this.live);
+    this.timetable = new TimetableCard(this, this.live);
     this.editor = new ButtonEditor(this.live);
     this.devicesCard = new DevicesCard(this.live);
     this.groupsCard = new GroupsCard(this.live, () => $('xpFile').click());

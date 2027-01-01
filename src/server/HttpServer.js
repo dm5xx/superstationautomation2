@@ -1,4 +1,5 @@
 'use strict';
+const crypto = require('node:crypto');
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -9,8 +10,21 @@ const { TUNNEL_HEADERS } = require('../core/relay/RelayService');
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
   '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon',
-  '.md': 'text/markdown; charset=utf-8',
+  '.md': 'text/markdown; charset=utf-8', '.webm': 'video/webm', '.jpg': 'image/jpeg',
 };
+/**
+ * One byte range of a "Range" header (RFC 9110: "bytes=0-99", "bytes=100-", "bytes=-50"), for jumping inside the films
+ * of the manual: {start, end} (end included), false when it lies outside the file (416), null when there is none or it
+ * is of another form (the whole file is sent, which is allowed).
+ */
+function byteRange(header, size) {
+  const m = /^bytes=(\d*)-(\d*)$/.exec(header || '');
+  if (!m || (!m[1] && !m[2])) return null;
+  const start = m[1] ? Number(m[1]) : Math.max(0, size - Number(m[2]));
+  const end = m[1] && m[2] ? Math.min(Number(m[2]), size - 1) : size - 1;
+  if (m[1] && m[2] && Number(m[2]) < start) return null;
+  return start < size ? { start, end } : false;
+}
 const MAX_BODY = 1024 * 1024;
 const COOKIE = 'ssa_sid';
 const SECURITY_HEADERS = {
@@ -71,7 +85,7 @@ class HttpServer {
     try {
       const ctx = {
         req, res, params, query: url.searchParams, user, sid: user ? sid : null,
-        ...this.#caller(req),
+        ...this.callerOf(req),
         can: (perm) => Boolean(user) && can(user.role, perm),
         body: null,
         auth: null,
@@ -104,7 +118,7 @@ class HttpServer {
   }
 
   /** Where a request comes from: {ip, portalUser}. */
-  #caller(req) {
+  callerOf(req) {
     const h = req.headers;
     if (this.tunnelKey && h[TUNNEL_HEADERS.key] === this.tunnelKey) {
       return { ip: h[TUNNEL_HEADERS.ip] || '', portalUser: h[TUNNEL_HEADERS.user] || '' };
@@ -190,12 +204,28 @@ class HttpServer {
         res.writeHead(404, { 'Content-Type': 'text/plain', ...SECURITY_HEADERS }).end('not found');
         return;
       }
-      res.writeHead(200, {
+      const etag = `"${crypto.createHash('sha1').update(data).digest('base64url')}"`;
+      const cache = { ETag: etag, 'Cache-Control': 'no-cache' };
+      if ((req.headers['if-none-match'] || '').split(',').some((t) => t.trim().replace(/^W\//, '') === etag)) {
+        res.writeHead(304, { ...cache, ...SECURITY_HEADERS }).end();
+        return;
+      }
+      const sameFile = !req.headers['if-range'] || req.headers['if-range'] === etag; // else the browser holds parts of an older file
+      const range = req.method === 'GET' && sameFile ? byteRange(req.headers.range, data.length) : null;
+      if (range === false) {
+        res.writeHead(416, { 'Content-Range': `bytes */${data.length}`, ...SECURITY_HEADERS }).end();
+        return;
+      }
+      const body = range ? data.subarray(range.start, range.end + 1) : data;
+      res.writeHead(range ? 206 : 200, {
         'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream',
-        'Cache-Control': 'no-cache',
+        'Content-Length': body.length,
+        'Accept-Ranges': 'bytes',
+        ...(range ? { 'Content-Range': `bytes ${range.start}-${range.end}/${data.length}` } : {}),
+        ...cache,
         ...SECURITY_HEADERS,
       });
-      res.end(req.method === 'HEAD' ? undefined : data);
+      res.end(req.method === 'HEAD' ? undefined : body);
     });
     return undefined;
   }
@@ -213,4 +243,4 @@ class HttpServer {
   }
 }
 
-module.exports = { HttpServer, COOKIE };
+module.exports = { HttpServer, COOKIE, byteRange };

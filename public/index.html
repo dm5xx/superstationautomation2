@@ -11,6 +11,10 @@
 <script src="/shared/ManualLinks.js" defer></script>
 <script src="/shared/FlexRules.js" defer></script>
 <script src="/shared/Dashboards.js" defer></script>
+<script src="/shared/Contrast.js" defer></script>
+<script src="/shared/BankLabels.js" defer></script>
+<script src="/shared/DeckArt.js" defer></script>
+<script src="/shared/ScheduleTimes.js" defer></script>
 <script src="js/core.js" defer></script>
 <script src="js/help.js" defer></script>
 <script src="js/live.js" defer></script>
@@ -18,6 +22,8 @@
 <script src="js/dashboards.js" defer></script>
 <script src="js/settings.js" defer></script>
 <script src="js/editor.js" defer></script>
+<script src="js/streamdeck.js" defer></script>
+<script src="js/schedules.js" defer></script>
 <script src="js/log.js" defer></script>
 <script src="js/devices.js" defer></script>
 <script src="js/snapshots.js" defer></script>
@@ -109,6 +115,7 @@
     <div class="row dashbar" id="dashBar" hidden>
       <label for="dashPick" data-help-at="dashboards">Dashboard</label><select id="dashPick" class="gsel wide"></select>
       <button class="x" type="button" id="dashLink" title="The address that opens this dashboard, e.g. for a bookmark or a tablet">Copy address</button>
+      <button class="x" type="button" id="dashDeck" data-perm="chain.fire" title="Show this dashboard on a StreamDeck">StreamDeck ...</button>
       <button class="x" type="button" id="dashCopy" data-perm="config.write">Save as new ...</button>
       <span class="pv br" id="dashUrl" hidden></span>
       <span class="l warn" id="dashLocal" hidden>This address works on this computer only. On another one, use the address of this computer in the network.</span>
@@ -116,6 +123,11 @@
     </div>
     <div id="groups"></div>
     <div class="card" id="dashEmpty" hidden><h2>Dashboard</h2><p class="l" id="dashEmptyText">No buttons yet. An admin creates devices and buttons under Settings.</p></div>
+    <div class="card" id="ttCard" hidden>
+      <h2 data-help-at="schedules">Timetable <span class="l" id="ttNext"></span> <button class="x p mini" id="ttAdd" data-perm="config.write">New entry</button></h2>
+      <p class="l" id="ttEmpty">Nothing planned. SSA² can press buttons by the clock: every week, once, or at sunset. For "in 30 minutes" click the ⏱ on a button.</p>
+      <table><tbody id="ttRows"></tbody></table>
+    </div>
     <div class="card" id="runs" hidden>
       <h2 data-help-at="runs">Runs <span class="l" id="runsNow"></span> <button class="x mini" id="runsClear" title="Hide the finished runs">Clear finished</button></h2>
       <div id="runList"></div>
@@ -267,8 +279,14 @@
           <button class="x mini" type="button" id="rmCopyCmd">Copy</button></p>
       </div>
     </div>
+    <div class="card" data-perm="chain.fire" id="sdCard">
+      <h2 data-help-at="streamdeck">StreamDeck</h2>
+      <p class="l">Your dashboards and relay banks on the keys of a StreamDeck. It always shows the current state, whoever
+        switched. In your own network it needs no login.</p>
+      <div class="row"><button class="x p" type="button" id="sdOpen">Set up a StreamDeck ...</button></div>
+    </div>
     <div class="card" data-perm="chain.fire" id="exCard">
-      <h2 data-help-at="execute">StreamDeck and scripts</h2>
+      <h2 data-help-at="execute">Scripts and other programs</h2>
       <p class="l">Other programs control SSA² with one HTTP GET. In your own network no login is needed: everybody there can
         use these addresses. The TX rules apply as on the dashboard; relays are never switched while a device transmits.</p>
       <ul class="l exurls" id="exUrls"></ul>

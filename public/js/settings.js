@@ -126,7 +126,7 @@ class DevicesCard {
     }), this.live.revision);
   }
 
-  /** New device: the wizard (phase 12); `preset` {name, host, port, banks} from "Find devices". */
+  /** New device: the wizard (phase 12); `preset` {name, host, port, banks} or {kind: 'ag', name, host, port, agPort} from "Find devices". */
   add(preset = null) {
     return DeviceWizard.open(this.live, this, preset);
   }
@@ -154,9 +154,11 @@ class DevicesCard {
     if (!device && d.name) newId();
     const host = el('input', { id: 'dHost', value: d.host, required: true, placeholder: 'IP address or host name' });
     const port = el('input', { id: 'dPort', type: 'number', min: 1, max: 65535, value: d.port, required: true });
-    const transport = el('select', { id: 'dTransport' }, opt('ws', 'WebSocket (status pushed)', d.transport === 'ws'), opt('http', 'HTTP (polled)', d.transport === 'http'));
+    const ag = d.kind === 'ag';
+    const agPort = el('select', { id: 'dAgPort' }, opt(1, 'Port A', d.agPort === 1), opt(2, 'Port B', d.agPort === 2));
+    const transport = ag ? null : el('select', { id: 'dTransport' }, opt('ws', 'WebSocket (status pushed)', d.transport === 'ws'), opt('http', 'HTTP (polled)', d.transport === 'http'));
     const banks = el('input', { id: 'dBanks', type: 'number', min: 1, max: 64, value: d.banks, required: true });
-    const txSource = el('select', { id: 'dTx' }, opt('none', 'none (no PTT wired)', d.txSource === 'none'), opt('ptt', 'PTT of the device', d.txSource === 'ptt'));
+    const txSource = el('select', { id: 'dTx' }, opt('none', 'none (no PTT wired)', d.txSource === 'none'), opt('ptt', ag ? 'PTT of the Antenna Genius' : 'PTT of the device', d.txSource === 'ptt'));
     const hold = el('input', { id: 'dHold', type: 'number', min: 0, max: 60000, value: d.holdMs, required: true });
     const sim = el('input', { id: 'dSim', type: 'checkbox', checked: d.simulated });
     const beat = el('input', { id: 'dBeat', type: 'number', min: 1000, max: 60000, step: 500, value: d.heartbeatMs, required: true });
@@ -181,22 +183,22 @@ class DevicesCard {
       }
     };
     sim.addEventListener('change', () => applySim().catch((e) => Toast.show(e.message, 'err')));
-    applySim().catch(() => {});
+    if (!ag) applySim().catch(() => {});
     formDialog({
       title: device ? `Device ${device.name}` : 'New device',
       rows: [...field('Name', name), ...field('Id', id),
-        ...field('Simulated', el('label', { className: 'chk' }, sim, ' Run this device in the built-in simulator (for trying things out, up to 16 banks)'), 'device.simulated'),
+        ...(ag ? [] : field('Simulated', el('label', { className: 'chk' }, sim, ' Run this device in the built-in simulator (for trying things out, up to 16 banks)'), 'device.simulated')),
         ...field('Host', host, 'device.host'), ...field('Port', port),
-        ...field('Transport', transport, 'device.transport'), ...field('Banks', banks, 'device.banks'), ...field('TX source', txSource, 'device.txSource'), ...field('TX hold (ms)', hold, 'device.hold'),
+        ...(ag ? field('Antenna Genius', agPort, 'device.agPort') : [...field('Transport', transport, 'device.transport'), ...field('Banks', banks, 'device.banks')]), ...(ag ? field('TX source', txSource, 'device.agTx') : field('TX source', txSource, 'device.txSource')), ...field('TX hold (ms)', hold, 'device.hold'),
         el('span'), el('p', { className: 'l', textContent: 'While the TX source shows TX (and during the hold time after it), switching on this device waits in the TX queue. A FlexRadio is added as TX source automatically when one of its frequency rules switches this device.' }),
         el('h3', { className: 'fsec', textContent: 'Connection watch' }), el('span'),
         ...field('Heartbeat (ms)', beat, 'device.heartbeat'), ...field('Misses until lost', fails),
-        el('span'), el('p', { className: 'l', textContent: 'SSA² asks the device for its status every heartbeat. After this many missed answers in a row the WebSocket counts as lost; commands then go via HTTP (HTTP fallback). The device is offline only when HTTP does not answer either.' }),
+        el('span'), el('p', { className: 'l', textContent: ag ? 'SSA² asks the Antenna Genius for its status every heartbeat. Without an answer it counts as offline, and SSA² connects again by itself.' : 'SSA² asks the device for its status every heartbeat. After this many missed answers in a row the WebSocket counts as lost; commands then go via HTTP (HTTP fallback). The device is offline only when HTTP does not answer either.' }),
         ...field('Offline chain', offChain, 'device.offlineChain'), ...field('Run after (s)', offAfter), ...field('Online chain', onChain),
         el('span'), el('p', { className: 'l', textContent: 'Optional. The offline chain runs once per outage when the device has been offline this long (for example: switch other devices to a safe state). It must not switch this device. The online chain runs when the device comes back, but only if the offline chain ran. Both obey the normal TX rules.' })],
       onOk: async () => {
         Object.assign(d, {
-          id: id.value, name: name.value.trim(), host: host.value.trim(), port: port.valueAsNumber, transport: transport.value,
+          id: id.value, name: name.value.trim(), host: host.value.trim(), port: port.valueAsNumber, transport: ag ? 'tcp' : transport.value, ...(ag ? { agPort: Number(agPort.value) } : {}),
           banks: banks.valueAsNumber, txSource: txSource.value, holdMs: hold.valueAsNumber, simulated: sim.checked,
           heartbeatMs: beat.valueAsNumber, failLimit: fails.valueAsNumber, offlineAfterMs: offAfter.valueAsNumber * 1000,
           offlineButtonId: offChain.value || null, onlineButtonId: onChain.value || null,

@@ -11,6 +11,9 @@
   /** Files outside docs/manual (e.g. ../INSTALL.md) open on GitHub. */
   const REPO_DOCS = 'https://github.com/dm5xx/superstationautomation2/blob/master/docs/manual/';
   const CHAPTER = /^[a-z0-9-]+\.md$/;
+  /** A film: video/<name>.<language>.webm, its first picture beside it as .jpg. Subtitles are part of the film. */
+  const VIDEO = /^video\/([a-z0-9-]+)\.(?:de|en)\.webm$/;
+  const VIDEO_LANGS = ['de', 'en'];
 
   /** GitHub heading anchor: lower case, punctuation dropped, spaces -> "-" (ASCII headings only). */
   function slug(text) {
@@ -48,6 +51,7 @@
   /**
    * Where a link or image of `chapter` points to in the app: {href, external}. Chapters and their headings stay in
    * the Help tab, images load from /manual/, everything else (http, ../INSTALL.md) opens in a new window.
+   * A link to a film also gives its name as `video`: the Help tab shows a player instead of the link.
    * Other schemes (javascript:, data:, ...) give href null: shown as plain text.
    */
   function resolve(href, chapter) {
@@ -57,8 +61,19 @@
     const [file, anchor = ''] = h.split('#');
     if (CHAPTER.test(file)) return { href: hashOf(file, slug(anchor)), external: false };
     if (/^img\/[\w.-]+$/.test(file)) return { href: BASE + file, external: false };
+    const film = VIDEO.exec(file);
+    if (film) return { href: BASE + file, external: false, video: film[1] };
     return { href: new URL(h, REPO_DOCS).href, external: true };
   }
 
-  return { BASE, REPO_DOCS, slug, anchors, hashOf, parseHash, resolve };
+  /** Files of a film in one language: {src, poster}. */
+  function videoFiles(name, lang) {
+    const base = `${BASE}video/${name}.${VIDEO_LANGS.includes(lang) ? lang : 'en'}`;
+    return { src: `${base}.webm`, poster: `${base}.jpg` };
+  }
+
+  /** Place of a film in the Help tab (the chapter with all films); the tab plays a film that is opened this way. */
+  const videoHash = (name) => hashOf('videos.md', `video-${name}`);
+
+  return { BASE, REPO_DOCS, VIDEO_LANGS, slug, anchors, hashOf, parseHash, resolve, videoFiles, videoHash };
 }));

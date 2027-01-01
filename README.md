@@ -6,7 +6,8 @@ again (e.g. `cqww2025cw`), and buttons can be fired from outside (StreamDeck, No
 
 Successor of [SuperStationAutomation](https://github.com/dm5xx/SuperStationAutomation): one Node.js server as the
 only runtime, a browser UI in the caesar style, a TX guard that never switches a relay while transmitting, and
-FlexRadio automation by frequency rules.
+FlexRadio automation by frequency rules. A timetable presses buttons by the clock, and a 4O3A Antenna Genius is switched like a
+relay board.
 
 ![The dashboard with the demo station](docs/manual/img/dashboard-demo.png)
 
@@ -42,11 +43,12 @@ You do not need any hardware to learn it: SSA² has a **demo station** with pret
 | Word | What it means |
 |---|---|
 | **Relay** | An electric switch in a relay board. It goes *click* when it turns on or off. |
-| **Device** | One relay board in your network (WT32-ETH01 with DeviceClass3 / caesar firmware, or a qro.cz controller). |
+| **Device** | One relay board in your network (WT32-ETH01 with DeviceClass3 / caesar firmware, or a qro.cz controller), or one radio port of a 4O3A Antenna Genius. |
 | **Bank** | 16 relays of a device, numbered 0 to 15. The first bank is bank 0. |
 | **Bank value** | One number for a whole bank: relay 0 counts 1, relay 1 counts 2, relay 2 counts 4, relay 3 counts 8, ... Value 5 = relays 0 and 2 on (1 + 4). |
 | **Button** | What you click on the dashboard. It starts a chain. |
 | **Chain / step** | The list of things a button does, one step after the other. |
+| **Timetable** | Presses buttons by the clock: every week, once, at sunset, or in 30 minutes. |
 | **Run** | One time a chain is worked off. You can watch it step by step. |
 | **Dry run (test)** | SSA² shows the steps but switches nothing. |
 | **Transmit (TX), PTT** | The radio is sending. PTT ("push to talk") is the transmit key. |
@@ -176,9 +178,17 @@ While the device transmits, the click is refused. See [Devices and the bank view
 
 ### Example 7: Press a button from a StreamDeck or a script
 
-**Goal:** a key on a StreamDeck (or any program that can open a web address) presses **40 m**.
+**Goal:** a key on a StreamDeck presses **40 m** and shows that 40 m is on.
 
-1. **Settings** → **StreamDeck and scripts** shows a ready-made address for every action. In your own network no login
+Press **StreamDeck ...** on the dashboard, download the file, double-click it. The keys show your dashboards, live:
+
+![The buttons of the group Bands on a StreamDeck](docs/manual/img/streamdeck-keys.png)
+
+See [StreamDeck](docs/manual/streamdeck.md).
+
+**Goal:** any other program that can open a web address presses **40 m**.
+
+1. **Settings** → **Scripts and other programs** shows a ready-made address for every action. In your own network no login
    is needed:
 
    ![The card with the example addresses](docs/manual/img/execute-card.png)
@@ -241,6 +251,7 @@ built-in simulator on the same computer. Any device or radio can be marked **Sim
 ## Supported devices
 - qro.cz controllers with DM5XX firmware (porcellus) and WT32-ETH01 boards with DeviceClass3 / caesar firmware
   (WebSocket `/xxws` and HTTP, port 59)
+- 4O3A Antenna Genius, each of its two ports as a device (TCP 9007, firmware 4; the old firmware 3 as far as it is known)
 - FlexRadio FLEX-6000/8000 (SmartSDR TCP API, port 4992)
 - Contest loggers as frequency source: N1MM Logger+, DXLog.net, OpsLog (RadioInfo over UDP, port 12060)
 - any HTTP(S) URL as a step or as a check

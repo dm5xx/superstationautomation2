@@ -45,6 +45,7 @@ class ExecutionEngine extends EventEmitter {
     this.config = config;
     this.guard = guard;
     this.clock = clock;
+    this.timer = timer;
     this.log = log;
     this.planner = planner;
     this.onLogError = onLogError;
@@ -72,23 +73,35 @@ class ExecutionEngine extends EventEmitter {
     }
   }
 
+  /** Why nothing may be switched now ("... is in progress"), or null. */
+  maintenanceReason() {
+    return this.maint ? `${this.maint} is in progress` : null;
+  }
+
   /** Throws the maintenance refusal (also used by the bank view). */
   assertNoMaintenance(title) {
     if (!this.maint) return;
-    const reason = `not started: ${this.maint} is in progress`;
+    const reason = `not started: ${this.maintenanceReason()}`;
     this.log.append({ t: new Date(this.clock.now()).toISOString(), title, event: 'refused', reason }).catch(this.onLogError);
     throw new RefusedError(`"${title}" ${reason}`, { code: 'maintenance' });
   }
 
   /**
    * Fires a saved button; flex = {radioId, owner}: the operating program whose rule fired it; listener: key of the radio,
-   * program or logger channel whose rule fired it (conflict rule). @returns public run object (the run continues in the background)
+   * program or logger channel whose rule fired it (conflict rule); maxWaitMs: longest wait for a device (TX, hold, unknown) in the
+   * main chain, then the run is cancelled and onGiveUp(reason) is called (the timetable never presses late). @returns public run object (the run continues in the background)
    */
-  fire(buttonId, { user, dryRun = false, source = 'ui', flex = null, listener = null } = {}) {
+  fire(buttonId, { user, dryRun = false, source = 'ui', flex = null, listener = null, maxWaitMs = 0, onGiveUp = () => {} } = {}) {
     const cfg = this.config.get();
     const button = cfg.buttons.find((b) => b.id === buttonId) || cfg.buttons.find((b) => b.title === buttonId);
     if (!button) throw new NotFoundError(`button "${buttonId}" does not exist`);
-    return this.#start(button, cfg, { user, dryRun, source, flex, listener });
+    return this.#start(button, cfg, { user, dryRun, source, flex, listener, maxWaitMs, onGiveUp });
+  }
+
+  /** Devices a saved button switches. @returns {Set<string>} */
+  devicesOf(buttonId) {
+    const b = this.config.get().buttons.find((x) => x.id === buttonId);
+    return b ? this.planner.devicesOf([...b.steps, ...b.errorSteps]) : new Set();
   }
 
   /**
@@ -195,13 +208,13 @@ class ExecutionEngine extends EventEmitter {
     await Promise.all(all.map((r) => r.done));
   }
 
-  #start(button, cfg, { user, dryRun, source, flex = null, listener = null }) {
+  #start(button, cfg, { user, dryRun, source, flex = null, listener = null, maxWaitMs = 0, onGiveUp = null }) {
     if (!dryRun) this.assertNoMaintenance(button.title);
     if (this.closing.signal.aborted) throw new RefusedError(`"${button.title}" not started: the server stops`, { code: 'shutdown' });
     const plan = this.planner.plan(button, cfg);
     const run = {
       id: `r${this.clock.now().toString(36)}${(++this.seq).toString(36)}`,
-      button, plan, dryRun, user: user || null, source, flex, listener,
+      button, plan, dryRun, user: user || null, source, flex, listener, maxWaitMs, onGiveUp, patience: null,
       state: 'running', phase: 'main', reason: '', failedPath: null,
       steps: {}, waiting: null, warnings: [], startedAt: this.clock.now(), endedAt: null,
       ctrl: new AbortController(), noRollback: false, done: null, overrides: new Set(), rollbackWait: null,
@@ -262,6 +275,24 @@ class ExecutionEngine extends EventEmitter {
     this.#finish(run, run.state, run.reason);
   }
 
+  /** Gives up when the run still waits for `deviceId` after maxWaitMs. */
+  async #limitWait(run, deviceId) {
+    if (run.patience) run.patience.abort();
+    const ctrl = new AbortController();
+    run.patience = ctrl;
+    const over = () => ctrl.signal.aborted || run.ctrl.signal.aborted || run.phase !== 'main';
+    try {
+      do await this.timer.sleep(run.maxWaitMs, ctrl.signal); while (!over() && this.guard.state(deviceId) === 'idle'); // idle: it switches right now
+    } catch {
+      return; // the wait has ended
+    }
+    if (over()) return;
+    const tx = this.guard.state(deviceId);
+    const reason = `${this.#deviceName(deviceId)} ${tx === 'unknown' ? 'was not connected or its TX state was unknown' : 'was transmitting'} for more than ${Math.round(run.maxWaitMs / 1000)} s`;
+    this.#abort(run, new ChainAbort('cancelled', null, reason));
+    run.onGiveUp(reason);
+  }
+
   #ctx(run, prefix, signal) {
     return {
       dryRun: run.dryRun,
@@ -273,7 +304,10 @@ class ExecutionEngine extends EventEmitter {
       mayOverride: (deviceId) => run.overrides.has(deviceId),
       onStep: (e) => {
         run.steps[e.path] = { state: e.state, reason: e.reason || '', ms: e.ms, detail: e.detail || '' };
-        if (e.state !== 'active' && run.waiting) run.waiting = null;
+        if (e.state !== 'active' && run.waiting) {
+          run.waiting = null;
+          if (run.patience) run.patience.abort();
+        }
         if (e.state === 'done' || e.state === 'failed' || e.state === 'skipped') {
           this.#log(run, 'step', { step: e.path, result: e.state, ms: e.ms, reason: e.reason, detail: e.detail });
         }
@@ -282,6 +316,7 @@ class ExecutionEngine extends EventEmitter {
       onQueued: (deviceId, txState) => {
         const first = !run.waiting || run.waiting.deviceId !== deviceId;
         run.waiting = { deviceId, txState };
+        if (first && run.maxWaitMs && run.phase === 'main') this.#limitWait(run, deviceId);
         if (first) {
           const name = this.#deviceName(deviceId);
           this.#warn(run, `"${run.button.title}" waits: ${name} is ${txState === 'unknown' ? 'in an unknown TX state' : txState === 'tx' ? 'transmitting' : 'in TX hold'}`);
@@ -382,6 +417,7 @@ class ExecutionEngine extends EventEmitter {
     run.state = state;
     run.reason = reason;
     run.phase = 'end';
+    if (run.patience) run.patience.abort();
     run.waiting = null;
     run.endedAt = this.clock.now();
     if (run.session) run.session.release();

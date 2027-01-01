@@ -91,8 +91,8 @@ button.x,a.x{display:inline-block;text-decoration:none;background:var(--field);b
 button.x:hover:not(:disabled),a.x:hover{border-color:var(--orange);filter:brightness(1.2)}
 button.x:active:not(:disabled){transform:translateY(1px)}
 button.x:disabled{opacity:.4;cursor:default}
-button.p{background:var(--lime);border-color:var(--lime);color:var(--bg);font-weight:600}
-button.p:hover:not(:disabled){border-color:var(--lime);filter:brightness(1.12)}
+button.p,a.x.p{background:var(--lime);border-color:var(--lime);color:var(--bg);font-weight:600}
+button.p:hover:not(:disabled),a.x.p:hover{border-color:var(--lime);filter:brightness(1.12)}
 button.d{color:var(--bad);border-color:var(--bad)}
 button.d:hover:not(:disabled){background:rgba(255,80,80,.15)}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px}
@@ -169,6 +169,12 @@ textarea:focus{outline:0;border-color:var(--orange)}
 .mbtn.mini:hover{transform:none}
 .tst{position:absolute;right:4px;bottom:4px;background:#000a;border:1px solid var(--line);color:var(--gray);border-radius:4px;font-size:10px;padding:1px 5px;cursor:pointer;opacity:.75}
 .tst:hover:not(:disabled){color:var(--gold);border-color:var(--gold);opacity:1}
+.tst.later{right:auto;left:4px}
+.bw .mbtn.ssa{padding-bottom:22px}
+@media (pointer:coarse){.bw .tst{min-width:40px;min-height:36px;font-size:13px;opacity:1}.bw .mbtn.ssa{padding-bottom:44px}}
+tr.dim td{opacity:.55}
+.bw .due{position:absolute;left:50%;bottom:5px;transform:translateX(-50%);white-space:nowrap;font-size:11px;color:#fff;background:#000a;border-radius:4px;padding:0 5px;pointer-events:none}
+@media (pointer:coarse){.bw .due{bottom:42px}.bw:has(.due:not([hidden])) .mbtn.ssa{padding-bottom:64px}}
 .bw.busy .mbtn.ssa{animation:busy 1s ease-in-out infinite}
 .bw.wait .mbtn.ssa{border-color:var(--orange);box-shadow:0 0 12px rgba(255,179,71,.6)}
 @keyframes busy{50%{box-shadow:0 0 16px var(--accent)}}
@@ -377,6 +383,13 @@ dialog.wiz{width:min(720px,96vw);max-height:92vh;overflow:auto}
 .mantext code{background:var(--field);padding:1px 5px;border-radius:4px;font-size:13px}
 .mantext pre{background:var(--field);padding:10px;border-radius:6px;overflow:auto}.mantext pre code{padding:0}
 .mantext table{margin:10px 0}.mantext blockquote{border-left:3px solid var(--line);margin:10px 0;padding:2px 12px;color:var(--gray)}
+/* films of the manual */
+.vid{container-type:inline-size;margin:12px 0 18px;max-width:760px;scroll-margin-top:80px}
+/* 62px below the film for the controls: they must not cover the subtitles */
+.vid video{display:block;width:100%;height:calc(62.5cqw + 62px);object-fit:contain;object-position:top;border:1px solid var(--line);border-radius:8px;background:#000}
+.vid figcaption{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:6px;font-size:14px}
+.vlang{display:inline-flex;gap:6px;margin-left:auto}.vlang [aria-pressed=true]{border-color:var(--lime);color:var(--lime)}.vlang [aria-pressed=true]::before{content:"✓ "}
+.hpop .hlinks{display:flex;gap:14px;flex-wrap:wrap}.hpop .hvid{color:var(--lime);font-size:12px}
 @media (max-width:800px){.man{grid-template-columns:1fr}.mantoc{position:static}}
 /* Dark scrollbar of the DM5XX Electron apps (Chromium: ::-webkit-scrollbar, Firefox: scrollbar-color). */
 ::-webkit-scrollbar{width:12px;height:12px}::-webkit-scrollbar-track,::-webkit-scrollbar-corner{background:#0f1012}::-webkit-scrollbar-thumb{background:#33373f;border-radius:6px;border:3px solid #0f1012}::-webkit-scrollbar-thumb:hover{background:#808080}::-webkit-scrollbar-thumb:active{background:#ffb347}@supports not selector(::-webkit-scrollbar){html{scrollbar-color:#33373f #0f1012}}
@@ -435,3 +448,18 @@ header.auto.open{box-shadow:0 10px 24px rgba(0,0,0,.6)}
 #aiCard textarea{width:100%;box-sizing:border-box;font-family:inherit;resize:vertical}
 #aiCard #aiText,#aiCard #aiAnswer{font-family:monospace;font-size:12px}
 #impDetails details{margin:4px 0}
+/* StreamDeck dialog: a StreamDeck on the page */
+.sdsteps{margin:0 0 14px;padding-left:22px;line-height:1.9}
+.sdsteps a.off{opacity:.5;cursor:not-allowed}
+.deckbox{display:grid;grid-template-columns:repeat(var(--cols,5),minmax(0,96px));gap:10px;width:max-content;max-width:100%;box-sizing:border-box;margin:12px 0;padding:16px;background:#08090b;border:1px solid var(--line);border-radius:16px}
+.dkey{padding:0;border:0;background:#000;border-radius:10px;overflow:hidden;cursor:pointer;aspect-ratio:1;line-height:0}
+.dkey img{width:100%;height:100%;display:block}
+.dkey:disabled{cursor:default}
+.dkey:not(:disabled):hover{filter:brightness(1.2)}
+.dkey:not(:disabled):active{transform:scale(.95)}
+.dkey:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+/* text and icon left, the picture of the key right */
+.deckrow{display:grid;grid-template-columns:minmax(0,1fr) 64px;gap:8px;align-items:center}
+.deckrow input,.deckrow select{width:100%;box-sizing:border-box}
+.deckrow .dkeypic{grid-area:1/2/3/3}
+.dkeypic{width:64px;height:64px;border-radius:8px;flex:none}

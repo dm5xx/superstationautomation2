@@ -7,7 +7,7 @@
  * working while the card is folded.
  */
 class CardFold {
-  constructor(card, key) {
+  constructor(card, key, { open = false } = {}) {
     card.classList.add('foldable');
     const head = card.querySelector(':scope > h2');
     const chev = el('button', { type: 'button', className: 'cfold', title: 'Show or hide this card' }, el('span', { className: 'chev' }));
@@ -17,7 +17,8 @@ class CardFold {
     };
     chev.setAttribute('aria-label', `Show or hide ${head.firstChild.textContent.trim()}`);
     head.prepend(chev);
-    set(localStorage.getItem(key) !== 'open');
+    const stored = localStorage.getItem(key);
+    set(stored === null ? !open : stored !== 'open');
     head.addEventListener('click', (e) => {
       const hit = e.target.closest('button, a, select, input, .hpop');
       if (hit && hit !== chev) return;

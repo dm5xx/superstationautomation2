@@ -15,6 +15,8 @@ relays are moving.
 
 ## The radio card
 
+[Video: What SSA² knows about your FlexRadio](video/flex.en.webm)
+
 The **Flex** tab shows a card for each radio:
 
 ![The card of a FlexRadio](img/flex-radio.png)

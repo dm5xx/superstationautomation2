@@ -2,11 +2,12 @@
 
 | Task | Command | Notes |
 |---|---|---|
-| Start | `npm start` | http://127.0.0.1:3000; env SSA_DATA_DIR (./data), PORT, SSA_HOST, SSA_RELEASE_URL (`off` = no update check), SSA_BEACON_PORT, SSA_FLEX_DISCOVERY_PORT |
+| Start | `npm start` | http://127.0.0.1:3000; env SSA_DATA_DIR (./data), PORT, SSA_HOST, SSA_RELEASE_URL (`off` = no update check), SSA_BEACON_PORT, SSA_FLEX_DISCOVERY_PORT, SSA_AG_DISCOVERY_PORT |
 | Unit tests | `npm test` | node --test with coverage (lcov -> coverage/lcov.info) + tools/coverage-gate.js (core 90/85, adapters/server/app 80 lines; every file >= 60 % lines; every src/<layer> file must be loaded by a test; src/index.js + electron/ are outside the gate) + code-index check |
 | Unit tests, fast | `npm run test:fast` | node --test without coverage |
 | UI tests | `npm run test:ui` | Playwright projects main + demo. main: web-tests/serve.js starts station-sim (free ports, control API) and SSA² on 3100 with a fresh test-results/ui-data; sim addresses in test-results/ui-sim.json. demo: web-tests/serve-demo.js, fresh SSA² on 3101 (built-in simulator, page 15900) |
 | Manual screenshots | `npm run manual` | Playwright project manual (serve-demo.js on 3102, sim page 16900) writes docs/manual/img/*.png; test/manual.test.js checks chapters/images (every tab has a chapter via TAB_CHAPTER, every image made by manual.spec.js, chapter links + anchors, every help text has a manual link). Run after every UI change |
+| Films of the manual | `npm run films -- [name ...] [--lang de\|en] [--jobs n] [--draft folder]` | tools/film.js plays tools/film/scenes/*.js in the real app (demo setup, built-in simulator) and writes docs/manual/video/<name>.<lang>.webm + .jpg. Real time: all 56 take about 10 min with 4 jobs, run in the background. `--draft` = one picture per step, all in about a minute: look at it first. Record `help` last (it shows the other films). test/manual.test.js checks that every film exists, is in videos.md and in a chapter |
 | App (Electron, sources) | `npm run app` | data in %APPDATA%\SuperStationAutomation2\data; no updater when unpackaged |
 | Installer | `npm run dist` | dist/SSA2-Setup-<v>.exe + latest.yml (no publish) |
 | Release | `npm run release -- patch\|minor\|major` | tests, bump, build, tag, push, published GitHub release (gh) |
@@ -15,6 +16,10 @@
 | DC3 contract | `npm run contract:sync` | copies DeviceClass3 contract/dc3-api.json (default ../../DeviceClass3 = PlatformIO/DeviceClass3) into test/contract + source.json; never edit the copy (`--check` first in `npm test`, sha256 over LF text). Same script in station-sim |
 
 ## Gotchas
+- Antenna Genius without hardware: `node tools/ag-sim.js [port] [--v3]` (class AgSim in tests, pictures and the film).
+- Films: captions are burnt in, so a changed UI or caption needs a new recording of that film (both languages). The overlay (caption, ring,
+  pointer) hides local addresses (127.0.0.1 -> 192.168.1.x); addresses typed in a film are rewritten to simulators, no real device is asked.
+  A dialog covers the page's top layer: the overlay raises itself above every new dialog. Radio ids in the simulator API are `flex/1`.
 - station-sim from a local checkout (before its tag is pushed): `npm install --no-save ../station-sim` (links it,
   package.json/lock untouched); `npm install` restores the tagged tarball.
 - Simulator (phase 0): `../station-sim` (github.com/dm5xx/station-sim, public, tag v0.1.0). `npm run sim` there;
@@ -103,3 +108,8 @@
 - Chromium downloads hang on this PC (~/knowledge/gotchas.md, 2026-12-30; not SSA²): `SSA_UI_BROWSER=firefox` for the UI tests and
   publish:web, plus once in Chromium with the temporary copy above. Do not leave the download tests out: later specs need their files.
   The user's browser is Chrome (2026-12-30): the Chromium run is the one that counts.
+
+## StreamDeck plugin
+- Without hardware: the dialog "StreamDeck ..." is a full deck (same WebSocket). The Elgato software also shows a 15-key deck when no device is there.
+- Check a package: download it, unpack, `npx @elgato/cli validate <folder>.sdPlugin`. Logs: %APPDATA%\Elgato\StreamDeck\logs.
+- `img/*.png` are drawn once from simple SVG; plugin.png = build/icon.png.

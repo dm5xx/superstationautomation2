@@ -60,10 +60,17 @@ class BankView {
     const key = `ssa.bfold.${d.id}.${b}`;
     const folded = localStorage.getItem(key) === '1';
     const known = Number.isInteger(value);
-    const title = labels && Array.isArray(labels.titles) && labels.titles[b] ? labels.titles[b] : '';
+    const title = BankLabels.bankTitle(labels, b);
+    const ag = d.kind === 'ag'; // an antenna switch: no bank numbers and values
+    const antenna = () => {
+      const n = StepText.pinsOf(value)[0];
+      const name = n ? pinLabelText(labels, b, n) : '';
+      return n ? `antenna ${n}${name ? `: ${name}` : ''}` : 'no antenna';
+    };
+    const taken = (ag && (this.live.devices.get(d.id) || {}).taken) || { antennas: [] };
     const head = el('div', { className: 'bhead' }, el('span', { className: 'chev' }),
-      el('span', { className: 't', textContent: `Bank ${b}${title ? ` – ${title}` : ''}` }),
-      el('span', { className: 'v', textContent: known ? `value ${value}` : 'no status' }));
+      el('span', { className: 't', textContent: ag ? `Port ${d.agPort === 2 ? 'B' : 'A'}` : `Bank ${b}${title ? ` – ${title}` : ''}` }),
+      el('span', { className: 'v', textContent: !known ? 'no status' : ag ? antenna() : `value ${value}` }));
     head.addEventListener('click', () => {
       const f = card.classList.toggle('fold');
       localStorage.setItem(key, f ? '1' : '0');
@@ -97,9 +104,13 @@ class BankView {
         return k;
       })));
     }
-    const pins = Array.from({ length: StepText.PINS }, (_, p) => p).filter((p) => !groups.some((g) => g.group === p >> 2)); // the board refuses BCD relays one by one
+    const pins = BankLabels.singlePins(labels, b, StepText.PINS);
     const relays = pins.map((p) => {
-      const k = key1({ pin: p }, p, known && Boolean(value & (1 << p)), `${p}`, pinLabelText(labels, b, p), `relay ${p}`);
+      const on = known && Boolean(value & (1 << p));
+      const used = !on && taken.antennas.includes(p) ? `in use on port ${taken.port}` : '';
+      const name = pinLabelText(labels, b, p);
+      const k = key1({ pin: p }, p, on, `${p}`, used ? [name, used].filter(Boolean).join(' · ') : name, `${ag ? 'antenna' : 'relay'} ${p}`);
+      if (used) Object.assign(k, { disabled: true, title: used });
       k.dataset.pin = String(p);
       return k;
     });

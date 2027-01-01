@@ -8,6 +8,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const ManualLinks = require('../src/core/shared/ManualLinks');
 const Help = require('../public/js/help');
+const films = require('../tools/film/scenes');
 
 const ROOT = path.join(__dirname, '..');
 const DIR = path.join(ROOT, 'docs', 'manual');
@@ -70,6 +71,28 @@ test('manual: links between chapters hit an existing chapter and heading', () =>
   }
 });
 
+test('films: every film has both languages and first pictures, is in "All videos", in a chapter and behind a ? icon', () => {
+  const names = Object.keys(films);
+  assert.ok(names.length >= 20);
+  const files = names.flatMap((n) => ManualLinks.VIDEO_LANGS.flatMap((l) => [`${n}.${l}.jpg`, `${n}.${l}.webm`])).sort();
+  assert.deepStrictEqual(fs.readdirSync(path.join(DIR, 'video')).sort(), files, 'docs/manual/video holds exactly the films of tools/film/scenes (npm run films)');
+  for (const f of files.filter((x) => x.endsWith('.webm'))) {
+    assert.strictEqual(fs.readFileSync(path.join(DIR, 'video', f)).readUInt32BE(0), 0x1a45dfa3, `${f} is a WebM file`);
+  }
+  const linked = (c) => [...read(c).matchAll(/^\[Video: [^\]]+\]\(([^)]+)\)\r?$/gm)].map((m) => ManualLinks.resolve(m[1], c).video);
+  assert.deepStrictEqual(linked('videos.md').sort(), [...names].sort(), 'videos.md lists every film once');
+  const elsewhere = new Set(chapters().filter((c) => c !== 'videos.md').flatMap(linked));
+  assert.deepStrictEqual(names.filter((n) => !elsewhere.has(n)), [], 'every film is in the chapter of its topic');
+  for (const [k, h] of Object.entries(Help.TEXTS)) assert.ok(!h.video || names.includes(h.video), `help text "${k}": film ${h.video} exists`);
+});
+
+test('films: every step has a German and an English caption', () => {
+  for (const [name, f] of Object.entries(films)) {
+    assert.ok(f.steps.length >= 4, name);
+    for (const [de, en] of f.steps) assert.ok(de && en && de.length <= 80 && en.length <= 80, `${name}: "${de}" / "${en}"`);
+  }
+});
+
 test('manual: every help text links into the manual', () => {
   for (const [k, h] of Object.entries(Help.TEXTS)) assert.ok(h.manual, `help text "${k}" has no manual link`);
 });
@@ -91,6 +114,12 @@ test('ManualLinks: anchors like GitHub, hashes of the Help tab, link targets', (
   assert.deepStrictEqual(r('wizards.md#checks'), { href: '#help/wizards.md#checks', external: false });
   assert.deepStrictEqual(r('#watch-a-run'), { href: '#help/chains.md#watch-a-run', external: false });
   assert.deepStrictEqual(r('img/run-done.png'), { href: '/manual/img/run-done.png', external: false });
+  assert.deepStrictEqual(r('video/flex.en.webm'), { href: '/manual/video/flex.en.webm', external: false, video: 'flex' });
+  assert.strictEqual(r('video/../x.en.webm').video, undefined);
+  assert.strictEqual(r('video/flex.fr.webm').video, undefined);
+  assert.deepStrictEqual(ManualLinks.videoFiles('flex', 'de'), { src: '/manual/video/flex.de.webm', poster: '/manual/video/flex.de.jpg' });
+  assert.strictEqual(ManualLinks.videoFiles('flex', 'fr').src, '/manual/video/flex.en.webm');
+  assert.strictEqual(ManualLinks.videoHash('flex'), '#help/videos.md#video-flex');
   assert.deepStrictEqual(r('../INSTALL.md'), { href: 'https://github.com/dm5xx/superstationautomation2/blob/master/docs/INSTALL.md', external: true });
   assert.deepStrictEqual(r('https://example.org/a'), { href: 'https://example.org/a', external: true });
   assert.deepStrictEqual(r('mailto:a@b.c'), { href: 'mailto:a@b.c', external: true });

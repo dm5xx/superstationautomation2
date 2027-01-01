@@ -89,6 +89,8 @@ class DashboardBar {
       $('dashLocal').hidden = !['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname);
       copyText($('dashUrl').textContent, $('dashLink'), $('dashUrl'));
     });
+    $('dashDeck').addEventListener('click', () => StreamDeckDialog.open(live, this.current().id));
+    $('sdOpen').addEventListener('click', () => StreamDeckDialog.open(live, this.current().id));
     $('dashCopy').addEventListener('click', () => DashboardDialogs.copy(live, this.current(), (id) => { location.hash = dashboardHash(id); }));
   }
 

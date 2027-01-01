@@ -32,6 +32,8 @@ If you untick **Simulated** later, the device becomes a real one again and you t
 
 ## The simulator page
 
+[Video: Practise without real devices](video/simulator.en.webm)
+
 On the simulator page you play the part of the station:
 
 ![The simulator page](img/simulator-page.png)

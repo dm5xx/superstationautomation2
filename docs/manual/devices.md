@@ -3,7 +3,7 @@
 ## What is a device?
 
 A **device** is a relay board in your station: a WT32-ETH01 board with DeviceClass3 firmware or a qro.cz
-controller. SSA² talks to it over your network.
+controller. SSA² talks to it over your network. A port of an [Antenna Genius](antenna-genius.md) is a device too.
 
 The relays of a board are grouped in **banks**. One bank has 16 relays, numbered **0 to 15**. A board can have up
 to 64 banks; the first bank is bank 0.
@@ -34,6 +34,8 @@ Admins add devices under **Settings > Devices**:
 - **Simulated**: the board runs in the built-in [simulator](simulator.md).
 
 ## The bank view
+
+[Video: Switch a single relay by hand](video/bank-view.en.webm)
 
 The **Devices** tab shows every device with its banks. Here you can switch single relays by hand:
 

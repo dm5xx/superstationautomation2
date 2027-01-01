@@ -49,7 +49,7 @@ systemctl daemon-reload && systemctl enable --now ssa2 ssa2-update.path
 ## Docker (Linux host)
 
 Docker needs a Linux host such as a Raspberry Pi, a NAS or a server. The container uses the host network, so that
-"Find devices" can receive the UDP broadcasts of the controllers (port 3334) and of FlexRadios (port 4992) and the
+"Find devices" can receive the UDP broadcasts of the controllers (port 3334), of the Antenna Genius (port 9007) and of FlexRadios (port 4992) and the
 mDNS answers, and so that contest loggers reach it (port 12060). Docker Desktop on Windows or macOS can run the image, but "Find devices" only works if Docker
 Desktop's host networking option is enabled.
 
@@ -83,17 +83,23 @@ to `.env` as `TZ`. To update later, run `./update.sh` again. Your data stays in 
 - **Simulator:** simulated devices run inside the container on `127.0.0.1` (ports from 15900). Its page
   (Settings > Simulator) opens only in a browser on the Docker host itself.
 
-## Fire buttons from a StreamDeck or a script
+## StreamDeck
+
+In SSA² press **StreamDeck ...** on the dashboard (on the computer with the StreamDeck), download the file and double-click it.
+It brings the plugin and a profile for your size; the keys show your dashboards and relay banks live. All about it:
+[StreamDeck](manual/streamdeck.md). The StreamDeck is on another computer than SSA²? On Windows, turn on LAN access (see
+above); in Docker it is always on.
+
+## Fire buttons from a script or another program
 
 1. Call `http://<ssa-host>:<port>/execute?command=<button title or id>` from a computer in your own network. No login is
-   needed there; calls from the internet are refused. SSA² answers `202` with the run id. Settings > StreamDeck and scripts
+   needed there; calls from the internet are refused. SSA² answers `202` with the run id. Settings > Scripts and other programs
    lists the addresses of all actions.
    The TX rules apply exactly as on the dashboard: a button that would switch while you transmit waits in the queue.
-2. **Elgato Stream Deck:** use the built-in "Website" action, enter the URL and tick "GET request in background".
-   With that box ticked, no browser window opens. Any program that can send an HTTP GET works the same way, for
-   example Node-RED, curl or a home automation system.
+2. Any program that can send an HTTP GET works, for example Node-RED, curl or a home automation system. Also the "Website"
+   action of the Elgato software (tick "GET request in background"), when you want a single key without the plugin.
 
-Make sure the StreamDeck PC can reach SSA²: on Windows, turn on LAN access (see above); in Docker it is always on.
+Make sure the other computer can reach SSA²: on Windows, turn on LAN access (see above); in Docker it is always on.
 URL-encode titles that contain spaces or special characters (for example, `40m%20CW`), or use the button id.
 
 ## Making a release (maintainer)

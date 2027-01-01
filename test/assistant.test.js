@@ -172,7 +172,7 @@ test('read takes the last JSON block; a station without devices still gets a tex
   const cfg = { ...validConfig(), devices: [], flexRadios: [], loggers: [] };
   const s = new AssistantService({ config: { get: () => cfg }, devices: { labels: async () => null }, transfer: { assertDashboard() {} }, digest: cryptoDigest() });
   assert.strictEqual(s.read('```json\n{"old":1}\n```\n```\n{"dashboard":{"name":"N"},"groups":[],"buttons":[]}\n```').file.dashboards[0].name, 'N');
-  assert.match((await s.brief({ mode: 'new', wish: 'x' })).text, /Relay boards \(type "dc3"\)\n\nnone[\s\S]*The owner has not written any rules/);
+  assert.match((await s.brief({ mode: 'new', wish: 'x' })).text, /Relay boards and antenna switches \(type "dc3"\)\n\nnone[\s\S]*The owner has not written any rules/);
 });
 
 test('brief: says for every device whether SSA2 knows when it transmits; addresses in names are hidden', async (t) => {

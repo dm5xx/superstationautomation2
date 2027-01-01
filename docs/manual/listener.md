@@ -5,6 +5,8 @@ and 8 loggers at the same time. A rule says: "when a radio is between this and t
 
 ## The radios
 
+[Video: The station follows your radio](video/listener.en.webm)
+
 ![The radios SSA2 listens to](img/listener-radios.png)
 
 Each box is one radio. You see every open slice with its frequency, mode and antenna, the slice that transmits
@@ -38,6 +40,8 @@ SSA² remembers the programs it has seen, by their station name, so you can also
 The TX safety always looks at the whole radio: nothing is switched while either program transmits.
 
 ## Contest loggers
+
+[Video: Your logging program can switch too](video/contest-logger.en.webm)
 
 ![A contest logger, and a station that is not added yet](img/listener-loggers.png)
 
@@ -102,6 +106,8 @@ it may switch while you transmit.
 Is the same radio connected as a FlexRadio **and** in the logger? Then use only one of them for the same devices.
 
 ## What a rule does
+
+[Video: Make a switching rule of your own](video/new-rule.en.webm)
 
 ![The form of a rule](img/listener-rule-form.png)
 

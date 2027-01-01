@@ -29,21 +29,32 @@ function parseBeacon(buf) {
   }
 }
 
+/** Antenna Genius announcement, every second: "AG ip=192.168.1.39 port=9007 v=4.0.22 serial=9A-3A-DC name=Shack ports=2 antennas=8 ..." */
+function parseAgPacket(buf) {
+  const words = buf.toString('latin1').replace(/\0+$/, '').trim().split(/\s+/);
+  if (words.shift() !== 'AG') return null;
+  const f = Object.fromEntries(words.filter((w) => w.indexOf('=') > 0).map((w) => [w.slice(0, w.indexOf('=')), w.slice(w.indexOf('=') + 1)]));
+  const port = Number(f.port);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) return null;
+  return { port, version: f.v || null, serial: f.serial || null, name: (f.name || '').replace(/_/g, ' ').trim(), ports: Number(f.ports) === 1 ? 1 : 2 };
+}
+
 const SERVICE = '_http._tcp.local';
 
 /**
- * IDiscovery: one scan of `durationMs`. DC3 beacons on UDP `beaconPort` (3334), mDNS PTR query for _http._tcp
+ * IDiscovery: one scan of `durationMs`. DC3 beacons on UDP `beaconPort` (3334), Antenna Genius on UDP `agPort` (9007), mDNS PTR query for _http._tcp
  * (DeviceClass3 MdnsAnnouncer: MDNS.addService("http","tcp",port)), Flex discovery on UDP `flexPort` (4992) only when
  * asked. Sockets use reuseAddr so a running SmartSDR / other listener keeps its port; they are closed after the scan.
  * A port that cannot be opened is reported in `errors`, the other parts go on.
  */
 class UdpDiscovery {
-  constructor({ beaconPort = 3334, flexPort = 4992, mdns = () => multicastDns({ reuseAddr: true }), mdnsEnabled = true } = {}) {
-    Object.assign(this, { beaconPort, flexPort, mdnsFactory: mdns, mdnsEnabled });
+  constructor({ beaconPort = 3334, flexPort = 4992, agPort = 9007, mdns = () => multicastDns({ reuseAddr: true }), mdnsEnabled = true } = {}) {
+    Object.assign(this, { beaconPort, flexPort, agPort, mdnsFactory: mdns, mdnsEnabled });
   }
 
   async scan({ durationMs, flex, dc3 = true }) {
     const beacons = new Map();
+    const agHits = new Map();
     const flexHits = new Map();
     const errors = [];
     const closers = [];
@@ -67,6 +78,10 @@ class UdpDiscovery {
         const b = parseBeacon(buf);
         if (b) beacons.set(`${rinfo.address}|${b.src}`, { address: rinfo.address, src: b.src, status: b });
       }, 'DC3 beacon');
+      await listen(this.agPort, (buf, rinfo) => {
+        const a = parseAgPacket(buf);
+        if (a) agHits.set(rinfo.address, { ...a, address: rinfo.address });
+      }, 'Antenna Genius');
     }
     if (flex) {
       await listen(this.flexPort, (buf, rinfo) => {
@@ -80,7 +95,7 @@ class UdpDiscovery {
     for (const close of closers) {
       try { close(); } catch { /* ignore */ }
     }
-    return { beacons: [...beacons.values()], flex: [...flexHits.values()], mdns: mdns ? mdns.results() : [], errors };
+    return { beacons: [...beacons.values()], ag: [...agHits.values()], flex: [...flexHits.values()], mdns: mdns ? mdns.results() : [], errors };
   }
 
   // PTR -> instance, SRV -> port + target host, A -> address. Missing records are asked for once.
@@ -129,4 +144,4 @@ class UdpDiscovery {
   }
 }
 
-module.exports = { UdpDiscovery, parseFlexPacket, parseBeacon };
+module.exports = { UdpDiscovery, parseFlexPacket, parseBeacon, parseAgPacket };

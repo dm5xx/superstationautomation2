@@ -7,6 +7,8 @@ All of this is under **Settings**. Only an admin sees these parts.
 
 ## Backups
 
+[Video: Save everything and bring it back](video/backup.en.webm)
+
 ![The backup card with the automatic backups](img/backup-card.png)
 
 - **Download backup** saves one file with everything: configuration, users and snapshots. Keep it in a

@@ -10,6 +10,7 @@ const { DeviceRegistry } = require('../core/exec/DeviceRegistry');
 const { TxGuard } = require('../core/exec/TxGuard');
 const { StepExecutor } = require('../core/exec/StepExecutor');
 const { ExecutionEngine } = require('../core/exec/ExecutionEngine');
+const { Scheduler } = require('../core/exec/Scheduler');
 const { BankSwitcher } = require('../core/exec/BankSwitcher');
 const { SnapshotService } = require('../core/SnapshotService');
 const { FlexRegistry } = require('../core/flex/FlexRegistry');
@@ -44,6 +45,7 @@ const { StatusService } = require('../core/StatusService');
 const { OverviewLayout } = require('../core/OverviewLayout');
 const { JsonFileStore } = require('../adapters/JsonFileStore');
 const { ScryptHasher, cryptoRandom, cryptoDigest } = require('../adapters/ScryptHasher');
+const { AntennaGeniusConnection } = require('../adapters/AntennaGeniusConnection');
 const { Dc3Connection } = require('../adapters/Dc3Connection');
 const { FlexConnection } = require('../adapters/FlexConnection');
 const { LoggerUdpReceiver } = require('../adapters/LoggerUdpReceiver');
@@ -68,6 +70,12 @@ const { ChainForecast } = require('../core/exec/ChainForecast');
 const { ButtonStates } = require('../core/exec/ButtonStates');
 const { RestartService } = require('../core/system/RestartService');
 const { LiveHub } = require('../server/LiveHub');
+const { addScheduleRoutes } = require('../server/ScheduleRoutes');
+const { DeckHub } = require('../server/DeckHub');
+const { WebSockets } = require('../server/WebSockets');
+const { PluginPackage } = require('../core/deck/PluginPackage');
+const { addStreamDeckRoutes } = require('../server/StreamDeckRoutes');
+const { readFolder } = require('../adapters/readFolder');
 const pkg = require('../../package.json');
 
 const PUBLIC_DIR = path.join(__dirname, '..', '..', 'public');
@@ -75,11 +83,17 @@ const SHARED_FILES = {
   '/shared/StepText.js': path.join(__dirname, '..', 'core', 'shared', 'StepText.js'),
   '/shared/ChainTemplates.js': path.join(__dirname, '..', 'core', 'shared', 'ChainTemplates.js'),
   '/shared/Dashboards.js': path.join(__dirname, '..', 'core', 'shared', 'Dashboards.js'),
+  '/shared/Contrast.js': path.join(__dirname, '..', 'core', 'shared', 'Contrast.js'),
+  '/shared/BankLabels.js': path.join(__dirname, '..', 'core', 'shared', 'BankLabels.js'),
+  '/shared/DeckArt.js': path.join(__dirname, '..', 'core', 'shared', 'DeckArt.js'),
+  '/shared/ScheduleTimes.js': path.join(__dirname, '..', 'core', 'shared', 'ScheduleTimes.js'),
   '/shared/FlexRules.js': path.join(__dirname, '..', 'core', 'shared', 'FlexRules.js'),
   '/shared/ManualLinks.js': path.join(__dirname, '..', 'core', 'shared', 'ManualLinks.js'),
   // Markdown renderer of the Help tab (phase 14; marked exports only its ESM build)
   '/vendor/marked.esm.js': require.resolve('marked'),
 };
+/** The plugin for the Elgato software; SSA² packs it with its own address (Settings > StreamDeck). */
+const PLUGIN_DIR = path.join(__dirname, '..', 'streamdeck');
 /** Folders served as they are: the user manual (Help tab, phase 14; shipped in Electron and Docker too). */
 const SHARED_DIRS = { '/manual/': path.join(__dirname, '..', '..', 'docs', 'manual') };
 
@@ -126,7 +140,7 @@ async function createApp(opts = {}) {
 async function createStation({
   dataDir, store, backups, appInfo, upgrade, clock = systemClock, timer = systemTimer, publicDir = PUBLIC_DIR,
   log = (m) => console.error(m),
-  createConnection = (device) => new Dc3Connection(device, { log }),
+  createConnection = (device) => new (device.kind === 'ag' ? AntennaGeniusConnection : Dc3Connection)(device, { log }),
   createRadio = (radio) => new FlexConnection(radio, { log }),
   loggerReceiver = new LoggerUdpReceiver({ log }), releaseUrl = null, scanner = new UdpDiscovery(), createSimProcess = null, install = 'server', ping = new PingProbe(), selfUpdate = false, updateKey, restart = null, relayTimes = {},
 }) {
@@ -193,7 +207,7 @@ async function createStation({
   const access = new LanAccess({ interfaces: () => os.networkInterfaces() });
   const reset = new ResetService({ config, users, relay, store, backup, engine, audit });
   const clone = new CloneService({ http, backup, audit });
-  const discovery = new DiscoveryService({ scanner, http, config });
+  const discovery = new DiscoveryService({ scanner, http, config, probeAg: (address) => AntennaGeniusConnection.probe(address) });
   const updates = new UpdateChecker({ http, clock, timer, config, current: appInfo.version, url: releaseUrl, install, onError: log });
   const inbox = selfUpdate ? new UpdateInbox(path.join(dataDir, 'update')) : null;
   updates.canInstall = selfUpdate;
@@ -204,9 +218,13 @@ async function createStation({
   config.onChange((cfg) => applyDevices(cfg));
   const buttonStates = new ButtonStates({ forecast: new ChainForecast({ devices, guard, radios }), config, devices, guard, radios, timer, onError: log });
 
+  const scheduler = new Scheduler({ config, engine, store, random: cryptoRandom, timer, clock, log: eventLog, onLogError, onError: log });
+  await scheduler.start();
+
   const router = buildApiRoutes({ health, users, sessions, throttle, config, audit });
   addExecRoutes(router, { devices, guard, engine, config, runLog });
   addStationRoutes(router, { switcher, engine, snapshots, transfer });
+  addScheduleRoutes(router, { scheduler });
   addFlexRoutes(router, { radios, rules, radioService, programs });
   addLoggerRoutes(router, { loggers, loggerRules });
   const network = () => networkState(config.get().settings, listening);
@@ -217,12 +235,15 @@ async function createStation({
   addNotifyRoutes(router, { notifier, watch, devices });
   addDataRoutes(router, { backups, backup, transfer, reset, clone, users, throttle, audit });
   addAssistantRoutes(router, { assistant });
+  addStreamDeckRoutes(router, { config, network, plugin: new PluginPackage({ files: () => readFolder(PLUGIN_DIR), version: appInfo.version, clock }) });
   const server = new HttpServer({ router, publicDir, sessions, users, sharedFiles: SHARED_FILES, sharedDirs: SHARED_DIRS, tunnelKey, log });
-  const live = new LiveHub({ httpServer: server, devices, radios, programs, rules, loggers, loggerRules, guard, engine, config, updates, simulator, watch, buttonStates, log });
+  const sockets = new WebSockets(server.server);
+  const decks = new DeckHub({ httpServer: server, sockets, access, config, devices, guard, engine, switcher, buttonStates, clock, log });
+  const live = new LiveHub({ httpServer: server, sockets, devices, radios, programs, rules, loggers, loggerRules, guard, engine, config, updates, simulator, watch, buttonStates, scheduler, log });
   users.onChange(() => live.recheckNow()); // after the sessions were ended (listener above): close their sockets now
   updates.start();
   return {
-    config, users, sessions, server, router, devices, radios, interlocks, rules, loggers, loggerRules, guard, engine, runLog, switcher, snapshots,
+    config, users, sessions, server, router, devices, radios, interlocks, rules, loggers, loggerRules, guard, engine, runLog, switcher, scheduler, snapshots,
     relay, backup, backups, audit, transfer, reset, clone, discovery, updates, simulator, watch, notifier, status, layout, upgrade, live, recovery: false,
     async listen(port, host = '127.0.0.1', env = {}) {
       const actual = await server.listen(port, host);
@@ -241,7 +262,10 @@ async function createStation({
       const httpClosed = server.close();
       updates.stop();
       live.close();
+      decks.close();
+      sockets.close();
       buttonStates.close();
+      await scheduler.close();
       rules.close();
       loggerRules.close();
       await loggers.close();

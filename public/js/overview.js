@@ -8,7 +8,7 @@ const SVG_NS = 'http://www.w3.org/2000/svg';
 const VIEW = { w: 1000, h: 560 };
 const NODE = { w: 170, h: 58 };
 /** ", API 1.0" / ", API before 1.0" / ", unknown API version 2.0" from /api/status (phase 13); "" while not known. */
-const apiText = (st) => (!st.apiState ? '' : st.apiState === 'ok' ? `, API ${st.apiVersion}`
+const apiText = (st) => (!st.apiState ? '' : st.apiState === 'ok' ? `, ${st.transport === 'tcp' ? 'firmware' : 'API'} ${st.apiVersion}`
   : st.apiState === 'before-1.0' ? ', API before 1.0' : `, unknown API version ${st.apiVersion}`);
 const svg = (tag, attrs = {}, ...kids) => {
   const e = document.createElementNS(SVG_NS, tag);

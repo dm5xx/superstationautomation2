@@ -559,3 +559,28 @@ Plan: `plan-ssa2.md`. Phase 0 done (../station-sim, tag v0.1.0).
   fingerprints without a key, relay names in the preview. 336 unit tests, 68 UI tests in Chromium.
 - 0.3.0 published 2026-12-31 (web folder + GitHub release v0.3.0) and installed on the station server (config v9 -> v10, only additions).
 - Offered, not done: one table "check source -> address fields" (ChainWalk) and TransferService split per export kind.
+
+## Short films in the help (user decisions 2027-01-01)
+- 26 films like those of confizius (simple words, a 10-year-old can follow), subtitles German + English, no sound; shipped inside SSA² so they
+  work offline. UI and manual stay English; the films say in simple words what the English labels mean.
+- Done 2027-01-01, not committed/released yet: 52 film files (31 MB), player in the Help tab, "Watch the video" in 42 help texts, Range/ETag for
+  static files. Crew review: false safety promises in captions corrected, Range through the Caesar portal (caesar/relay/tunnel.js changed too:
+  the portal must be deployed before films can jump there), window of an answer 1 MB -> 256 KB. 340 unit tests, 61 UI tests in Chromium.
+
+## StreamDeck (user decisions 2027-01-01)
+- Plugin for the Elgato software (not USB directly, not WebHID); no login in the LAN; sizes: 15 keys (also Mk.1), XL, Mini, Neo, +. Key pictures
+  approved by the user (draft). Always live from SSA², the same for dashboards and single banks.
+- Seen in the real software (8.0.1, Windows, its 15-key deck without hardware): double click, two questions, profile installed, keys drawn, live changes,
+  "not connected", a newer file over the older one (one question). Not tried: a real device, presses from the Elgato software, the other four
+  sizes in that software, macOS.
+
+## Time control (schedules) - user decisions 2027-01-01
+- Kinds: weekly, once, countdown at the button, sunrise/sunset with offset (locator). UTC or local time per entry. Missed while
+  SSA² was off: left out and reported. Admin writes, operator switches on/off and starts countdowns (`schedule.use`).
+- User decision (replaces "wait without limit"): a missed time is never made up for, the next press is the next planned time. So a
+  press waits at most 1 minute (computer woke up, TX, maintenance), then it is reported as missed; STOP does not touch plans.
+- Only in SSA² itself, not on the StreamDeck.
+
+## Antenna Genius (4O3A) - user decisions 2027-01-01
+- A device of its own beside DC3 boards and URL calls; firmware 4 and the old firmware 3. The user has no switch to test with:
+  built from the published API and foreign code, proven only against tools/ag-sim.js.

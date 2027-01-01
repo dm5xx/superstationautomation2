@@ -5,7 +5,8 @@ SSA² helps you with three things: **wizards**, **help icons** and the **Help** 
 - A **wizard** asks you a few simple questions, one page at a time, and then builds the device, radio or button
   for you. Every **New ...** button starts one.
 - Every grey **?** icon explains the part next to it. Click it to read the help; click it again, click somewhere
-  else or press Esc to close it. **More in the manual** opens the matching part of this manual in the Help tab
+  else or press Esc to close it. **Watch the video** plays a short film about it.
+  **More in the manual** opens the matching part of this manual in the Help tab
   (from inside a form it opens in a new window, so your form stays as it is).
 - The **Help** tab is this manual, inside SSA². It works without internet, see [The Help tab](#the-help-tab).
 
@@ -17,11 +18,14 @@ SSA² well like it better. To change something later, click **Edit**: that alway
 
 ## Devices
 
+[Video: Add a new relay board](video/new-device.en.webm)
+
 **Settings > Devices > New device** starts the device wizard.
 
 ![The device wizard: what kind of device?](img/wizard-device-kind.png)
 
-1. **Kind.** A real relay board with DC3 firmware in your network, or a simulated one for trying things out.
+1. **Kind.** A real relay board with DC3 firmware in your network, an [Antenna Genius](antenna-genius.md), or a simulated
+   board for trying things out.
    **Find devices on the network ...** searches for boards for about 5 seconds; **Add** next to a found board starts
    the wizard with its address already filled in.
 2. **Name.** A short name that says what the board does, for example `Antenna switch`. Click an example to use it.
@@ -48,6 +52,8 @@ The bands come from the IARU Region 1 band plan. Check them against your own lic
 later on the [Listener tab](listener.md) (**Edit** next to a rule). **New rule** there has the same band list.
 
 ## Buttons
+
+[Video: Build a button of your own](video/new-button.en.webm)
 
 **Settings > Buttons > New button** starts the button wizard. First you pick a **template**:
 
@@ -106,6 +112,8 @@ two computers can be shut down at the same time. This needs a chain that only sw
 "only if" condition or relay check. The bank view still locks the whole board while such a chain runs.
 
 ## The Help tab
+
+[Video: How to get help](video/help.en.webm)
 
 The **Help** tab at the right of the tab bar shows this manual. The chapters are on the left; click one to read it.
 Links between chapters stay inside SSA².

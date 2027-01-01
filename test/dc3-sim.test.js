@@ -91,7 +91,7 @@ test('end to end: a chain over two simulated devices; PTT holds it in the queue,
   t.after(() => app.close());
   const style = { accent: '#32cd32', bg: '#24272d', fg: '#ffffff' };
   await app.config.save({
-    schemaVersion: 10, dashboards: [{ id: 'main', name: 'Main' }], devices: [remotius, k9ay], flexRadios: [], loggers: [], rules: [], groups: [], settings: { updateCheck: false, stationRules: '', logger: { enabled: false, port: 12060 }, simulator: { controlPort: 15900 }, notifications: { webhooks: [] } },
+    schemaVersion: 11, schedules: [], dashboards: [{ id: 'main', name: 'Main' }], devices: [remotius, k9ay], flexRadios: [], loggers: [], rules: [], groups: [], settings: { updateCheck: false, locator: '', stationRules: '', logger: { enabled: false, port: 12060 }, simulator: { controlPort: 15900 }, notifications: { webhooks: [] } },
     buttons: [{
       id: 'b20', title: '20 m', alt: '', style, errorSteps: [],
       steps: [

@@ -49,6 +49,7 @@
     return [
       ...cfg.devices.filter((d) => ids.has(d.offlineButtonId) || ids.has(d.onlineButtonId)).map((d) => `device ${d.name}`),
       ...cfg.rules.filter((r) => ids.has(r.onButtonId) || ids.has(r.offButtonId)).map((r) => `rule "${r.name}"`),
+      ...cfg.schedules.filter((s) => ids.has(s.buttonId)).map((s) => `schedule "${s.name}"`),
     ];
   }
 
@@ -60,7 +61,7 @@
   }
 
   /**
-   * Saves dashboard `dashboardId` under a new name, with copies of its groups and buttons (same titles, new ids). Rules and
+   * Saves dashboard `dashboardId` under a new name, with copies of its groups and buttons (same titles, new ids). Rules, schedules and
    * device chains keep firing the original buttons. @returns {string} id of the new dashboard
    */
   function copy(cfg, dashboardId, name) {
@@ -86,7 +87,7 @@
 
   /**
    * Deletes a dashboard with its groups and everything it shows (the first one: also the buttons without a group); `keepButtons`: the buttons stay without a group. Refused: the
-   * last dashboard, and buttons that a rule or a device chain fires.
+   * last dashboard, and buttons that a rule, a schedule or a device chain fires.
    */
   function remove(cfg, dashboardId, { keepButtons = false } = {}) {
     if (cfg.dashboards.length < 2) throw new Error('The last dashboard cannot be deleted.');

@@ -1,6 +1,7 @@
 'use strict';
 const path = require('node:path');
 const { test, expect } = require('@playwright/test');
+const { AgSim } = require('../tools/ag-sim');
 const { openTab, runsOpen } = require('./tabs');
 const dgram = require('node:dgram');
 const { freeUdpPort, radioInfo } = require('./logger-packets');
@@ -200,6 +201,31 @@ test('overview, emergency stop, snapshot preview, remote access, make real', asy
   await page.evaluate(() => document.querySelectorAll('.toast').forEach((t) => t.remove()));
   await shot(page.locator('#rmCard'), 'remote-pairing');
   await shot(page.locator('#exCard'), 'execute-card');
+  await page.click('#sdOpen');
+  await expect(page.locator('.dkey[aria-label^="Bands"]')).toBeVisible();
+  await page.fill('#sdAddress', 'http://192.168.1.10:3000');
+  await shot(page.locator('#sdDialog'), 'streamdeck-dialog');
+  await page.locator('#sdKeys .dkey[aria-label^="Bands"]').click();
+  await expect(page.locator('#sdKeys .dkey[aria-label^="40 m"]')).toBeVisible();
+  await page.waitForTimeout(3500); // the tick "just finished" has ended
+  await page.locator('#sdKeys').evaluate((n) => { Object.assign(n.style, { gridTemplateColumns: 'repeat(5, 176px)', maxWidth: 'none', position: 'fixed', inset: '0 auto auto 0', zIndex: 9 }); }); // larger: also used on big screens
+  await shot(page.locator('#sdKeys'), 'streamdeck-keys');
+  await page.click('#sdDialog button:has-text("Close")');
+
+  // timetable: a countdown and two entries, then the empty form
+  await openTab(page, 'dashboard');
+  await page.click('#groups .bw[data-button="demo-amp-off"] .later');
+  await page.click('dialog[open] button.p');
+  const entry = async (fill) => { await page.click('#ttAdd'); await fill(); await page.click('dialog[open] button.p'); await expect(page.locator('dialog[open]')).toHaveCount(0); };
+  await entry(async () => { await page.selectOption('#scButton', 'demo-20m'); for (const d of [1, 2, 4, 5, 6, 0]) await page.uncheck(`#scDays [data-day="${d}"]`); await page.fill('#scName', 'Club evening'); });
+  await entry(async () => { await page.selectOption('#scButton', 'demo-40m'); await page.selectOption('#scKind', 'sun'); await page.fill('#scOffset', '15'); await page.selectOption('#scSide', 'before'); await page.fill('#scLocator', 'JO62'); await page.fill('#scName', 'Evening on 40 m'); });
+  await expect(page.locator('#ttRows tr')).toHaveCount(3);
+  await page.evaluate(() => document.querySelectorAll('.toast').forEach((t) => t.remove()));
+  await shot(page.locator('#ttCard'), 'timetable');
+  await page.click('#ttAdd');
+  await shot(page.locator('dialog[open]'), 'timetable-entry');
+  await page.click('dialog[open] button:has-text("Cancel")');
+  await openTab(page, 'settings');
 
   // make real (dialog only)
   await page.locator('#devRows tr[data-device="demo-amp"] .mkreal').click();
@@ -214,7 +240,7 @@ test('wizards and help: help popover, device, radio, button and check wizards', 
   const ant = cfg.devices.find((d) => d.id === 'demo-ant');
   await openTab(page, 'settings');
   await page.evaluate(() => document.querySelectorAll('.toast').forEach((t) => t.remove()));
-  await page.locator('h2[data-help-at="devices"]').scrollIntoViewIfNeeded();
+  await page.locator('h2[data-help-at="devices"]').evaluate((e) => { e.scrollIntoView({ block: 'start' }); scrollBy(0, -90); }); // room below for the help
   await page.click('h2[data-help-at="devices"] .hlp');
   await expect(page.locator('#helpPop')).toBeVisible();
   const card = await page.locator('h2[data-help-at="devices"]').boundingBox();
@@ -234,6 +260,38 @@ test('wizards and help: help popover, device, radio, button and check wizards', 
   await expect(page.locator('#wdProbe')).toContainText('OK: DC3 device');
   await shot(page.locator('#devWizard'), 'wizard-device-probe');
   await page.click('#devWizard button:has-text("Cancel")');
+
+  // Antenna Genius: the address page, then its antennas in the bank view; it is removed again
+  const sim = new AgSim();
+  const port = await sim.listen();
+  await page.click('#devAdd');
+  await page.click('#devWizard [data-choice="ag"]');
+  await page.click('#devWizardNext');
+  await page.fill('#wdName', 'Antennas radio 1');
+  await page.click('#devWizardNext');
+  await page.fill('#wdHost', '127.0.0.1');
+  await page.fill('#wdPort', String(port));
+  await page.click('#wdTest');
+  await expect(page.locator('#wdProbe')).toContainText('OK: Antenna Genius');
+  await page.locator('#wdHost').evaluate((n) => { n.value = '192.168.1.60'; }); // only the picture
+  await page.locator('#wdPort').evaluate((n) => { n.value = '9007'; });
+  await shot(page.locator('#devWizard'), 'antenna-genius-wizard');
+  await page.click('#devWizardNext');
+  await page.selectOption('#wdTx', 'ptt');
+  for (let i = 0; i < 2; i++) await page.click('#devWizardNext');
+  await expect(page.locator('#devRows tr[data-device="antennas-radio-1"]')).toContainText('online');
+  await openTab(page, 'devices');
+  const block = page.locator('#bankList .devblock[data-device="antennas-radio-1"]');
+  await block.locator('.key[data-pin="1"]').click();
+  await expect(block.locator('.key[data-pin="1"]')).toHaveClass(/ on/);
+  await block.locator('.addr').evaluate((n) => { n.textContent = '192.168.1.60:9007 · TCP'; });
+  await page.evaluate(() => document.querySelectorAll('.toast').forEach((t) => t.remove()));
+  await shot(block, 'antenna-genius');
+  await openTab(page, 'settings');
+  page.once('dialog', (d) => d.accept());
+  await page.locator('#devRows tr[data-device="antennas-radio-1"] button:has-text("Delete")').click();
+  await expect(page.locator('#devRows tr[data-device="antennas-radio-1"]')).toHaveCount(0);
+  await sim.close();
 
   // button wizard: templates, band switch, summary
   await page.click('#btnAdd');
@@ -323,6 +381,7 @@ test('phase 14: chains, bank view, FlexRadio, settings, log and the Help tab', a
   await page.click('#btnRows tr[data-button="demo-amp-on"] button:has-text("Edit")');
   await expect(page.locator('#btnEditor')).toBeVisible();
   await shot(page.locator('#btnEditor'), 'button-editor');
+  await shot(page.locator('#btnEditor .ecols'), 'streamdeck-editor');
   await page.click('#btnEditor button:has-text("Close")');
 
   // devices: bank view and the plain device form
@@ -421,6 +480,13 @@ test('phase 14: chains, bank view, FlexRadio, settings, log and the Help tab', a
   await page.mouse.move(5, 795);
   await page.waitForTimeout(500);
   await shot(page, 'help-tab');
+  await page.evaluate(() => localStorage.setItem('ssa.videoLang', 'en'));
+  await page.goto('/#help/videos.md');
+  await expect(page.locator('#manText h1')).toHaveText('All videos');
+  const film = page.locator('.vid[data-video="press-button"]');
+  await film.scrollIntoViewIfNeeded();
+  await page.waitForTimeout(2500); // its first picture, and the sign for loading is gone
+  await shot(film, 'help-video');
 });
 
 // Runs last: it adds a second dashboard (user decisions 2026-12-30)

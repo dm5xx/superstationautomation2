@@ -19,14 +19,15 @@ const HOST = /^[A-Za-z0-9._:-]{1,253}$/; // IPv4, IPv6 or host name; nothing tha
 class DiscoveryService {
   /**
    * @param {{scanner:{scan:(o:{durationMs:number, flex:boolean})=>Promise<object>}, http:import('./ports').IHttpClient,
-   *          config:{get:()=>object}, scanMs?:number}} deps
+   *          config:{get:()=>object}, scanMs?:number,
+   *          probeAg?:(o:{host:string, port:number})=>Promise<{version:string|null, antennas:number}>}} deps
    */
-  constructor({ scanner, http, config, scanMs = SCAN_MS }) {
-    Object.assign(this, { scanner, http, config, scanMs });
+  constructor({ scanner, http, config, probeAg = null, scanMs = SCAN_MS }) {
+    Object.assign(this, { scanner, http, config, probeAg, scanMs });
     this.running = null;
   }
 
-  /** @returns {Promise<{dc3:object[], flex:object[], errors:string[], ms:number}>} */
+  /** @returns {Promise<{dc3:object[], ag:object[], flex:object[], errors:string[], ms:number}>} */
   async scan({ flex = false, dc3 = true } = {}) {
     if (this.running) throw new RefusedError('a scan is running already', { code: 'busy' });
     this.running = this.#scan(Boolean(flex), Boolean(dc3));
@@ -59,21 +60,30 @@ class DiscoveryService {
     const dc3 = (await Promise.all(list.map((c) => this.#probe(c)))).filter(Boolean).map((c) => ({
       ...c, configured: this.#configured(cfg.devices, c.host, c.port),
     }));
+    const ag = (raw.ag || []).flatMap((a) => Array.from({ length: a.ports }, (_, i) => ({ // every port is a device of its own
+      name: `${a.name || 'Antenna Genius'} ${i ? 'B' : 'A'}`, host: a.address, port: a.port, agPort: i + 1, version: a.version, serial: a.serial,
+      configured: this.#configured(cfg.devices.filter((d) => d.agPort === i + 1), a.address, a.port),
+    })));
     const flexList = (raw.flex || []).map((f) => ({
       name: f.nickname || f.model || 'FlexRadio', model: f.model || null, serial: f.serial || null,
       host: f.ip || f.address, port: Number(f.port) || 4992, callsign: f.callsign || null, status: f.status || null,
     })).map((f) => ({ ...f, configured: this.#configured(cfg.flexRadios, f.host, f.port) }));
-    return { dc3, flex: flexList, errors: raw.errors || [], ms: this.scanMs };
+    return { dc3, ag, flex: flexList, errors: raw.errors || [], ms: this.scanMs };
   }
 
   /**
    * "Test connection" of the device wizard (phase 12): asks one address for a DC3 status (GET /Get/, 2 s).
+   * kind 'ag': asks for an Antenna Genius (answer with antennas and version).
    * @returns {Promise<{reachable:boolean, verified:boolean, banks:number|null, error:string|null}>}
    */
-  async probe({ host, port }) {
+  async probe({ host, port, kind }) {
     const h = String(host || '').trim();
     if (!HOST.test(h)) throw badInput('host must be an IP address or host name');
     if (!Number.isInteger(port) || port < 1 || port > 65535) throw badInput('port must be 1-65535');
+    if (kind === 'ag' && this.probeAg) {
+      const none = { reachable: false, verified: false, banks: null, error: null };
+      return this.probeAg({ host: h, port }).then((a) => ({ ...none, ...a, reachable: true, verified: true, banks: 1 }), (e) => ({ ...none, error: e.message }));
+    }
     let res;
     try {
       res = await this.http.request({ method: 'GET', url: `http://${h.includes(':') ? `[${h}]` : h}:${port}/Get/`, timeoutMs: PROBE_TIMEOUT_MS });

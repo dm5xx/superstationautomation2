@@ -47,6 +47,8 @@ Every few seconds SSA² asks each device "how are you?" (the **heartbeat**). You
 
 ## Offline chain and online chain
 
+[Video: What happens when a device fails](video/device-offline.en.webm)
+
 A chain is the list of steps behind a button. A device can have two extra chains:
 
 - **Offline chain**: runs once when the device has been offline for **Run after (s)** seconds. Use it to switch

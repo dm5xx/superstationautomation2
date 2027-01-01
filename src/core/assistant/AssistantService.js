@@ -78,7 +78,7 @@ class AssistantService {
     }));
     const list = (title, items) => `### ${title}\n\n${items.length ? items.join('\n') : 'none'}`;
     return [
-      list('Relay boards (type "dc3")', devices),
+      list('Relay boards and antenna switches (type "dc3")', devices),
       list('FlexRadios', cfg.flexRadios.map((r) => `- radioId \`${r.id}\`: ${nameOf(r)}`)),
       list('Contest loggers', cfg.loggers.map((l) => `- id \`${l.id}\`: ${nameOf(l)}`)),
     ].join('\n\n');
@@ -94,7 +94,7 @@ class AssistantService {
   }
 
   #device(d, labels, tx) {
-    const lines = [`- deviceId \`${d.id}\`: ${nameOf(d)}, banks 0 to ${d.banks - 1}, ${tx}${labels ? '' : ' (names of the relays not known: ask the owner)'}`];
+    const lines = [`- deviceId \`${d.id}\`: ${nameOf(d)}, ${d.kind === 'ag' ? `port ${d.agPort === 2 ? 'B' : 'A'} of an Antenna Genius: bank 0, pin = number of the antenna, one antenna at a time (a pin that goes on puts the others off), all pins off = no antenna` : `banks 0 to ${d.banks - 1}`}, ${tx}${labels ? '' : ' (names of the relays not known: ask the owner)'}`];
     if (!labels) return lines[0];
     for (let b = 0; b < d.banks; b++) {
       const pins = Array.from({ length: 16 }, (_, p) => [p, labelOf((labels.labels[b] || [])[p])]).filter(([, t]) => t).map(([p, t]) => `${p} = ${t}`);

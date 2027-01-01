@@ -6,6 +6,7 @@ const COLLECTIONS = [
   ['flexRadios', 'Flex radio', (x) => x.name],
   ['loggers', 'Logger', (x) => x.name],
   ['rules', 'Rule', (x) => x.name],
+  ['schedules', 'Schedule', (x) => x.name],
   ['buttons', 'Button', (x) => x.title],
   ['dashboards', 'Dashboard', (x) => x.name],
   ['groups', 'Group', (x) => x.name],

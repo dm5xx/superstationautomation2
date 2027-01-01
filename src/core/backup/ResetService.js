@@ -4,7 +4,7 @@ const { emptyConfig, LOGGER_DEFAULTS, USERS_VERSION } = require('../model/Migrat
 
 const SNAP_DIR = 'snapshots';
 const AREAS = Object.freeze({
-  chains: 'all chains (buttons, groups, Flex rules, offline/online chains)',
+  chains: 'all chains (buttons, groups, Flex rules, schedules, offline/online chains)',
   devices: 'devices + network (devices, Flex radios, network setting; also all chains, groups and snapshots)',
   factory: 'factory reset (everything: configuration, users, remote access, snapshots)',
 });
@@ -37,9 +37,9 @@ class ResetService {
       cfg.buttons = [];
       Object.assign(cfg, { groups: [], dashboards: emptyConfig().dashboards });
       for (const d of cfg.devices) Object.assign(d, { offlineButtonId: null, onlineButtonId: null });
-      cfg.rules = [];
+      Object.assign(cfg, { rules: [], schedules: [] });
     } else if (area === 'devices') {
-      Object.assign(cfg, { devices: [], flexRadios: [], loggers: [], rules: [], buttons: [], groups: [], dashboards: emptyConfig().dashboards });
+      Object.assign(cfg, { devices: [], flexRadios: [], loggers: [], rules: [], schedules: [], buttons: [], groups: [], dashboards: emptyConfig().dashboards });
       cfg.settings.logger = { ...LOGGER_DEFAULTS };
       delete cfg.settings.network;
     } else {

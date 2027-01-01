@@ -11,7 +11,7 @@ const listenerRule = (id, minHz, maxHz, onButtonId, extra = {}) => ({
 /** A complete, valid configuration that uses every step, check and condition type once. */
 function validConfig() {
   return {
-    schemaVersion: 10,
+    schemaVersion: 11, schedules: [],
     dashboards: [{ id: 'main', name: 'Main' }],
     devices: [
       { id: 'remotius', name: 'REMOTIUS', kind: 'dc3', host: '127.0.0.1', port: 5901, transport: 'ws', banks: 5, txSource: 'ptt', holdMs: 1000, simulated: false, heartbeatMs: 5000, failLimit: 3, offlineAfterMs: 30000, offlineButtonId: null, onlineButtonId: null, pos: null },
@@ -71,7 +71,7 @@ function validConfig() {
       },
     ],
     groups: [{ id: 'bands', name: 'Bänder', dashboardId: 'main', collapsed: false, buttonIds: ['b20'] }],
-    settings: { updateCheck: true, stationRules: '', logger: { enabled: false, port: 12060 }, simulator: { controlPort: 15900 }, notifications: { webhooks: [] } },
+    settings: { updateCheck: true, locator: '', stationRules: '', logger: { enabled: false, port: 12060 }, simulator: { controlPort: 15900 }, notifications: { webhooks: [] } },
   };
 }
 

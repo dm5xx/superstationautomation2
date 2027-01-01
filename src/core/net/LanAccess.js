@@ -19,7 +19,7 @@ class AccessError extends Error {
 const plain = (ip) => String(ip || '').trim().replace(/^::ffff:(?=\d+\.)/i, '').replace(/%.*$/, '');
 
 /**
- * Who may call GET /execute without a login (user decision 2026-12-28, replaces the API tokens): programs in the local
+ * Who may call GET /execute or connect a StreamDeck (/deck) without a login (user decision 2026-12-28, replaces the API tokens): programs in the local
  * network, and callers the Caesar Portal has already logged in (they never get here, see SystemRoutes).
  */
 class LanAccess {
@@ -43,17 +43,17 @@ class LanAccess {
     return list.check(ip, `ipv${family}`);
   }
 
-  /** Throws AccessError (403) for callers from the internet and for calls a foreign web page makes in a browser. */
-  check({ ip, headers }) {
+  /** Throws AccessError (403) for callers from the internet and for calls a foreign web page makes in a browser; `what` is called. */
+  check({ ip, headers, what = '/execute' }) {
     // behind a reverse proxy the socket is the proxy: every address it names must be local as well
     const via = String(headers['x-forwarded-for'] || '').split(',').map((x) => x.trim()).filter(Boolean);
     if (![ip, ...via].every((x) => this.isLocal(x))) {
-      throw new AccessError('/execute is open in the local network only; from outside use the Caesar Portal (Settings > Remote access)');
+      throw new AccessError(`${what} is open in the local network only; from outside use the Caesar Portal (Settings > Remote access)`);
     }
     const site = headers['sec-fetch-site'];
-    if (site === 'cross-site' || site === 'same-site') throw new AccessError('/execute cannot be called by another web page');
+    if (site === 'cross-site' || site === 'same-site') throw new AccessError(`${what} cannot be called by another web page`);
     for (const from of [headers.origin, headers.referer]) {
-      if (from !== undefined && !LanAccess.#sameHost(from, headers.host)) throw new AccessError('/execute cannot be called by another web page');
+      if (from !== undefined && !LanAccess.#sameHost(from, headers.host)) throw new AccessError(`${what} cannot be called by another web page`);
     }
   }
 

@@ -3,10 +3,12 @@
 This chapter has three parts:
 
 - open SSA² in a browser **from anywhere**, over a [Caesar Portal](#remote-access-over-the-caesar-portal),
-- let a **StreamDeck, a home automation or a script** [press buttons](#streamdeck-and-scripts),
+- let a **home automation or a script** [press buttons](#scripts-and-other-programs) (a StreamDeck has [its own chapter](streamdeck.md)),
 - only **show** the [station state](#station-status-for-displays), for example on a second screen.
 
 ## Remote access over the Caesar Portal
+
+[Video: Use SSA² while you are away](video/remote-access.en.webm)
 
 A Caesar Portal is a small server on the internet, the same one the DeviceClass3 / caesar boards use. SSA² connects
 **out** to the portal and keeps that line open. You need no port forwarding, no VPN and no fixed IP address at home.
@@ -31,10 +33,10 @@ same as at home. Choose good passwords for both.
 - The portal must be version 1.4.0 or newer.
 - The key is not part of a backup or a clone. After a factory reset, or on a new computer, pair again.
 
-## StreamDeck and scripts
+## Scripts and other programs
 
-Other programs can control SSA² with one simple web address (an HTTP GET). The card **Settings > StreamDeck and
-scripts** lists an example address for every action. Replace the parts in `<...>`:
+Other programs can control SSA² with one simple web address (an HTTP GET). The card **Settings > Scripts and
+other programs** lists an example address for every action. Replace the parts in `<...>`:
 
 ![The card with the example addresses](img/execute-card.png)
 
@@ -88,7 +90,7 @@ What the program gets back:
 
 `http://<address of SSA²>/api/status` returns the current state of the station as JSON: devices (online, latency, bank
 values, TX state, API version of the firmware), Flex radios (frequency, mode, TX, interlock), running and last runs, uptime, version and the
-counters of the [overview](overview.md). The address is shown on the card **StreamDeck and scripts**.
+counters of the [overview](overview.md). The address is shown on the card **Scripts and other programs**.
 
 - No login needed: everybody in your network can read it. It contains no addresses, passwords
   or user names (a run shows only where it came from: ui, execute, flex-rule ...).

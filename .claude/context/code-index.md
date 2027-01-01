@@ -5,11 +5,13 @@ Types and public methods per header, line counts, constants and UI functions. Op
 
 ### src/
 
-- **index.js (54)**
+- **index.js (55)**
 
 ### src/adapters/
 
-- **Dc3Connection.js (338)**
+- **AntennaGeniusConnection.js (320)**
+  classes: `AntennaGeniusConnection`
+- **Dc3Connection.js (336)**
   classes: `Dc3Connection`
 - **FetchHttpClient.js (50)**
   classes: `FetchHttpClient`
@@ -23,31 +25,39 @@ Types and public methods per header, line counts, constants and UI functions. Op
   classes: `LoggerUdpReceiver`
 - **PingProbe.js (48)**
   classes: `PingProbe`
-- **RelayTunnel.js (275)**
+- **RelayTunnel.js (277)**
   classes: `RelayTunnel`
 - **ScryptHasher.js (46)**
   classes: `ScryptHasher`
 - **SimProcess.js (72)**
   classes: `SimProcess`
-- **UdpDiscovery.js (132)**
+- **UdpDiscovery.js (147)**
   classes: `UdpDiscovery`
 - **UpdateInbox.js (58)**
   classes: `UpdateInbox`
+- **readFolder.js (16)**
+
+### src/adapters/antennaGenius/
+
+- **V3Session.js (126)**
+  classes: `V3Session`
+- **V4Session.js (165)**
+  classes: `V4Session`
 
 ### src/app/
 
-- **App.js (259)**
+- **App.js (283)**
 - **RecoveryApp.js (77)**
 
 ### src/core/
 
-- **AuditTrail.js (82)**
+- **AuditTrail.js (83)**
   classes: `AuditTrail`
 - **BackupService.js (84)**
   classes: `BackupService`
 - **ConfigService.js (113)**
   classes: `ConflictError, ConfigService`
-- **DiscoveryService.js (113)**
+- **DiscoveryService.js (123)**
   classes: `DiscoveryService`
 - **Health.js (17)**
   classes: `Health`
@@ -62,7 +72,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
   classes: `UpdateChecker`
 - **WebhookNotifier.js (134)**
   classes: `WebhookNotifier`
-- **ports.js (127)**
+- **ports.js (129)**
 
 ### src/core/assistant/
 
@@ -70,7 +80,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
   classes: `AddressMask`
 - **AssistantService.js (161)**
   classes: `AssistantService`
-- **briefFormat.js (143)**
+- **briefFormat.js (145)**
 
 ### src/core/auth/
 
@@ -94,12 +104,26 @@ Types and public methods per header, line counts, constants and UI functions. Op
   classes: `RecoveryAuthError, RecoveryService`
 - **ResetService.js (57)**
   classes: `ResetService`
-- **TransferService.js (706)**
+- **TransferService.js (708)**
   classes: `TransferService`
+
+### src/core/deck/
+
+- **BoardNames.js (42)**
+  classes: `BoardNames`
+- **DeckLayout.js (58)**
+  classes: `DeckLayout`
+- **DeckPages.js (201)**
+  classes: `DeckPages`
+- **DeckSession.js (152)**
+  classes: `DeckSession`
+- **PluginPackage.js (84)**
+  classes: `PluginPackage`
+- **zip.js (43)**
 
 ### src/core/exec/
 
-- **BankSwitcher.js (90)**
+- **BankSwitcher.js (104)**
   classes: `BankSwitcher`
 - **ButtonStates.js (61)**
   classes: `ButtonStates`
@@ -109,7 +133,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
   classes: `ChainPlanner`
 - **ChainRunner.js (149)**
   classes: `ChainAbort, ChainRunner`
-- **CommandBuilder.js (133)**
+- **CommandBuilder.js (134)**
 - **ConditionEvaluator.js (103)**
   classes: `ConditionEvaluator`
 - **Dc3ApiVersion.js (40)**
@@ -117,11 +141,13 @@ Types and public methods per header, line counts, constants and UI functions. Op
   classes: `DeviceRegistry`
 - **DeviceWatch.js (154)**
   classes: `DeviceWatch`
-- **ExecutionEngine.js (430)**
+- **ExecutionEngine.js (466)**
   classes: `ExecutionEngine`
 - **Independence.js (30)**
 - **RefusedError.js (17)**
   classes: `RefusedError`
+- **Scheduler.js (255)**
+  classes: `Scheduler`
 - **StepExecutor.js (168)**
   classes: `StepExecutor`
 - **TxGuard.js (259)**
@@ -150,12 +176,12 @@ Types and public methods per header, line counts, constants and UI functions. Op
 
 ### src/core/model/
 
-- **ConfigValidator.js (444)**
+- **ConfigValidator.js (483)**
   classes: `ConfigValidator`
 - **Issues.js (106)**
   classes: `NotFoundError, ValidationError, Issues`
-- **Limits.js (28)**
-- **Migrations.js (124)**
+- **Limits.js (33)**
+- **Migrations.js (126)**
   classes: `Migrations`
 - **SnapshotValidator.js (44)**
   classes: `SnapshotValidator`
@@ -172,10 +198,14 @@ Types and public methods per header, line counts, constants and UI functions. Op
 
 ### src/core/shared/
 
+- **BankLabels.js (67)**
 - **ChainTemplates.js (165)**
-- **Dashboards.js (117)**
+- **Contrast.js (30)**
+- **Dashboards.js (118)**
+- **DeckArt.js (168)**
 - **FlexRules.js (125)**
-- **ManualLinks.js (64)**
+- **ManualLinks.js (79)**
+- **ScheduleTimes.js (101)**
 - **StepText.js (186)**
 
 ### src/core/sim/
@@ -202,11 +232,13 @@ Types and public methods per header, line counts, constants and UI functions. Op
 - **ApiRoutes.js (100)**
 - **AssistantRoutes.js (18)**
 - **DataRoutes.js (121)**
+- **DeckHub.js (193)**
+  classes: `DeckHub`
 - **ExecRoutes.js (52)**
 - **FlexRoutes.js (33)**
-- **HttpServer.js (216)**
+- **HttpServer.js (246)**
   classes: `HttpServer`
-- **LiveHub.js (165)**
+- **LiveHub.js (148)**
   classes: `LiveHub`
 - **LoggerRoutes.js (29)**
 - **NotifyRoutes.js (28)**
@@ -215,9 +247,23 @@ Types and public methods per header, line counts, constants and UI functions. Op
 - **RelayRoutes.js (19)**
 - **Router.js (56)**
   classes: `HttpError, Router`
+- **ScheduleRoutes.js (20)**
 - **SimulatorRoutes.js (25)**
 - **StationRoutes.js (61)**
+- **StreamDeckRoutes.js (27)**
 - **SystemRoutes.js (120)**
+- **WebSockets.js (76)**
+  classes: `WebSockets`
+
+### src/streamdeck/
+
+- **plugin.js (251)**
+  classes: `Deck, Plugin`
+
+### src/streamdeck/ui/
+
+- **address.html (21)**
+- **address.js (32)**
 
 ### electron/
 
@@ -226,7 +272,8 @@ Types and public methods per header, line counts, constants and UI functions. Op
 
 ### test/
 
-- **api.test.js (187)**
+- **antenna-genius.test.js (292)**
+- **api.test.js (224)**
 - **assistant.test.js (213)**
 - **audit.test.js (125)**
 - **backup.test.js (281)**
@@ -234,6 +281,8 @@ Types and public methods per header, line counts, constants and UI functions. Op
 - **dashboards.test.js (264)**
 - **dc3-link.test.js (200)**
 - **dc3-sim.test.js (123)**
+- **deck-helpers.js (30)**
+- **deck.test.js (526)**
 - **delivery.test.js (106)**
 - **exec.test.js (397)**
 - **fake-multiflex.js (41)**
@@ -250,21 +299,23 @@ Types and public methods per header, line counts, constants and UI functions. Op
 - **listener.test.js (626)**
 - **live.test.js (90)**
 - **logger.test.js (574)**
-- **manual.test.js (99)**
+- **manual.test.js (128)**
 - **model.test.js (244)**
 - **overview.test.js (234)**
 - **ping.test.js (176)**
-- **relay.test.js (272)**
+- **relay.test.js (278)**
 - **restart.test.js (83)**
 - **routes.test.js (38)**
+- **schedule.test.js (317)**
 - **sim.test.js (252)**
 - **station.test.js (212)**
 - **store-auth.test.js (249)**
+- **streamdeck-plugin.test.js (190)**
 - **system.test.js (338)**
 - **templates.test.js (104)**
 - **transfer.test.js (356)**
 - **two-stations.test.js (203)**
-- **ui-constants.test.js (19)**
+- **ui-constants.test.js (24)**
 - **update.test.js (226)**
 - **watch.test.js (238)**
 
@@ -274,9 +325,9 @@ Types and public methods per header, line counts, constants and UI functions. Op
 
 ### web-tests/
 
-- **demo.spec.js (701)**
+- **demo.spec.js (959)**
 - **logger-packets.js (17)**
-- **manual.spec.js (458)**
+- **manual.spec.js (524)**
 - **serve-demo.js (18)**
 - **serve.js (56)**
 - **tabs.js (16)**
@@ -284,54 +335,73 @@ Types and public methods per header, line counts, constants and UI functions. Op
 
 ### tools/
 
+- **ag-sim.js (126)**
+  classes: `AgSim`
 - **coverage-gate.js (79)**
+- **film.js (66)**
 - gen_context.py (155)
 - **make-icon.js (49)**
 - **publish-web.js (150)**
 - **release.js (74)**
 - **sync-dc3-contract.js (55)**
 
+### tools/film/
+
+- **lib.js (327)**
+  classes: `Station, Film, Stage`
+- **overlay.js (87)**
+
+### tools/film/scenes/
+
+- **buttons.js (159)**
+- **common.js (15)**
+- **devices.js (124)**
+- **index.js (4)**
+- **listener.js (88)**
+- **start.js (67)**
+- **system.js (102)**
+
 ### public/
 
-- **index.html (444)**
+- **index.html (462)**
 - **recovery.html (44)**
-- style.css (437)
+- style.css (465)
 
 ### public/js/
 
-- **app.js (346)**
+- **app.js (347)**
   classes: `LoginView, PasswordDialog, UsersCard, Shell`
 - **assistant.js (58)**
   classes: `AssistantCard`
-- **core.js (293)**
+- **core.js (255)**
   classes: `ApiError`
-- **dashboard.js (224)**
+- **dashboard.js (231)**
   classes: `Dashboard`
-- **dashboards.js (122)**
+- **dashboards.js (124)**
   classes: `DashboardBar`
 - **data.js (372)**
   classes: `BackupList, TransferCard, CloneCard, ResetCard, AuditCard`
-- **devices.js (147)**
+- **devices.js (158)**
   classes: `BankView`
-- **editor.js (643)**
+- **editor.js (666)**
   classes: `ButtonEditor`
 - **flex.js (174)**
   classes: `FlexView`
-- **fold.js (36)**
+- **fold.js (37)**
   classes: `CardFold, SettingsFold`
 - **header.js (75)**
   classes: `HeaderMenu`
 - **heard.js (67)**
-- **help.js (453)**
+- **help.js (548)**
 - **listener.js (540)**
   classes: `ListenerView`
-- **live.js (251)**
+- **live.js (259)**
   classes: `Live`
-- **log.js (55)**
+- **log.js (56)**
   classes: `LogView`
 - **loggers.js (197)**
   classes: `LoggersCard`
-- **manual.js (83)**
+- **manual.js (148)**
   classes: `ManualView`
 - **notify.js (116)**
   classes: `NotifyCard`
@@ -339,11 +409,15 @@ Types and public methods per header, line counts, constants and UI functions. Op
   classes: `OverviewView`
 - **recovery.js (85)**
   classes: `RecoveryPage`
-- **settings.js (381)**
+- **schedules.js (235)**
+  classes: `ScheduleForm, TimetableCard`
+- **settings.js (383)**
   classes: `DevicesCard, GroupsCard, ButtonsCard`
 - **snapshots.js (236)**
   classes: `SnapshotView`
-- **system.js (504)**
+- **streamdeck.js (148)**
+  classes: `DeckPicture`
+- **system.js (514)**
   classes: `DiscoveryDialog, RemoteCard, BackupCard, UpdateCard, NetworkCard, RestartCard, SimulatorCard`
-- **wizard.js (692)**
+- **wizard.js (718)**
   classes: `Wizard`

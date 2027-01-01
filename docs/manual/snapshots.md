@@ -5,6 +5,8 @@ A snapshot stores the state of your station (the value of every bank of the chos
 
 ## Save
 
+[Video: Remember the state of the station](video/snapshots.en.webm)
+
 On the **Snapshots** tab tick the devices to store (all are ticked at first), type a name and press **Save**. Every
 chosen device must be online and report its status, otherwise SSA² refuses to save.
 

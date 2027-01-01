@@ -163,13 +163,14 @@ const W = {
     const banks = Array.from({ length: dev() ? dev().banks : 1 }, (_, b) => [b, `Bank ${b}`]);
     const bs = W.select(r, 'bank', banks, redraw);
     const parts = [ds, bs];
-    if (pin) parts.push(W.select(r, 'pin', Array.from({ length: 16 }, (_, p) => [p, `Pin ${p}`])));
+    const labels = pin && dev() ? DeviceLabels.get(r.deviceId, redraw) : null;
+    if (pin) parts.push(W.select(r, 'pin', BankLabels.pinList(labels, 16).map((p) => [p, `Pin ${p}${BankLabels.pinLabelText(labels, r.bank, p) ? ` (${BankLabels.pinLabelText(labels, r.bank, p)})` : ''}`])));
     return el('div', { className: 'row' }, ...parts);
   },
-  /** 16 pin chips; `pins` is an array that is changed in place. */
-  pins(pins) {
-    return el('div', { className: 'pins' }, ...Array.from({ length: 16 }, (_, p) => {
-      const c = el('button', { type: 'button', className: `chip${pins.includes(p) ? ' on' : ''}`, textContent: String(p) });
+  /** Chips of the relays; `pins` is an array that is changed in place. `labels`: names and relays of the device, or null. */
+  pins(pins, labels = null, bank = 0) {
+    return el('div', { className: 'pins' }, ...BankLabels.pinList(labels, 16).map((p) => {
+      const c = el('button', { type: 'button', className: `chip${pins.includes(p) ? ' on' : ''}`, textContent: String(p), title: BankLabels.pinLabelText(labels, bank, p) });
       c.dataset.pin = String(p);
       c.addEventListener('click', () => {
         const i = pins.indexOf(p);
@@ -198,12 +199,19 @@ const DeviceWizard = {
   /** @returns {Promise<object|null>} the saved device */
   open(live, card, preset = null) {
     const cfg = live.config;
-    const data = { kind: preset ? 'real' : '', name: '', host: '', port: 59, transport: 'ws', banks: 1, txSource: 'none', holdMs: 0, probe: null, simPort: null, ...(preset || {}) };
+    const data = { kind: preset ? 'real' : '', name: '', host: '', port: 59, agPort: 1, transport: 'ws', banks: 1, txSource: 'none', holdMs: 0, probe: null, simPort: null, ...(preset || {}) };
     const sim = () => data.kind === 'sim';
+    const ag = () => data.kind === 'ag'; // one port of a 4O3A Antenna Genius
+    const agPortUsed = (n) => cfg.devices.some((x) => x.kind === 'ag' && x.agPort === n);
+    // '' = not answered: nobody may believe in a protection that is not wired
+    const useAg = () => Object.assign(data, { port: data.port === 59 ? 9007 : data.port, txSource: data.txSource === 'ptt' ? 'ptt' : '', banks: 1 });
+    if (ag()) useAg();
+    if (!preset && agPortUsed(1) && !agPortUsed(2)) data.agPort = 2; // the second radio
+    const kindParts = () => (ag() ? { kind: 'ag', agPort: data.agPort, transport: 'tcp', banks: 1 } : { kind: 'dc3', transport: data.transport, banks: data.banks });
     const asDevice = () => ({
-      id: idFrom(data.name.trim(), cfg.devices.map((x) => x.id), 'device'), name: data.name.trim(), kind: 'dc3',
-      host: sim() ? '127.0.0.1' : String(data.host).trim(), port: sim() ? data.simPort : data.port, transport: data.transport,
-      banks: data.banks, txSource: data.txSource, holdMs: data.holdMs, simulated: sim(),
+      id: idFrom(data.name.trim(), cfg.devices.map((x) => x.id), 'device'), name: data.name.trim(), ...kindParts(),
+      host: sim() ? '127.0.0.1' : String(data.host).trim(), port: sim() ? data.simPort : data.port,
+      txSource: data.txSource, holdMs: data.holdMs, simulated: sim(),
       heartbeatMs: 5000, failLimit: 3, offlineAfterMs: 30000, offlineButtonId: null, onlineButtonId: null, pos: null,
     });
     const w = new Wizard({
@@ -213,24 +221,27 @@ const DeviceWizard = {
       plain: async (d) => {
         if (sim() && d.simPort === null) d.simPort = (await Api.get('/api/simulator')).nextPort;
         card.edit(null, d.kind ? {
-          name: d.name, host: sim() ? '127.0.0.1' : d.host, port: sim() ? d.simPort : d.port, transport: d.transport, banks: d.banks,
-          txSource: d.txSource, holdMs: d.holdMs, simulated: sim(),
+          name: d.name, host: sim() ? '127.0.0.1' : d.host, port: sim() ? d.simPort : d.port, ...kindParts(),
+          txSource: d.txSource || 'none', holdMs: d.holdMs, simulated: sim(),
         } : null);
       },
       steps: [
         {
           key: 'kind', title: 'Kind', help: 'devices', when: () => !preset,
-          text: 'Is there a real relay board with DC3 firmware in your network, or do you want to try SSA² with a simulated one first?',
+          text: 'Is there a real relay board with DC3 firmware in your network, an Antenna Genius, or do you want to try SSA² with a simulated board first?',
           build: (wz) => {
             const find = el('button', { className: 'x', type: 'button', textContent: 'Find devices on the network …' });
             find.addEventListener('click', () => { wz.dlg.close(); $('devFind').click(); });
             return [W.cards(data, 'kind', [
               { key: 'real', title: 'Real board', text: 'A WT32-ETH01 or qro.cz board with DC3 firmware, reachable over the network.' },
+              { key: 'ag', title: 'Antenna Genius', text: 'The antenna switch of 4O3A. Each of its two ports (A and B) is a device of its own.' },
               { key: 'sim', title: 'Simulated board', text: 'Runs in the built-in simulator on this computer. Nothing real is switched; make it real later.' },
             ], () => wz.redraw()), el('div', { className: 'row' }, find)];
           },
           leave: async () => {
-            if (!data.kind) throw new Error('Choose one of the two.');
+            if (!data.kind) throw new Error('Choose one of them.');
+            if (ag()) useAg();
+            else Object.assign(data, { port: data.port === 9007 ? 59 : data.port, txSource: data.txSource || 'none' });
             if (sim() && data.simPort === null) data.simPort = (await Api.get('/api/simulator')).nextPort;
           },
         },
@@ -239,7 +250,7 @@ const DeviceWizard = {
           text: 'A short name that says what the board does. It is shown on the dashboard, in the overview and in the log.',
           build: () => {
             const name = W.input(data, 'name', { id: 'wdName', required: true, maxLength: 60 });
-            return [W.form(...field('Name', name)), W.examples(name, data, 'name', ['Antenna switch', 'Band filters', 'Amplifier', 'Rotator box'])];
+            return [W.form(...field('Name', name)), W.examples(name, data, 'name', ag() ? ['Antennas radio 1', 'Antennas radio 2'] : ['Antenna switch', 'Band filters', 'Amplifier', 'Rotator box'])];
           },
           leave: () => {
             if (!data.name.trim()) throw new Error('Please enter a name.');
@@ -248,7 +259,10 @@ const DeviceWizard = {
         },
         {
           key: 'address', title: 'Address', help: 'device.host', when: () => !sim(),
-          text: 'Where SSA² reaches the board. "Test connection" asks the board for its status and reads its number of banks.',
+          get text() {
+            return ag() ? 'Where SSA² finds the Antenna Genius, and which of its two ports this is.'
+              : 'Where SSA² reaches the board. "Test connection" asks the board for its status and reads its number of banks.';
+          },
           build: () => {
             const host = W.input(data, 'host', { id: 'wdHost', required: true, placeholder: '192.168.1.50 or relay1.local' });
             const port = W.input(data, 'port', { id: 'wdPort', type: 'number', min: 1, max: 65535, required: true });
@@ -259,14 +273,14 @@ const DeviceWizard = {
               const p = data.probe;
               if (!p) return;
               out.className = `probe ${p.verified ? 'ok' : 'bad'}`;
-              out.textContent = p.verified ? `OK: DC3 device with ${p.banks} bank(s). Banks set to ${p.banks}.`
+              out.textContent = p.verified && ag() ? `OK: Antenna Genius, firmware ${p.version || 'unknown'}, ${p.antennas} antennas.` : p.verified ? `OK: DC3 device with ${p.banks} bank(s). Banks set to ${p.banks}.`
                 : p.reachable ? `Reached, but: ${p.error}` : `No answer: ${p.error}`;
             };
             test.addEventListener('click', async () => {
               out.className = 'probe';
               out.textContent = 'Testing …';
               try {
-                data.probe = await Api.post('/api/discovery/probe', { host: String(data.host).trim(), port: data.port });
+                data.probe = await Api.post('/api/discovery/probe', { host: String(data.host).trim(), port: data.port, kind: data.kind });
                 if (data.probe.verified && data.probe.banks) data.banks = data.probe.banks;
                 show();
               } catch (e) {
@@ -275,25 +289,37 @@ const DeviceWizard = {
               }
             });
             show();
-            return [W.form(...field('Host', host, 'device.host'), ...field('Port', port), ...field('Transport', transport, 'device.transport')),
+            const last = ag() ? field('Antenna Genius', W.select(data, 'agPort', [[1, 'Port A'], [2, 'Port B']]), 'device.agPort') : field('Transport', transport, 'device.transport');
+            return [W.form(...field('Host', host, 'device.host'), ...field('Port', port), ...last),
               el('div', { className: 'row' }, test, out)];
           },
           leave: () => {
             if (!String(data.host).trim()) throw new Error('Please enter the address of the board.');
             if (!Number.isInteger(data.port) || data.port < 1 || data.port > 65535) throw new Error('Port must be 1-65535.');
+            const same = ag() && cfg.devices.find((x) => x.kind === 'ag' && x.agPort === data.agPort && x.port === data.port && x.host.toLowerCase() === String(data.host).trim().toLowerCase());
+            if (same) throw new Error(`Port ${data.agPort === 2 ? 'B' : 'A'} of this Antenna Genius is "${same.name}" already. Choose the other port.`);
           },
         },
         {
-          key: 'tx', title: 'Banks and TX',
-          text: 'How many banks of 16 relays the board has, and whether the PTT line of your transceiver is wired to it. With PTT wired, SSA² never switches this board while you transmit.',
+          key: 'tx',
+          get title() {
+            return ag() ? 'TX' : 'Banks and TX';
+          },
+          get text() {
+            return ag() ? 'Does the PTT line of this radio go to the Antenna Genius? Then SSA² sees when you transmit and never switches meanwhile.'
+              : 'How many banks of 16 relays the board has, and whether the PTT line of your transceiver is wired to it. With PTT wired, SSA² never switches this board while you transmit.';
+          },
           build: () => {
             const banks = W.input(data, 'banks', { id: 'wdBanks', type: 'number', min: 1, max: sim() ? 16 : 64, required: true });
-            const tx = W.select(data, 'txSource', [['none', 'none (no PTT wired)'], ['ptt', 'PTT of the device']]);
+            const tx = W.select(data, 'txSource', ag()
+              ? [['', 'Please choose'], ['ptt', 'Yes: PTT or FlexRadio is connected to it'], ['none', 'No: SSA² cannot see my transmission']]
+              : [['none', 'none (no PTT wired)'], ['ptt', 'PTT of the device']]);
             tx.id = 'wdTx';
             const hold = W.input(data, 'holdMs', { id: 'wdHold', type: 'number', min: 0, max: 60000, required: true });
-            return [W.form(...field('Banks', banks, 'device.banks'), ...field('TX source', tx, 'device.txSource'), ...field('TX hold (ms)', hold, 'device.hold'))];
+            return [W.form(...(ag() ? [] : field('Banks', banks, 'device.banks')), ...(ag() ? field('TX source', tx, 'device.agTx') : field('TX source', tx, 'device.txSource')), ...field('TX hold (ms)', hold, 'device.hold'))];
           },
           leave: () => {
+            if (!data.txSource) throw new Error('Please choose: is the PTT of this radio connected to the Antenna Genius?');
             const max = sim() ? 16 : 64;
             if (!Number.isInteger(data.banks) || data.banks < 1 || data.banks > max) throw new Error(`Banks must be 1-${max}.`);
             if (!Number.isInteger(data.holdMs) || data.holdMs < 0 || data.holdMs > 60000) throw new Error('TX hold must be 0-60000 ms.');
@@ -304,8 +330,8 @@ const DeviceWizard = {
           text: 'Please check. The connection watch starts with safe defaults (status every 5 s, lost after 3 misses, no offline chain); change it later with "Edit".',
           build: () => {
             const d = asDevice();
-            return [W.summary([['Name', d.name], ['Id', d.id], ['Kind', sim() ? 'simulated (built-in simulator)' : 'real DC3 board'],
-              ['Address', `${d.host}:${d.port}`], ['Transport', d.transport === 'ws' ? 'WebSocket' : 'HTTP'], ['Banks', d.banks],
+            return [W.summary([['Name', d.name], ['Id', d.id], ['Kind', sim() ? 'simulated (built-in simulator)' : ag() ? `Antenna Genius, port ${d.agPort === 2 ? 'B' : 'A'}` : 'real DC3 board'],
+              ['Address', `${d.host}:${d.port}`], ...(ag() ? [] : [['Transport', d.transport === 'ws' ? 'WebSocket' : 'HTTP'], ['Banks', d.banks]]),
               ['TX source', d.txSource === 'ptt' ? `PTT of the device, hold ${d.holdMs} ms` : 'none']])];
           },
         },
@@ -476,7 +502,7 @@ const ChainWizard = {
           const rm = el('button', { className: 'x d mini', type: 'button', textContent: 'Remove', disabled: data.switches.length === 1 });
           rm.addEventListener('click', () => { data.switches.splice(i, 1); wz.redraw(); });
           const box = el('div', { className: 'wsw' }, el('div', { className: 'row' }, W.relay(live, s, { pin: false, redraw: () => wz.redraw() }), rm),
-            el('p', { className: 'l', textContent: 'Pins ON for this band (all others of the bank go off):' }), W.pins(s.pins));
+            el('p', { className: 'l', textContent: 'Pins ON for this band (all others of the bank go off):' }), W.pins(s.pins, DeviceLabels.get(s.deviceId, () => wz.redraw()), s.bank));
           box.dataset.sw = String(i);
           return box;
         });

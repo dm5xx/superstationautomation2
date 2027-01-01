@@ -17,3 +17,8 @@ test('UI webhook events match the server list', () => {
   const events = [...block(js('notify.js'), 'WEBHOOK_EVENTS').matchAll(/\['([a-z-]+)', '/g)].map((m) => m[1]);
   assert.deepStrictEqual(events, WEBHOOK_EVENTS);
 });
+
+test('the editor offers every icon a StreamDeck key can have', () => {
+  const offered = [...block(js('editor.js'), 'DECK_ICONS').matchAll(/\['([a-z]*)', '/g)].map((m) => m[1]);
+  assert.deepStrictEqual(offered, ['', 'none', ...require('../src/core/shared/DeckArt').ICONS]);
+});
