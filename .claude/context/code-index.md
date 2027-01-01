@@ -11,7 +11,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
 
 - **AntennaGeniusConnection.js (320)**
   classes: `AntennaGeniusConnection`
-- **Dc3Connection.js (336)**
+- **Dc3Connection.js (344)**
   classes: `Dc3Connection`
 - **FetchHttpClient.js (50)**
   classes: `FetchHttpClient`
@@ -31,6 +31,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
   classes: `ScryptHasher`
 - **SimProcess.js (72)**
   classes: `SimProcess`
+- **TextLog.js (22)**
 - **UdpDiscovery.js (147)**
   classes: `UdpDiscovery`
 - **UpdateInbox.js (58)**
@@ -55,7 +56,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
   classes: `AuditTrail`
 - **BackupService.js (84)**
   classes: `BackupService`
-- **ConfigService.js (113)**
+- **ConfigService.js (121)**
   classes: `ConflictError, ConfigService`
 - **DiscoveryService.js (123)**
   classes: `DiscoveryService`
@@ -87,7 +88,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
 - **Roles.js (25)**
 - **SessionManager.js (169)**
   classes: `SessionManager, LoginThrottle`
-- **UserService.js (195)**
+- **UserService.js (228)**
   classes: `AuthError, UserService`
 
 ### src/core/backup/
@@ -176,7 +177,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
 
 ### src/core/model/
 
-- **ConfigValidator.js (483)**
+- **ConfigValidator.js (501)**
   classes: `ConfigValidator`
 - **Issues.js (106)**
   classes: `NotFoundError, ValidationError, Issues`
@@ -267,7 +268,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
 
 ### electron/
 
-- **main.js (184)**
+- **main.js (186)**
 - **titlebar.js (73)**
 
 ### test/
@@ -276,14 +277,14 @@ Types and public methods per header, line counts, constants and UI functions. Op
 - **api.test.js (224)**
 - **assistant.test.js (213)**
 - **audit.test.js (125)**
-- **backup.test.js (281)**
+- **backup.test.js (315)**
 - **contract.test.js (210)**
 - **dashboards.test.js (264)**
-- **dc3-link.test.js (200)**
+- **dc3-link.test.js (215)**
 - **dc3-sim.test.js (123)**
 - **deck-helpers.js (30)**
 - **deck.test.js (526)**
-- **delivery.test.js (106)**
+- **delivery.test.js (131)**
 - **exec.test.js (397)**
 - **fake-multiflex.js (41)**
 - **fixtures.js (185)**
@@ -300,7 +301,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
 - **live.test.js (90)**
 - **logger.test.js (574)**
 - **manual.test.js (128)**
-- **model.test.js (244)**
+- **model.test.js (268)**
 - **overview.test.js (234)**
 - **ping.test.js (176)**
 - **relay.test.js (278)**
@@ -309,14 +310,14 @@ Types and public methods per header, line counts, constants and UI functions. Op
 - **schedule.test.js (317)**
 - **sim.test.js (252)**
 - **station.test.js (212)**
-- **store-auth.test.js (249)**
+- **store-auth.test.js (353)**
 - **streamdeck-plugin.test.js (190)**
 - **system.test.js (338)**
 - **templates.test.js (104)**
 - **transfer.test.js (356)**
 - **two-stations.test.js (203)**
 - **ui-constants.test.js (24)**
-- **update.test.js (226)**
+- **update.test.js (287)**
 - **watch.test.js (238)**
 
 ### test/fixtures-data/
@@ -347,7 +348,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
 
 ### tools/film/
 
-- **lib.js (327)**
+- **lib.js (328)**
   classes: `Station, Film, Stage`
 - **overlay.js (87)**
 
@@ -375,7 +376,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
   classes: `AssistantCard`
 - **core.js (255)**
   classes: `ApiError`
-- **dashboard.js (231)**
+- **dashboard.js (232)**
   classes: `Dashboard`
 - **dashboards.js (124)**
   classes: `DashboardBar`

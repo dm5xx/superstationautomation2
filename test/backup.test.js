@@ -12,7 +12,7 @@ const { BackupStore } = require('../src/core/backup/BackupStore');
 const { DataUpgrade, StartupError } = require('../src/core/backup/DataUpgrade');
 const { RecoveryService } = require('../src/core/backup/RecoveryService');
 const { prepareBackup, replaceSnapshots } = require('../src/core/backup/BackupFormat');
-const { CONFIG_VERSION } = require('../src/core/model/Migrations');
+const { CONFIG_VERSION, USERS_VERSION } = require('../src/core/model/Migrations');
 const { tempDir, fakeClock, fakeHasher, client, validConfig } = require('./fixtures');
 
 const FIX = path.join(__dirname, 'fixtures-data');
@@ -209,6 +209,40 @@ test('recovery service: matching pre-update backup on a downgrade, restore only 
   const pre = backupFiles(dir).find((f) => f.startsWith('pre-restore-'));
   assert.ok(pre, 'current (newer) data kept as pre-restore backup');
   assert.strictEqual(readJson(dir, `backups/${pre}`).config.schemaVersion, CONFIG_VERSION + 1);
+});
+
+test('a config.json with a host the URL parser refuses starts in recovery mode, not with a crash', async (t) => {
+  const dir = tempDir(t);
+  const cfg = validConfig();
+  cfg.devices[0].host = '192.168.1.300'; // stored by an older version: new WebSocket() throws on it
+  writeJson(dir, 'config.json', cfg);
+  const logs = [];
+  const app = await createApp({ dataDir: dir, log: (m) => logs.push(m), version: '0.2.0' });
+  t.after(() => app.close());
+  assert.strictEqual(app.recovery, true);
+  assert.ok(logs.some((m) => /recovery mode/.test(m) && /devices\[0\]\.host/.test(m)), logs.join('\n'));
+  assert.deepStrictEqual(readJson(dir, 'config.json'), cfg, 'nothing on disk is changed');
+});
+
+test('a stored Flex radio host the URL parser would refuse does not stop the station: the radio is merely offline', async (t) => {
+  const dir = tempDir(t);
+  const cfg = validConfig();
+  cfg.flexRadios[0].host = '192.168.1.300';
+  writeJson(dir, 'config.json', cfg);
+  const app = await createApp({ dataDir: dir, log: () => {}, version: '0.2.0' });
+  t.after(() => app.close());
+  assert.strictEqual(app.recovery, false);
+  assert.strictEqual(app.config.get().flexRadios[0].host, '192.168.1.300');
+});
+
+test('users.json without users (factory reset, restart before the first admin): normal start with the setup form', async (t) => {
+  const dir = tempDir(t);
+  writeJson(dir, 'users.json', { schemaVersion: USERS_VERSION, users: [] });
+  const app = await createApp({ dataDir: dir, log: () => {}, version: '0.2.0' });
+  t.after(() => app.close());
+  assert.strictEqual(app.recovery, false);
+  assert.strictEqual(app.users.setupNeeded, true);
+  assert.throws(() => prepareBackup({ ssaBackup: 1, config: validConfig(), users: { schemaVersion: USERS_VERSION, users: [] }, snapshots: [] }), /needs at least one admin/, 'a backup without an admin is still refused');
 });
 
 test('recovery mode end to end: page API, restore with an admin of the current users.json, restart on the same port', async (t) => {

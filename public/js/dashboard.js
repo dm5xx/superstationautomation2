@@ -184,6 +184,7 @@ class Dashboard {
   }
 
   renderRuns() {
+    for (const id of this.open.keys()) if (!this.live.runs.has(id)) this.open.delete(id); // runs the live list dropped
     const all = [...this.live.runs.values()];
     const active = all.filter((r) => !r.final).sort((a, b) => b.startedAt - a.startedAt);
     const done = all.filter((r) => r.final && r.endedAt > this.clearedAt).sort((a, b) => b.endedAt - a.endedAt).slice(0, Math.max(0, MAX_RUNS - active.length));

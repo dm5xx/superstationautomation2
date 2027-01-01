@@ -131,7 +131,8 @@ class ConfigValidator {
     is.string(d.name, `${p}.name`, { max: 60 });
     is.oneOf(d.kind, `${p}.kind`, ['dc3', 'ag']);
     const ag = d.kind === 'ag'; // one port of a 4O3A Antenna Genius: relay n of its only bank = antenna n
-    is.string(d.host, `${p}.host`, { pattern: HOST });
+    if (ag) is.string(d.host, `${p}.host`, { pattern: HOST });
+    else this.#host(is, d.host, `${p}.host`);
     is.int(d.port, `${p}.port`, 1, 65535);
     is.oneOf(d.transport, `${p}.transport`, ag ? ['tcp'] : ['ws', 'http']);
     is.int(d.banks, `${p}.banks`, 1, ag ? 1 : L.MAX_BANKS);
@@ -147,6 +148,23 @@ class ConfigValidator {
       if (ag) is.add(`${p}.simulated`, 'the built-in simulator has no Antenna Genius');
       if (d.host !== L.SIM_HOST) is.add(`${p}.host`, `a simulated device runs on ${L.SIM_HOST}`);
       if (Number.isInteger(d.banks) && d.banks > L.MAX_SIM_BANKS) is.add(`${p}.banks`, `a simulated device has at most ${L.MAX_SIM_BANKS} banks`);
+    }
+  }
+
+  /**
+   * Host name or IPv4 address of a DC3 device. Its connection builds ws:// and http:// addresses from it, so
+   * everything the URL parser refuses is refused here (192.168.1.300, 1.2.3.4.5, wt32.1: a last part made of digits
+   * must be an IPv4 address); `new WebSocket()` would throw on it. Antenna Genius and Flex radios use plain TCP,
+   * where such a host is merely offline: they keep the pattern only (a stricter rule would send a station with
+   * such a stored host into recovery mode).
+   */
+  #host(is, host, path) {
+    if (!is.string(host, path, { pattern: HOST })) return false;
+    try {
+      new URL(`ws://${host}:1/`);
+      return true;
+    } catch {
+      return is.add(path, 'must be a host name or an IPv4 address such as 192.168.1.30');
     }
   }
 

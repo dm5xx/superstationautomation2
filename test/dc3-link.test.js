@@ -144,6 +144,21 @@ test('device unreachable at start: "connecting" until failLimit Get/ fail, then 
   assert.strictEqual(c.via, 'http');
 });
 
+test('an address the URL parser refuses: start() does not throw, the device ends offline and the reason is logged', async (t) => {
+  const logs = [];
+  const c = new Dc3Connection(device(5901, { host: '192.168.1.300' }), { backoffMs: [0, 50], log: (m) => logs.push(m) });
+  t.after(() => c.close());
+  c.start();
+  assert.strictEqual(c.linked, false);
+  assert.strictEqual(c.checked, false, 'connecting until failLimit Get/ failed');
+  await until(() => c.checked);
+  assert.strictEqual(c.online, false);
+  assert.strictEqual(c.via, null);
+  assert.strictEqual(logs.length, 1, 'said once, not at every retry');
+  assert.match(logs[0], /DEV: .*192\.168\.1\.300.*Invalid URL/);
+  await assert.rejects(c.switch(bankCommand(0, 1)), /DEV not reachable/);
+});
+
 test('a device that accepts the WebSocket and drops it at once is reconnected with backoff, not in a tight loop', async (t) => {
   const dev = await fakeDc3(t);
   dev.ws = 'drop';

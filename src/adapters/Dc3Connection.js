@@ -93,7 +93,15 @@ class Dc3Connection extends EventEmitter {
 
   #connect() {
     if (this.closed) return;
-    const ws = new WebSocket(`ws://${this.device.host}:${this.device.port}${WS_PATH}`, WS_PROTOCOL, { handshakeTimeout: REQUEST_TIMEOUT_MS });
+    let ws;
+    try {
+      ws = new WebSocket(`ws://${this.device.host}:${this.device.port}${WS_PATH}`, WS_PROTOCOL, { handshakeTimeout: REQUEST_TIMEOUT_MS });
+    } catch (e) {
+      // an address the URL parser refuses (ConfigValidator refuses it too): never a WebSocket, and no retry. The
+      // HTTP poll fails on the same address and gives the offline verdict after failLimit attempts.
+      this.log(`${this.device.name}: address ${this.device.host}:${this.device.port} cannot be used (${e.message})`);
+      return;
+    }
     this.ws = ws;
     let lostByBeat = false;
     let openedAt = null;

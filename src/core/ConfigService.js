@@ -16,14 +16,16 @@ class ConflictError extends Error {
 /**
  * Owns config.json: loads (migrating older schema versions), validates every save, hands out copies.
  * `revision` grows with each save; a save names the revision it was based on, so two editors cannot silently
- * overwrite each other.
+ * overwrite each other. A listener that throws is logged (`log`): the save is stored by then and the other
+ * listeners still have to hear of it.
  */
 class ConfigService {
   /** @param {import('./ports').IStore} store */
-  constructor(store, validator = new ConfigValidator(), migrations = configMigrations) {
+  constructor(store, validator = new ConfigValidator(), migrations = configMigrations, log = (m) => console.error(m)) {
     this.store = store;
     this.validator = validator;
     this.migrations = migrations;
+    this.log = log;
     this.config = null;
     this.revision = 0;
     this.listeners = new Set();
@@ -99,7 +101,13 @@ class ConfigService {
     this.config = doc;
     this.revision += 1;
     const info = { prev: structuredClone(prev), user: meta.user || null, action: meta.action || 'config' };
-    for (const fn of this.listeners) fn(this.get(), this.revision, info);
+    for (const fn of this.listeners) {
+      try {
+        fn(this.get(), this.revision, info);
+      } catch (e) {
+        this.log(`config listener: ${e.stack || e}`);
+      }
+    }
     return this.revision;
   }
 

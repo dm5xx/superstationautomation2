@@ -26,7 +26,8 @@ On the first visit SSA² asks you to create the first admin account.
   devices and radios, so do not restart while you are transmitting.
 - **Contest loggers** (N1MM, DXLog, OpsLog) send to UDP port 12060 of this PC. SSA² opens the port only after you have
   switched it on in the Listener tab; allow it in the Windows firewall for private networks.
-- **Log of the app itself:** `%APPDATA%\SuperStationAutomation2\ssa.log`.
+- **Log of the app itself:** `%APPDATA%\SuperStationAutomation2\ssa.log`. Above 5 MB it starts again at the next start;
+  the part before is kept as `ssa.log.1`.
 
 ## Linux server (systemd)
 

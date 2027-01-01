@@ -11,6 +11,7 @@ const titlebar = require('./titlebar');
 const { createApp } = require('../src/app/App');
 const { WEB_LATEST } = require('../src/core/UpdateChecker');
 const { UdpDiscovery } = require('../src/adapters/UdpDiscovery');
+const { rotateLog } = require('../src/adapters/TextLog');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 let ssa = null;
@@ -20,6 +21,7 @@ let stopped = false;
 let installUpdate = null; // set once a downloaded update waits: a restart then installs it
 
 function logger(file) {
+  rotateLog(file); // once per start: ssa.log above 5 MB becomes ssa.log.1
   return (msg) => {
     const line = `${new Date().toISOString()} ${msg}\n`;
     process.stderr.write(line);

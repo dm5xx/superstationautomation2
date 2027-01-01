@@ -145,7 +145,7 @@ async function createStation({
   loggerReceiver = new LoggerUdpReceiver({ log }), releaseUrl = null, scanner = new UdpDiscovery(), createSimProcess = null, install = 'server', ping = new PingProbe(), selfUpdate = false, updateKey, restart = null, relayTimes = {},
 }) {
   const newSimProcess = createSimProcess || (() => new SimProcess({ dir: path.join(dataDir, 'sim') }));
-  const config = new ConfigService(store);
+  const config = new ConfigService(store, undefined, undefined, log);
   const users = new UserService(store, new ScryptHasher(), clock);
   await config.load();
   await users.load();

@@ -123,7 +123,7 @@ test('install over the API: admin only, package downloaded, request left for the
 });
 
 /** /opt + /var/lib in a temp folder; systemctl, tar and runuser are played. */
-function machine(t, { starts = () => true } = {}) {
+function machine(t, { starts = () => true, onStop = () => {}, restoreFails = false } = {}) {
   const root = tempDir(t);
   const appDir = path.join(root, 'opt', 'app');
   const dataDir = path.join(root, 'data');
@@ -139,7 +139,7 @@ function machine(t, { starts = () => true } = {}) {
   let running = '0.1.2';
   const version = () => JSON.parse(fs.readFileSync(path.join(appDir, 'package.json'), 'utf8')).version;
   const ops = {
-    stop: () => { events.push('stop'); running = null; },
+    stop: () => { events.push('stop'); running = null; onStop(events.filter((e) => e === 'stop').length); },
     start: () => {
       events.push(`start ${version()}`);
       running = starts(version()) ? version() : null;
@@ -148,8 +148,13 @@ function machine(t, { starts = () => true } = {}) {
     asUser: (script, [dir], input) => {
       const keep = path.join(dataDir, 'update', 'keep.json');
       if (script === SAVE) fs.copyFileSync(cfg, keep);
-      else if (script === RESTORE) fs.copyFileSync(keep, cfg);
-      else if (input !== undefined) fs.writeFileSync(path.join(dir, 'result.json'), input);
+      else if (script === RESTORE) {
+        if (restoreFails) throw new Error('No space left on device');
+        fs.copyFileSync(keep, cfg);
+      } else if (input !== undefined) {
+        if (script.includes('rm -rf keep')) fs.rmSync(keep, { force: true });
+        fs.writeFileSync(path.join(dir, 'result.json'), input);
+      }
       else fs.rmSync(path.join(dir, 'request.json'), { force: true });
     },
     unpack: (file, dir) => put(dir, fs.readFileSync(file, 'utf8')), // the "package" is just its version text
@@ -180,11 +185,66 @@ test('helper: a version that does not start is taken back together with the JSON
   m.request(signed('0.2.0', '0.2.0'), '0.2.0');
   const r = await m.go();
   assert.strictEqual(r.ok, false);
-  assert.match(r.message, /0\.2\.0 did not start; version 0\.1\.2 runs again/);
+  assert.strictEqual(r.message, 'version 0.2.0 did not start; version 0.1.2 was started again');
+  assert.ok(!fs.existsSync(path.join(m.inbox, 'keep.json')), 'the saved data are not needed any more');
   assert.strictEqual(m.version(), '0.1.2');
   assert.strictEqual(fs.readFileSync(m.cfg, 'utf8'), m.original);
   assert.deepStrictEqual(m.events, ['stop', 'start 0.2.0', 'stop', 'start 0.1.2']);
   assert.deepStrictEqual(m.left(), ['app']);
+});
+
+test('helper: when the old program cannot be put back, nothing is started and the result says where it lies', async (t) => {
+  let work = null;
+  const m = machine(t, {
+    starts: (v) => v === '0.1.2',
+    onStop: (n) => { // the stop of the way back: the failed version cannot be moved aside (its place is taken)
+      if (n !== 2) return;
+      work = path.join(path.dirname(m.appDir), m.left().find((f) => f.startsWith('.update-')));
+      fs.mkdirSync(path.join(work, 'failed', 'x'), { recursive: true });
+    },
+  });
+  m.request(signed('0.2.0', '0.2.0'), '0.2.0');
+  const r = await m.go();
+  const old = path.join(work, 'old');
+  assert.strictEqual(r.ok, false);
+  assert.match(r.message, /0\.2\.0 did not start; going back to 0\.1\.2 failed \(.+\)\. SSA² is stopped; the old program/);
+  // the failed version still lies in the program folder: moving the old one "to" it would only put it inside
+  assert.ok(r.message.includes(`the old program is in ${old}: move ${m.appDir} away first, then move ${old} to ${m.appDir} and start the service`), r.message);
+  assert.strictEqual(m.version(), '0.2.0');
+  assert.deepStrictEqual(m.events, ['stop', 'start 0.2.0', 'stop'], 'no start: the old program is not in its place');
+  assert.strictEqual(JSON.parse(fs.readFileSync(path.join(old, 'package.json'), 'utf8')).version, '0.1.2', 'the old program is kept');
+  assert.strictEqual(fs.readFileSync(m.cfg, 'utf8'), m.original, 'the JSON data fit the old program again');
+  assert.deepStrictEqual(new UpdateInbox(m.inbox).result().message, r.message);
+});
+
+test('helper: JSON data that cannot be put back stay in update/keep and the result says so', async (t) => {
+  const m = machine(t, { starts: (v) => v === '0.1.2', restoreFails: true });
+  m.request(signed('0.2.0', '0.2.0'), '0.2.0');
+  const r = await m.go();
+  assert.strictEqual(r.ok, false);
+  assert.strictEqual(r.message, `version 0.2.0 did not start; version 0.1.2 was started again; the JSON data of before the update could not be put back (No space left on device): they are kept in ${path.join(m.inbox, 'keep')}`);
+  assert.deepStrictEqual(m.events, ['stop', 'start 0.2.0', 'stop', 'start 0.1.2']);
+  assert.strictEqual(fs.readFileSync(path.join(m.inbox, 'keep.json'), 'utf8'), m.original, 'the only saved copy is kept');
+  assert.strictEqual(new UpdateInbox(m.inbox).result().message, r.message);
+});
+
+test('helper: the result stays true when the failed version cannot be stopped or the old one cannot be started', async (t) => {
+  const a = machine(t, { starts: (v) => v === '0.1.2', onStop: (n) => { if (n === 2) throw new Error('stop timed out'); } });
+  a.request(signed('0.2.0', '0.2.0'), '0.2.0');
+  const ra = await a.go();
+  assert.strictEqual(ra.message, 'version 0.2.0 did not start; the failed version could not be stopped (stop timed out); version 0.1.2 was started again');
+  assert.strictEqual(a.version(), '0.1.2');
+  assert.strictEqual(fs.readFileSync(a.cfg, 'utf8'), a.original);
+
+  const b = machine(t, { starts: (v) => { if (v === '0.1.2') throw new Error('unit is masked'); return false; } });
+  b.request(signed('0.2.0', '0.2.0'), '0.2.0');
+  const rb = await b.go();
+  assert.strictEqual(rb.ok, false);
+  assert.strictEqual(rb.message, `version 0.2.0 did not start; version 0.1.2 is back in ${b.appDir} but could not be started (unit is masked)`);
+  assert.strictEqual(b.version(), '0.1.2');
+  assert.strictEqual(fs.readFileSync(b.cfg, 'utf8'), b.original);
+  assert.deepStrictEqual(b.left(), ['app']);
+  assert.strictEqual(new UpdateInbox(b.inbox).result().message, rb.message);
 });
 
 test('helper: refuses forged, swapped, older, mislabelled and broken requests without stopping SSA²', async (t) => {
@@ -220,6 +280,7 @@ test('helper: the real shell commands keep and bring back JSON files and snapsho
   fs.rmSync(`${dir}/snapshots/a b.json`);
   fs.writeFileSync(`${dir}/log/x.jsonl`, '2');
   run(RESTORE);
+  assert.deepStrictEqual(fs.readdirSync(dir).filter((f) => f.startsWith('.')), [], 'no temporary copy left');
   assert.strictEqual(fs.readFileSync(`${dir}/config.json`, 'utf8'), 'old');
   assert.strictEqual(fs.readFileSync(`${dir}/snapshots/a b.json`, 'utf8'), 'snap');
   assert.strictEqual(fs.readFileSync(`${dir}/log/x.jsonl`, 'utf8'), '2', 'the log goes on');

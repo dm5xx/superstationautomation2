@@ -98,6 +98,30 @@ test('frequency rule range and colors', () => {
   assert.deepStrictEqual(paths(c), ['buttons[0].style.accent', 'rules[0].maxHz']);
 });
 
+test('the host of a DC3 device must be one the URL parser takes: its connection builds ws:// and http:// addresses from it', () => {
+  for (const host of ['192.168.1.300', '1.2.3.4.5', 'wt32.1', '4294967296']) {
+    assert.throws(() => new URL(`ws://${host}:5901/xxws`), /Invalid URL/, host);
+    const c = validConfig();
+    c.devices[0].host = host; // DC3
+    // Antenna Genius and Flex radio use plain TCP: such a host is merely offline there and must not stop the station
+    Object.assign(c.devices[1], { kind: 'ag', transport: 'tcp', banks: 1, agPort: 1, host });
+    c.flexRadios[0].host = host;
+    const issues = v.validate(c);
+    assert.deepStrictEqual(issues.map((i) => i.path), ['devices[0].host'], host);
+    assert.match(issues[0].message, /host name or an IPv4 address/);
+  }
+  for (const host of ['192.168.1.30', 'wt32', 'wt32.local', 'shack-pc.fritz.box']) {
+    const c = validConfig();
+    c.devices[0].host = host;
+    c.flexRadios[0].host = host;
+    assert.deepStrictEqual(paths(c), [], host);
+  }
+  const c = validConfig();
+  c.devices[1].host = 'a b';
+  c.flexRadios[0].host = 'flex/1';
+  assert.deepStrictEqual(paths(c), ['devices[1].host', 'flexRadios[0].host'], 'the plain pattern still counts everywhere');
+});
+
 test('assertValid throws a ValidationError listing the issues', () => {
   const c = validConfig();
   c.devices[0].port = 0;

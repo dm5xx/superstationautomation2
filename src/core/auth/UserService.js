@@ -20,6 +20,8 @@ class AuthError extends Error {
  * one that was deleted meanwhile, the UI then shows the first). Names match case-insensitively. There is always at
  * least one admin once set up: the last admin can be neither removed nor demoted. Until the first admin exists
  * the UI offers the setup form (setupNeeded).
+ * Changes run one after another on a copy that is written first and only then becomes the live list: a failed
+ * write changes nothing in memory and sends no event.
  */
 class UserService {
   /**
@@ -35,6 +37,7 @@ class UserService {
     this.listeners = new Set();
     this.dummyHash = null;
     this.settingUp = false;
+    this.queue = Promise.resolve(); // changes run one after another: each check sees every earlier change
   }
 
   async load() {
@@ -43,7 +46,7 @@ class UserService {
       const { doc, migrated } = usersMigrations.run(raw);
       if (!Array.isArray(doc.users)) throw new Error(`${FILE}: users must be a list`);
       this.users = doc.users;
-      if (migrated) await this.#persist();
+      if (migrated) await this.#persist(this.users);
     }
     this.dummyHash = await this.hasher.hash('timing-equalizer');
   }
@@ -57,8 +60,7 @@ class UserService {
   }
 
   find(name) {
-    const key = String(name).toLowerCase();
-    return this.users.find((u) => u.name.toLowerCase() === key) || null;
+    return findIn(this.users, name);
   }
 
   /** The first admin; only possible while no user exists. */
@@ -87,51 +89,59 @@ class UserService {
     is.throwIfAny();
     if (this.find(name)) throw new AuthError(`user "${name}" exists already`, 409);
     const hash = await this.hasher.hash(password);
-    if (this.find(name)) throw new AuthError(`user "${name}" exists already`, 409); // created while hashing
-    const user = { name, role, hash, createdAt: new Date(this.clock.now()).toISOString(), dashboardId: null };
-    this.users.push(user);
-    await this.#persist();
+    await this.#change((users) => {
+      if (findIn(users, name)) throw new AuthError(`user "${name}" exists already`, 409); // created while hashing
+      // the list was emptied while hashing (factory reset): only the setup may fill it again
+      if (role !== 'admin' && adminCount(users) === 0) throw new AuthError('create the first admin first', 409);
+      users.push({ name, role, hash, createdAt: new Date(this.clock.now()).toISOString(), dashboardId: null });
+    });
     return { name, role, dashboardId: null };
   }
 
   async setPassword(name, password) {
-    const user = this.#mustFind(name);
+    this.#mustFind(name);
     const is = new Issues();
     this.#checkPassword(is, password);
     is.throwIfAny();
-    user.hash = await this.hasher.hash(password);
-    await this.#persist();
+    const hash = await this.hasher.hash(password);
+    const user = await this.#change((users) => Object.assign(mustFindIn(users, name), { hash }));
     this.#emit('password', user.name);
   }
 
   async setRole(name, role) {
-    const user = this.#mustFind(name);
+    this.#mustFind(name);
     const is = new Issues();
     is.oneOf(role, 'role', ROLE_NAMES);
     is.throwIfAny();
-    if (user.role === 'admin' && role !== 'admin' && this.#adminCount() === 1) {
-      throw new AuthError('the last admin cannot be demoted', 409);
-    }
-    user.role = role;
-    await this.#persist();
+    await this.#change((users) => {
+      const user = mustFindIn(users, name);
+      if (user.role === 'admin' && role !== 'admin' && adminCount(users) === 1) {
+        throw new AuthError('the last admin cannot be demoted', 409);
+      }
+      user.role = role;
+    });
   }
 
   /** The dashboard shown after the login (null = none); the caller checks that it exists. */
   async setDashboard(name, dashboardId) {
-    this.#mustFind(name).dashboardId = dashboardId;
-    await this.#persist();
+    await this.#change((users) => { mustFindIn(users, name).dashboardId = dashboardId; });
   }
 
   async remove(name) {
-    const user = this.#mustFind(name);
-    if (user.role === 'admin' && this.#adminCount() === 1) throw new AuthError('the last admin cannot be removed', 409);
-    this.users = this.users.filter((u) => u !== user);
-    await this.#persist();
+    const user = await this.#change((users) => {
+      const u = mustFindIn(users, name);
+      if (u.role === 'admin' && adminCount(users) === 1) throw new AuthError('the last admin cannot be removed', 409);
+      users.splice(users.indexOf(u), 1);
+      return u;
+    });
     this.#emit('removed', user.name);
   }
 
-  /** Validates a whole users.json document (backup restore): names, roles, hashes, at least one admin. */
-  static validateDoc(doc) {
+  /**
+   * Validates a whole users.json document (backup restore): names, roles, hashes, at least one admin.
+   * `allowEmpty` (the file at start): no users at all is fine too, it means "setup needed" (after a factory reset).
+   */
+  static validateDoc(doc, { allowEmpty = false } = {}) {
     const is = new Issues();
     if (!is.object(doc, '$')) return is.list;
     is.int(doc.schemaVersion, 'schemaVersion', 1, USERS_VERSION);
@@ -151,14 +161,13 @@ class UserService {
       if (key && seen.has(key)) is.add(`users[${i}].name`, `"${u.name}" is listed twice`);
       if (key) seen.add(key);
     });
-    if (!doc.users.some((u) => u && u.role === 'admin')) is.add('users', 'needs at least one admin');
+    if (!(allowEmpty && doc.users.length === 0) && !doc.users.some((u) => u && u.role === 'admin')) is.add('users', 'needs at least one admin');
     return is.list;
   }
 
   /** Replaces every user (backup restore); `doc` must have passed validateDoc after migration. Emits 'replaced'. */
   async replace(doc) {
-    this.users = structuredClone(doc.users);
-    await this.#persist();
+    await this.#change((users) => { users.splice(0, users.length, ...structuredClone(doc.users)); });
     this.#emit('replaced', null);
   }
 
@@ -178,18 +187,42 @@ class UserService {
   }
 
   #mustFind(name) {
-    const user = this.find(name);
-    if (!user) throw new AuthError(`user "${name}" does not exist`, 404);
-    return user;
+    return mustFindIn(this.users, name);
   }
 
-  #adminCount() {
-    return this.users.filter((u) => u.role === 'admin').length;
+  /**
+   * One change at a time: `fn(users)` checks and edits a copy of the list; the copy is written and only then
+   * becomes the live list. A refused check or a failed write leaves memory and file as they were.
+   * @returns {Promise<*>} what `fn` returned
+   */
+  #change(fn) {
+    const p = this.queue.then(async () => {
+      const next = structuredClone(this.users);
+      const out = fn(next);
+      await this.#persist(next);
+      this.users = next;
+      return out;
+    });
+    this.queue = p.catch(() => {});
+    return p;
   }
 
-  #persist() {
-    return this.store.write(FILE, { schemaVersion: USERS_VERSION, users: this.users });
+  #persist(users) {
+    return this.store.write(FILE, { schemaVersion: USERS_VERSION, users });
   }
 }
+
+function findIn(users, name) {
+  const key = String(name).toLowerCase();
+  return users.find((u) => u.name.toLowerCase() === key) || null;
+}
+
+function mustFindIn(users, name) {
+  const user = findIn(users, name);
+  if (!user) throw new AuthError(`user "${name}" does not exist`, 404);
+  return user;
+}
+
+const adminCount = (users) => users.filter((u) => u.role === 'admin').length;
 
 module.exports = { UserService, AuthError, MIN_PASSWORD };

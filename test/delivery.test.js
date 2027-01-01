@@ -5,6 +5,9 @@ const assert = require('node:assert');
 const { createApp } = require('../src/app/App');
 const { resolveListen, networkState } = require('../src/core/NetworkSettings');
 const { ConfigValidator } = require('../src/core/model/ConfigValidator');
+const fs = require('node:fs');
+const path = require('node:path');
+const { rotateLog, MAX_LOG_BYTES } = require('../src/adapters/TextLog');
 const { nextVersion } = require('../tools/release');
 const { validConfig, tempDir, client } = require('./fixtures');
 
@@ -103,4 +106,26 @@ test('coverage gate: lcov parsed per layer, below the minimum fails', () => {
   assert.deepStrictEqual([w.ok, w.weak], [false, ['src/app/W.js 50%']], 'a weak file cannot hide in a good layer');
   const { sourcesOf } = require('../tools/coverage-gate');
   assert.ok(sourcesOf(require('node:path').join(__dirname, '..')).core.includes('src/core/ConfigService.js'));
+});
+
+test('log of the desktop app: a file above the limit becomes ssa.log.1 at the start (replacing the one before), smaller ones stay', (t) => {
+  const file = path.join(tempDir(t), 'ssa.log');
+  const names = () => fs.readdirSync(path.dirname(file)).sort();
+  assert.strictEqual(MAX_LOG_BYTES, 5 * 1024 * 1024);
+  assert.strictEqual(rotateLog(file, 100), false, 'no log yet');
+  fs.writeFileSync(file, 'a'.repeat(100));
+  assert.strictEqual(rotateLog(file, 100), false, 'at the limit');
+  assert.deepStrictEqual(names(), ['ssa.log']);
+  fs.appendFileSync(file, 'b');
+  assert.strictEqual(rotateLog(file, 100), true);
+  assert.deepStrictEqual(names(), ['ssa.log.1']);
+  fs.writeFileSync(file, 'c'.repeat(200));
+  assert.strictEqual(rotateLog(file, 100), true);
+  assert.deepStrictEqual(names(), ['ssa.log.1']);
+  assert.strictEqual(fs.readFileSync(`${file}.1`, 'utf8'), 'c'.repeat(200), 'the older part is replaced');
+  fs.writeFileSync(file, 'd'.repeat(200));
+  fs.rmSync(`${file}.1`);
+  fs.mkdirSync(path.join(`${file}.1`, 'x'), { recursive: true }); // the old part cannot be replaced: logging goes on in the big file
+  assert.strictEqual(rotateLog(file, 100), false);
+  assert.strictEqual(fs.statSync(file).size, 200);
 });

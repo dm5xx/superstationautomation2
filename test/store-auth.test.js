@@ -92,6 +92,22 @@ test('ConfigService: parallel saves on the same revision -> one wins, one confli
   assert.strictEqual(await svc.update(() => false), 4, 'the queue goes on after a failed job');
 });
 
+test('ConfigService: a listener that throws neither fails the stored save nor skips the listeners after it', async (t) => {
+  const logs = [];
+  const svc = new ConfigService(new JsonFileStore(tempDir(t)), undefined, undefined, (m) => logs.push(m));
+  await svc.load();
+  const seen = [];
+  svc.onChange(() => seen.push('first'));
+  svc.onChange(() => { throw new Error('Invalid URL'); });
+  svc.onChange((cfg, revision) => seen.push(`last ${revision}`));
+  assert.strictEqual(await svc.save(validConfig(), 1), 2);
+  assert.deepStrictEqual(seen, ['first', 'last 2']);
+  assert.strictEqual(svc.get().devices.length, 2);
+  assert.strictEqual(logs.length, 1);
+  assert.match(logs[0], /config listener: .*Invalid URL/);
+  assert.strictEqual(await svc.update((cfg) => { cfg.devices[0].name = 'Renamed'; }), 3, 'the queue goes on');
+});
+
 test('ConfigService refuses an invalid config.json on load', async (t) => {
   const store = new JsonFileStore(tempDir(t));
   const bad = validConfig();
@@ -135,6 +151,94 @@ test('UserService: setup once, login, last admin protected, events', async (t) =
   await reloaded.load();
   assert.deepStrictEqual(reloaded.list().map((u) => u.name), ['admin']);
   assert.ok(!JSON.stringify(reloaded.list()).includes('fake$'), 'list() never contains hashes');
+});
+
+/** JsonFileStore whose writes can be made to fail (disk full) or to take their time. */
+function shakyStore(t) {
+  const real = new JsonFileStore(tempDir(t));
+  const store = {
+    fail: false, delay: 0, writes: 0,
+    read: (name) => real.read(name),
+    async write(name, doc) {
+      store.writes += 1;
+      const copy = structuredClone(doc);
+      if (store.delay) await new Promise((r) => setTimeout(r, store.delay));
+      if (store.fail) throw new Error('disk full');
+      return real.write(name, copy);
+    },
+  };
+  return store;
+}
+
+test('UserService: a change that cannot be written is not live in memory either, and sends no event', async (t) => {
+  const store = shakyStore(t);
+  const users = new UserService(store, fakeHasher, fakeClock());
+  await users.load();
+  await users.setup('admin', 'geheim123');
+  await users.create('op', 'geheim123', 'operator');
+  const events = [];
+  users.onChange((ev, name) => events.push(`${ev}:${name}`));
+  const before = JSON.stringify(users.list());
+  store.fail = true;
+  await assert.rejects(users.create('new', 'geheim123', 'operator'), /disk full/);
+  await assert.rejects(users.setPassword('op', 'neuesPasswort'), /disk full/);
+  await assert.rejects(users.setRole('op', 'admin'), /disk full/);
+  await assert.rejects(users.setDashboard('op', 'main'), /disk full/);
+  await assert.rejects(users.remove('op'), /disk full/);
+  await assert.rejects(users.replace({ users: [{ name: 'boss', role: 'admin', hash: 'fake$geheim123', dashboardId: null }] }), /disk full/);
+  assert.strictEqual(JSON.stringify(users.list()), before);
+  assert.strictEqual(users.find('new'), null);
+  assert.deepStrictEqual(await users.authenticate('op', 'geheim123'), { name: 'op', role: 'operator', dashboardId: null }, 'the old password still counts');
+  assert.strictEqual(await users.authenticate('op', 'neuesPasswort'), null);
+  assert.deepStrictEqual(events, []);
+  store.fail = false;
+  await users.setRole('op', 'admin'); // the queue goes on after failed writes
+  await users.setDashboard('op', 'main');
+  await users.setPassword('op', 'neuesPasswort');
+  await users.remove('admin');
+  assert.deepStrictEqual(events, ['password:op', 'removed:admin']);
+  const reloaded = new UserService(store, fakeHasher, fakeClock());
+  await reloaded.load();
+  assert.deepStrictEqual(reloaded.list().map(({ name, role, dashboardId }) => ({ name, role, dashboardId })), [{ name: 'op', role: 'admin', dashboardId: 'main' }]);
+  assert.deepStrictEqual(await reloaded.authenticate('op', 'neuesPasswort'), { name: 'op', role: 'admin', dashboardId: 'main' });
+});
+
+test('UserService: changes at the same time are written one after another, none is lost', async (t) => {
+  const store = shakyStore(t);
+  const users = new UserService(store, fakeHasher, fakeClock());
+  await users.load();
+  await users.setup('admin', 'geheim123');
+  await users.create('a', 'geheim123', 'admin');
+  store.delay = 20;
+  const res = await Promise.allSettled([
+    users.create('b', 'geheim123', 'operator'), users.create('B', 'geheim123', 'operator'), users.setDashboard('a', 'main'),
+    users.setRole('admin', 'operator'), users.setRole('a', 'operator'), users.remove('a'),
+  ]);
+  assert.deepStrictEqual(res.map((r) => r.status), ['fulfilled', 'rejected', 'fulfilled', 'fulfilled', 'rejected', 'rejected']);
+  assert.match(res[1].reason.message, /exists already/);
+  assert.match(res[4].reason.message, /last admin/, 'checked on the state the earlier change left');
+  assert.match(res[5].reason.message, /last admin/);
+  const reloaded = new UserService(store, fakeHasher, fakeClock());
+  await reloaded.load();
+  const want = [{ name: 'admin', role: 'operator', dashboardId: null }, { name: 'a', role: 'admin', dashboardId: 'main' }, { name: 'b', role: 'operator', dashboardId: null }];
+  assert.deepStrictEqual(reloaded.list().map(({ name, role, dashboardId }) => ({ name, role, dashboardId })), want);
+  assert.deepStrictEqual(users.list(), reloaded.list(), 'memory and file agree');
+});
+
+test('UserService: a user that was still being created while a factory reset emptied the list is refused (no station without an admin)', async (t) => {
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  const slow = { ...fakeHasher, hash: async (p) => { if (p === 'langsam123') await gate; return fakeHasher.hash(p); } };
+  const users = new UserService(new JsonFileStore(tempDir(t)), slow, fakeClock());
+  await users.load();
+  await users.setup('admin', 'geheim123');
+  const op = users.create('op', 'langsam123', 'operator');
+  await users.replace({ schemaVersion: 2, users: [] });
+  release();
+  await assert.rejects(op, (e) => e.name === 'AuthError' && e.status === 409 && /first admin/.test(e.message));
+  assert.strictEqual(users.setupNeeded, true);
+  await users.setup('chef', 'geheim123');
+  assert.deepStrictEqual(users.list().map((u) => u.name), ['chef']);
 });
 
 test('sessions expire after idle time and can be ended per user', () => {

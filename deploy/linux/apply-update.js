@@ -59,13 +59,64 @@ function systemOps({ service, user, port }) {
 
 // data files a new version may migrate at its start; logs and backups stay where they are
 const SAVE = 'cd "$1" && rm -rf update/keep && mkdir -p update/keep && for f in *.json snapshots; do if [ -e "$f" ]; then cp -a "$f" update/keep/ || exit 1; fi; done';
-const RESTORE = 'cd "$1/update/keep" && for f in * ; do if [ -e "$f" ]; then rm -rf "$1/$f" && cp -a "$f" "$1/" || exit 1; fi; done';
+// copy first, then swap: a copy that fails (disk full) leaves the file in the data folder as it is
+const RESTORE = 'cd "$1/update/keep" && for f in * ; do if [ -e "$f" ]; then rm -rf "$1/.restore.tmp" && cp -a "$f" "$1/.restore.tmp" && rm -rf "$1/$f" && mv "$1/.restore.tmp" "$1/$f" || exit 1; fi; done';
+const RESULT = 'cd "$1" && rm -rf keep package.tar.gz && cat > result.json';
+const RESULT_KEEP = 'cd "$1" && rm -rf package.tar.gz && cat > result.json'; // update/keep is the only copy of the old JSON data
+
+/**
+ * The way back after a failed update: stop, old program into its place, old JSON data back, start. Never throws;
+ * returns what is true afterwards. `swapped`: the program folder was moved away; `saved`: update/keep was written.
+ * @returns {{programBack:boolean, dataBack:boolean, stopped:boolean, started:boolean, newInPlace:boolean, errors:object}}
+ */
+function goBack({ ops, appDir, dataDir, work, swapped, saved }) {
+  // not swapped: the new version never ran, so program and data are still the old ones
+  const f = { programBack: !swapped, dataBack: !swapped, stopped: false, started: false, newInPlace: false, errors: {} };
+  const step = (name, fn) => {
+    try {
+      fn();
+      return true;
+    } catch (e) {
+      f.errors[name] = e.message;
+      return false;
+    }
+  };
+  f.stopped = step('stop', () => ops.stop());
+  if (swapped) {
+    f.programBack = step('program', () => {
+      if (fs.existsSync(appDir)) fs.renameSync(appDir, path.join(work, 'failed'));
+      fs.renameSync(path.join(work, 'old'), appDir);
+    });
+    f.newInPlace = !f.programBack && fs.existsSync(appDir);
+    f.dataBack = !saved || step('data', () => ops.asUser(RESTORE, [dataDir]));
+  }
+  // nothing to start when the old program is not in its place: whatever lies there is not what ran before
+  if (f.programBack) f.started = step('start', () => ops.start());
+  return f;
+}
+
+/** The result text of a failed update, built from the facts of goBack() only. */
+function wayBackText(reason, installed, f, { appDir, old, keep }) {
+  const parts = [reason];
+  if (f.programBack) {
+    if (!f.stopped) parts.push(`the failed version could not be stopped (${f.errors.stop})`);
+    parts.push(f.started ? `version ${installed} was started again` : `version ${installed} is back in ${appDir} but could not be started (${f.errors.start})`);
+  } else {
+    const state = f.stopped ? 'SSA² is stopped' : `SSA² could not be stopped (${f.errors.stop})`;
+    const how = f.newInPlace ? `move ${appDir} away first, then move ${old} to ${appDir}` : `move ${old} to ${appDir}`;
+    parts.push(`going back to ${installed} failed (${f.errors.program}). ${state}; the old program is in ${old}: ${how} and start the service`);
+  }
+  if (!f.dataBack) parts.push(`the JSON data of before the update could not be put back (${f.errors.data}): they are kept in ${keep}`);
+  return parts.join('; ');
+}
 
 /** @returns {Promise<{version:string|null, ok:boolean, message:string}>} */
 async function applyUpdate({ appDir, dataDir, ops, publicKey, waitS = 40, log = console.log }) {
   const inbox = path.join(dataDir, 'update');
   let version = null;
   let work = null;
+  let keepWork = false; // the way back failed: `work` holds the old program
+  let keepData = false; // the old JSON data are not back: update/keep is their only copy
   let out;
   try {
     const raw = readUntrusted(path.join(inbox, 'request.json'), 4096);
@@ -105,22 +156,18 @@ async function applyUpdate({ appDir, dataDir, ops, publicKey, waitS = 40, log = 
       out = { version, ok: true, message: `Updated from ${installed} to ${version}.` };
     } catch (e) {
       log(`update failed, going back to ${installed}: ${e.message}`);
-      try { ops.stop(); } catch (e2) { log(`stop: ${e2.message}`); }
-      if (swapped) {
-        if (fs.existsSync(appDir)) fs.renameSync(appDir, path.join(work, 'failed'));
-        fs.renameSync(old, appDir);
-        try { if (saved) ops.asUser(RESTORE, [dataDir]); } catch (e2) { log(`data: ${e2.message}`); }
-      }
-      ops.start();
-      throw new Error(`${e.message}; version ${installed} runs again`);
+      const facts = goBack({ ops, appDir, dataDir, work, swapped, saved });
+      keepWork = !facts.programBack;
+      keepData = !facts.dataBack;
+      throw new Error(wayBackText(e.message, installed, facts, { appDir, old, keep: path.join(inbox, 'keep') }));
     }
   } catch (e) {
     out = { version, ok: false, message: e.message };
   }
   // never delete the only copy of the program
-  if (work && fs.existsSync(path.join(appDir, 'package.json'))) fs.rmSync(work, { recursive: true, force: true });
+  if (work && !keepWork && fs.existsSync(path.join(appDir, 'package.json'))) fs.rmSync(work, { recursive: true, force: true });
   try {
-    ops.asUser('cd "$1" && rm -rf keep package.tar.gz && cat > result.json', [inbox], JSON.stringify({ ...out, at: new Date().toISOString() }));
+    ops.asUser(keepData ? RESULT_KEEP : RESULT, [inbox], JSON.stringify({ ...out, at: new Date().toISOString() }));
   } catch (e) {
     log(`result: ${e.message}`);
   }

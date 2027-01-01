@@ -155,6 +155,7 @@ class Film {
     p.stdin.end();
     if (await done !== 0) throw new Error(`ffmpeg: ${err}`);
     fs.renameSync(part, file);
+    this.frames = []; // every picture of the film as a JPEG: free them once the file is written
     return this.clock / 1000;
   }
 }

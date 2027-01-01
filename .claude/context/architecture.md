@@ -192,7 +192,7 @@ FlexConnection (TCP 4992) -> FlexRegistry (info: online, usable, interlock, ssaR
   (lan -> 0.0.0.0, else 127.0.0.1; port default 3000). app.start(env) listens there; app.listen records the address
   in use; networkState() -> GET /api/network {lan, port, active, fixed, restartNeeded}. Applied only at a restart.
 - Electron (electron/main.js, package.json main): server in the main process, data <userData>/data
-  (%APPDATA%\SuperStationAutomation2), log <userData>/ssa.log, ignores the process env for the address; EADDRINUSE ->
+  (%APPDATA%\SuperStationAutomation2), log <userData>/ssa.log (adapters/TextLog.rotateLog at start: above 5 MB -> ssa.log.1), ignores the process env for the address; EADDRINUSE ->
   free local port + warning. Window loads http://127.0.0.1:<port>; external links -> shell.openExternal. Closing the
   window quits; before-quit awaits app.close() (interlock remove). Single instance. electron-updater (packaged only)
   at start + every 24 h while settings.updateCheck; autoDownload, dialog "Restart now / Later" (install on quit).
@@ -431,6 +431,14 @@ style.css = caesar CSS + SSA² additions; logo.svg.
 - ConfigService: save/replace/update run one after another (promise queue; the revision check sees every earlier
   save). `update(fn, meta)` = read-modify-write inside the queue (no revision) for internal callers (Flex rules
   on/off, Overview positions, demo); fn returns false = no save.
+  A listener that throws is logged, the save stays stored and the other listeners run (2027-01-01).
+- UserService (2027-01-01): every change runs in a promise queue on a copy, written first, then swapped in; events after the write.
+  create() of a non-admin is refused while the list has no admin (factory reset during hashing).
+- users.json with `users: []` (factory reset, restart before the setup) is valid at start (DataUpgrade: validateDoc allowEmpty =
+  setup needed); a backup (prepareBackup) still needs an admin.
+- ConfigValidator: the host of a `kind: 'dc3'` device must pass `new URL('ws://<host>:1/')`; a stored bad one -> recovery mode.
+  Antenna Genius and Flex radios (net.connect: merely offline) keep the plain pattern. Dc3Connection catches a throwing
+  `new WebSocket()` (logged once, no retry; the HTTP poll gives the offline verdict).
 - ExecutionEngine.maintenance(what, fn): restore, reset, import (and clone pull/push restore) run inside it; refused
   while a live chain runs (409 busy); while it runs every live #start and bank-view click is refused (409
   "maintenance", log event 'refused'). #start also refuses once the server is closing.
@@ -461,6 +469,10 @@ style.css = caesar CSS + SSA² additions; logo.svg.
   signature}}. UpdateChecker.package -> POST /api/update/install -> UpdateInstaller (quiet station only) -> UpdateInbox
   <data>/update/{package.tar.gz, request.json} -> ssa2-update.path -> deploy/linux/apply-update.js (root): verifies its own copy,
   refuses older versions, swaps /opt/ssa2/app, waits for /api/status; else old program + JSON back. result.json -> state().lastInstall.
+  Way back = goBack() (never throws, returns facts programBack/dataBack/stopped/started/newInPlace) + wayBackText() (result text
+  from the facts only: "was started again", not "runs": nothing waits for the old version). Program not back: no start, work
+  folder with old/ kept, text says where it lies and what to move. JSON data not back: update/keep is kept (RESULT_KEEP) and named.
+  RESTORE copies to .restore.tmp first, then swaps.
 - Enabled by SSA_SELF_UPDATE=1 (deploy/linux/ssa2.service).
 
 ## Gray and lit dashboard buttons (user decisions 2026-12-28)

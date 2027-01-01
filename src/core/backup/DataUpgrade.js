@@ -89,7 +89,7 @@ class DataUpgrade {
     }
     if (raw.users !== null) {
       step('users.json', usersMigrations, raw.users, (doc) => {
-        const issues = UserService.validateDoc(doc);
+        const issues = UserService.validateDoc(doc, { allowEmpty: true }); // empty after a factory reset: setup form
         if (issues.length) throw new StartupError('users.json is not valid', { reason: 'invalid', part: 'users.json', issues });
       });
     }
