@@ -159,7 +159,7 @@ class DeckHub {
 
   #beat() {
     for (const [ws, deck] of this.decks) {
-      if (!deck.heard || (deck.who.sid && !this.http.sessions.touch(deck.who.sid))) {
+      if (!deck.heard || (deck.who.sid && !this.http.sessions.touch(deck.who.sid, false))) { // a press is use, this is not
         ws.terminate();
         continue;
       }

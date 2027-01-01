@@ -111,7 +111,7 @@ class LiveHub {
 
   #recheck() {
     for (const [ws, sid] of this.clients) {
-      if (!this.http.sessions.touch(sid)) ws.close(4001, 'logged out');
+      if (!this.http.sessions.touch(sid, false)) ws.close(4001, 'logged out'); // looking is not use
     }
   }
 

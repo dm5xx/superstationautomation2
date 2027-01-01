@@ -77,11 +77,19 @@ class HttpServer {
     const { route, params } = found;
     // read-only public data (GET /api/status) may be fetched by dashboards on other hosts
     if (route.opts.cors) res.setHeader('Access-Control-Allow-Origin', '*');
-    const { sid, user } = this.userOf(req);
+    // Only what somebody does keeps a session alive: a changing request, or one the page marks after a key or a
+    // click. What a page fetches by itself (and a route marked `background`) only looks at the session.
+    const active = req.headers['x-ssa-active'] === '1' || (req.method !== 'GET' && req.method !== 'HEAD' && !route.opts.background);
+    const { sid, user } = this.userOf(req, active);
     if (!route.opts.public) {
       if (!user) return this.#json(res, 401, { error: 'login required' });
       if (route.opts.perm && !can(user.role, route.opts.perm)) return this.#json(res, 403, { error: 'not allowed for your role' });
     }
+    // A used session gets its cookie again once a day. Only when the answer is written, and not over a cookie the
+    // handler set: a slow request must not bring back an id that ended meanwhile (password change, new login).
+    const renew = () => {
+      if (user && active && !res.hasHeader('Set-Cookie') && this.sessions.cookieDue(sid)) this.#setCookie(res, sid, this.sessions.idleMs);
+    };
     try {
       const ctx = {
         req, res, params, query: url.searchParams, user, sid: user ? sid : null,
@@ -96,7 +104,10 @@ class HttpServer {
       if (route.opts.auth) ctx.auth = await route.opts.auth(ctx);
       ctx.body = await this.#body(req, route.opts.maxBody || MAX_BODY);
       const result = await route.handler(ctx);
-      if (!res.headersSent) this.#json(res, result === undefined ? 204 : ctx.status || 200, result);
+      if (!res.headersSent) {
+        renew();
+        this.#json(res, result === undefined ? 204 : ctx.status || 200, result);
+      }
     } catch (e) {
       const status = e.status || this.#statusOf(e);
       if (status === 500) this.log(`${req.method} ${url.pathname}: ${e.stack || e}`);
@@ -105,14 +116,18 @@ class HttpServer {
       if (e.extra) Object.assign(body, e.extra);
       if (e.headers) for (const [k, v] of Object.entries(e.headers)) res.setHeader(k, v);
       if (!req.readableEnded) req.resume(); // body refused (login) or too large: discard the rest unread, no memory
+      renew();
       this.#json(res, status, body);
     }
   }
 
-  /** Session of a request (also used by the /live WebSocket): {sid, user:{name, role}} or nulls. */
-  userOf(req) {
+  /**
+   * Session of a request (also used by the /live and /deck WebSockets): {sid, user:{name, role}} or nulls.
+   * `active` = somebody did something: only then the idle time of the session starts again.
+   */
+  userOf(req, active = false) {
     const sid = this.#cookie(req, COOKIE);
-    const name = sid ? this.sessions.touch(sid) : null;
+    const name = sid ? this.sessions.touch(sid, active) : null;
     const record = name ? this.users.find(name) : null;
     return record ? { sid, user: { name: record.name, role: record.role, dashboardId: record.dashboardId } } : { sid: null, user: null };
   }

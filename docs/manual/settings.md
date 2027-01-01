@@ -43,6 +43,10 @@ Everybody can change their own password: click your name at the top right.
 After 5 wrong passwords in 15 minutes SSA² waits one minute before it accepts the next try, for that user name and
 for that computer. A correct login of another user does not lift this.
 
+You stay logged in as long as you use SSA²: every click, every key and every press on a StreamDeck counts. A page that
+is only open, for example a dashboard on a screen in the shack, does not count. 14 days after the last use the login
+appears again. A restart of SSA² also logs everybody out.
+
 ## Network
 
 ![The network card](img/network-card.png)

@@ -325,6 +325,10 @@ createApp -> DataUpgrade.run() --ok--> createStation (as before)
 ## Auth
 - First run: no user -> UI shows setup form, POST /api/auth/setup creates the first admin (once, race-safe).
 - Session: random id in memory (restart = logout), cookie `ssa_sid` HttpOnly SameSite=Strict, sliding 14 days.
+  Only use slides it (user decision 2027-01-01): a changing request (not a route marked `background`), a request with
+  `X-SSA-Active: 1` (public/js/core.js sets it after a key or a click) or a StreamDeck press; GET polls, socket
+  connects and the 30 s rechecks only look (`touch(id, false)`). A used session gets its cookie renewed once a day
+  (`cookieDue`); before, the cookie ended 14 days after the login whatever was done.
   Role looked up per request (role change applies at once); password change/removal ends the user's sessions.
 - Roles (core/auth/Roles.js): admin = all; operator = config.read, chain.fire, bank.switch, snapshot.load/save,
   tx.override, flex.rules, log.read, emergency.stop, overview.arrange. Admin only: relay.manage, backup.manage,

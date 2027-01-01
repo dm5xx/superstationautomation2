@@ -4,7 +4,7 @@ const assert = require('node:assert');
 const http = require('node:http');
 const { createApp } = require('../src/app/App');
 const { byteRange } = require('../src/server/HttpServer');
-const { validConfig, tempDir, client } = require('./fixtures');
+const { validConfig, tempDir, client, fakeClock } = require('./fixtures');
 
 async function startApp(t) {
   const app = await createApp({ dataDir: tempDir(t), log: () => {} });
@@ -221,4 +221,59 @@ test('phase 4 API: Flex state, rules on/off by the operator (saved, logged), bad
   await app.runLog.queue;
   const day = (await app.runLog.days())[0];
   assert.ok((await app.runLog.read(day)).some((e) => e.event === 'flex-rules' && e.user === 'op' && e.enabled === false));
+});
+
+test('session: only use keeps it alive and renews the cookie, what a page fetches by itself does not', async (t) => {
+  const DAY = 24 * 3600 * 1000;
+  const clock = fakeClock();
+  const app = await createApp({ dataDir: tempDir(t), log: () => {}, clock });
+  const port = await app.listen(0);
+  t.after(() => app.close());
+  const c = client(`http://127.0.0.1:${port}`);
+  await c.call('POST', '/api/auth/setup', { name: 'admin', password: 'geheim123' });
+  clock.advance(8 * DAY);
+  const look = await c.call('GET', '/api/config');
+  assert.strictEqual(look.status, 200);
+  assert.strictEqual(look.setCookie, null, 'a look renews nothing');
+  clock.advance(5 * DAY); // day 13
+  const use = await c.call('GET', '/api/config', undefined, { 'X-SSA-Active': '1' });
+  assert.strictEqual(use.status, 200);
+  assert.match(use.setCookie, /Max-Age=1209600/, 'the cookie lives 14 days again');
+  clock.advance(13 * DAY); // day 26: alive because of the use on day 13, not of the look on day 8
+  assert.strictEqual((await c.call('GET', '/api/config')).status, 200);
+  clock.advance(2 * DAY); // day 28: 15 days after the last use, the look on day 26 did not count
+  assert.strictEqual((await c.call('GET', '/api/config')).status, 401);
+});
+
+test('session: a slow request does not bring back the cookie of a session that ended meanwhile', async (t) => {
+  const DAY = 24 * 3600 * 1000;
+  const clock = fakeClock();
+  const app = await createApp({ dataDir: tempDir(t), log: () => {}, clock });
+  const base = `http://127.0.0.1:${await app.listen(0)}`;
+  t.after(() => app.close());
+  const c = client(base);
+  await c.call('POST', '/api/auth/setup', { name: 'admin', password: 'geheim123' });
+  let release;
+  const held = new Promise((r) => { release = r; });
+  let entered;
+  const inside = new Promise((r) => { entered = r; });
+  app.router.post('/api/slow', {}, async () => { entered(); await held; return { ok: true }; });
+  clock.advance(2 * DAY); // the cookie is due for renewal
+  const old = c.cookie;
+  const slow = fetch(`${base}/api/slow`, { method: 'POST', headers: { Cookie: old, 'Content-Type': 'application/json' }, body: '{}' });
+  await inside;
+  const changed = await c.call('PUT', '/api/auth/password', { current: 'geheim123', password: 'geheim456' });
+  assert.strictEqual(changed.status, 204);
+  assert.notStrictEqual(c.cookie, old, 'a fresh session id');
+  release();
+  const late = await slow;
+  assert.strictEqual(late.status, 200);
+  assert.strictEqual(late.headers.get('set-cookie'), null, 'the ended session id is not sent again');
+  // a login while the old session is due for renewal answers with the new id
+  clock.advance(2 * DAY);
+  const before = c.cookie;
+  const again = await c.call('POST', '/api/auth/login', { name: 'admin', password: 'geheim456' });
+  assert.strictEqual(again.status, 200);
+  assert.notStrictEqual(c.cookie, before);
+  assert.strictEqual((await c.call('GET', '/api/config')).status, 200);
 });

@@ -25,7 +25,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
   classes: `LoggerUdpReceiver`
 - **PingProbe.js (48)**
   classes: `PingProbe`
-- **RelayTunnel.js (277)**
+- **RelayTunnel.js (278)**
   classes: `RelayTunnel`
 - **ScryptHasher.js (46)**
   classes: `ScryptHasher`
@@ -86,7 +86,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
 ### src/core/auth/
 
 - **Roles.js (25)**
-- **SessionManager.js (169)**
+- **SessionManager.js (181)**
   classes: `SessionManager, LoginThrottle`
 - **UserService.js (228)**
   classes: `AuthError, UserService`
@@ -237,11 +237,11 @@ Types and public methods per header, line counts, constants and UI functions. Op
   classes: `DeckHub`
 - **ExecRoutes.js (52)**
 - **FlexRoutes.js (33)**
-- **HttpServer.js (246)**
+- **HttpServer.js (261)**
   classes: `HttpServer`
 - **LiveHub.js (148)**
   classes: `LiveHub`
-- **LoggerRoutes.js (29)**
+- **LoggerRoutes.js (30)**
 - **NotifyRoutes.js (28)**
 - **OverviewRoutes.js (21)**
 - **RecoveryRoutes.js (33)**
@@ -274,7 +274,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
 ### test/
 
 - **antenna-genius.test.js (292)**
-- **api.test.js (224)**
+- **api.test.js (279)**
 - **assistant.test.js (213)**
 - **audit.test.js (125)**
 - **backup.test.js (315)**
@@ -304,13 +304,13 @@ Types and public methods per header, line counts, constants and UI functions. Op
 - **model.test.js (268)**
 - **overview.test.js (234)**
 - **ping.test.js (176)**
-- **relay.test.js (278)**
+- **relay.test.js (281)**
 - **restart.test.js (83)**
 - **routes.test.js (38)**
 - **schedule.test.js (317)**
 - **sim.test.js (252)**
 - **station.test.js (212)**
-- **store-auth.test.js (353)**
+- **store-auth.test.js (367)**
 - **streamdeck-plugin.test.js (190)**
 - **system.test.js (338)**
 - **templates.test.js (104)**
@@ -374,7 +374,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
   classes: `LoginView, PasswordDialog, UsersCard, Shell`
 - **assistant.js (58)**
   classes: `AssistantCard`
-- **core.js (255)**
+- **core.js (264)**
   classes: `ApiError`
 - **dashboard.js (232)**
   classes: `Dashboard`

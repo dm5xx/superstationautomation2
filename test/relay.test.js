@@ -162,6 +162,9 @@ test('through the portal: login, cookies, PUT with a body, /execute as the porta
   assert.match(r.headers['content-range'], /^bytes 30-34\/\d+$/);
   assert.strictEqual((await portal.call('GET', '/manual/README.md', { h: { range: 'bytes=99999999-' } })).status, 416);
   assert.strictEqual((await portal.call('GET', '/manual/README.md', { h: { 'if-none-match': r.headers.etag } })).status, 304);
+  // the mark "somebody uses the page" has to come through, or a reader over the portal is logged out after 14 days
+  app.router.get('/api/probe-active', { public: true }, (ctx) => ({ active: ctx.req.headers['x-ssa-active'] || null }));
+  assert.strictEqual(JSON.parse((await portal.call('GET', '/api/probe-active', { h: { 'x-ssa-active': '1' } })).text).active, '1');
   assert.strictEqual((await portal.json('POST', '/api/auth/login', { name: 'admin', password: 'nope' })).status, 401);
   r = await portal.json('POST', '/api/auth/login', { name: 'admin', password: 'geheim123' });
   assert.strictEqual(r.status, 200);

@@ -115,17 +115,22 @@ class ApiError extends Error {
 }
 
 const Api = {
+  used: true, // a key or a click since the last request (the page itself was opened by somebody)
   onUnauthorized: () => {},
   onReachable: () => {},
   async call(method, path, body) {
     let res;
+    const used = Api.used; // taken before the request: a key or a click while it runs belongs to the next one
+    Api.used = false;
     try {
       res = await fetch(path, {
         method,
-        headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
+        // marks the request as use: only that keeps the login alive, not what the page fetches by itself
+        headers: { ...(used ? { 'X-SSA-Active': '1' } : {}), ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
         body: body === undefined ? undefined : JSON.stringify(body),
       });
     } catch (e) {
+      if (used) Api.used = true; // not told to the server
       Api.onReachable(false);
       throw new Error('Server not reachable');
     }
@@ -142,6 +147,10 @@ const Api = {
   put: (p, b) => Api.call('PUT', p, b),
   del: (p) => Api.call('DELETE', p),
 };
+
+if (typeof document !== 'undefined') {
+  for (const type of ['pointerdown', 'keydown']) document.addEventListener(type, () => { Api.used = true; }, true);
+}
 
 /** The old way of copying: works without https too (plain http from another host has no navigator.clipboard). */
 function copyOldWay(text) {

@@ -259,6 +259,20 @@ test('sessions expire after idle time and can be ended per user', () => {
   assert.strictEqual(sm.touch(undefined), null);
 });
 
+test('looking at a session does not keep it alive; a used one renews its cookie once per 1/14 of the idle time', () => {
+  const clock = fakeClock();
+  const sm = new SessionManager(clock, { token: () => 'a' }, { idleMs: 1400 });
+  const id = sm.create('admin');
+  assert.strictEqual(sm.cookieDue(id), false, 'just set at the login');
+  clock.advance(700);
+  assert.strictEqual(sm.touch(id, false), 'admin');
+  assert.strictEqual(sm.cookieDue(id), true);
+  assert.strictEqual(sm.cookieDue(id), false, 'once');
+  clock.advance(701);
+  assert.strictEqual(sm.touch(id, false), null, 'the look at 700 did not count as use');
+  assert.strictEqual(sm.cookieDue(id), false, 'ended');
+});
+
 test('login throttle locks an address after 5 failures for 60 s', () => {
   const clock = fakeClock();
   const th = new LoginThrottle(clock);

@@ -5,6 +5,8 @@ const DAY = 24 * 3600 * 1000;
 /**
  * In-memory login sessions (a server restart logs everyone out). A session holds the user name only; the role
  * is looked up on every request, so a role change applies at once. Sliding expiry after `idleMs` without use.
+ * Use is what somebody does (`touch(id)`); what a page or a socket asks by itself only looks (`touch(id, false)`),
+ * so an open dashboard does not keep its session alive for ever (user decision 2027-01-01).
  */
 class SessionManager {
   /**
@@ -21,12 +23,13 @@ class SessionManager {
   create(name) {
     this.#sweep();
     const id = this.random.token(32);
-    this.sessions.set(id, { name, lastSeen: this.clock.now() });
+    const now = this.clock.now();
+    this.sessions.set(id, { name, lastSeen: now, cookieAt: now });
     return id;
   }
 
-  /** @returns {string|null} the user name of a live session */
-  touch(id) {
+  /** @returns {string|null} the user name of a live session; `extend` false = looked at only, the idle time runs on */
+  touch(id, extend = true) {
     const s = typeof id === 'string' ? this.sessions.get(id) : undefined;
     if (!s) return null;
     const now = this.clock.now();
@@ -34,8 +37,17 @@ class SessionManager {
       this.sessions.delete(id);
       return null;
     }
-    s.lastSeen = now;
+    if (extend) s.lastSeen = now;
     return s.name;
+  }
+
+  /** True once per 1/14 of the idle time (a day) for a used session: its cookie then gets the full lifetime again. */
+  cookieDue(id) {
+    const s = this.sessions.get(id);
+    const now = this.clock.now();
+    if (!s || now - s.cookieAt < this.idleMs / 14) return false;
+    s.cookieAt = now;
+    return true;
   }
 
   destroy(id) {

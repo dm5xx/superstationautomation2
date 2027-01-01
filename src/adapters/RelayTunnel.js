@@ -21,7 +21,8 @@ const TIMES = Object.freeze({
 const PAIRING_TRIES = 20;
 const URL_PATH = /^\/[\x21-\x7e]*$/;
 // Both lists are in caesar/relay/tunnel.js too. "range" and "content-range" belong together (jumping inside a film).
-const FORWARD = ['content-type', 'authorization', 'accept', 'cookie', 'if-none-match', 'range', 'if-range'];
+// "x-ssa-active": the page's mark that somebody uses it (HttpServer: only use keeps a login alive).
+const FORWARD = ['content-type', 'authorization', 'accept', 'cookie', 'if-none-match', 'range', 'if-range', 'x-ssa-active'];
 const RETURN = ['content-type', 'content-disposition', 'content-security-policy', 'cache-control', 'retry-after', 'etag',
   'last-modified', 'allow', 'access-control-allow-origin', 'set-cookie', 'content-range', 'accept-ranges'];
 
