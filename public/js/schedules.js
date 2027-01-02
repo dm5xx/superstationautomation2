@@ -16,9 +16,9 @@ const ScheduleText = {
     const day = new Date(ms).toLocaleDateString('en-GB', { timeZone, weekday: 'short', day: 'numeric', month: 'short' });
     return `${day}, ${ScheduleText.clock(ms, timeZone)} ${ScheduleText.zone(utc, zone)}`;
   },
-  /** "in 29 min", "in 2 h 5 min", "in 3 days" */
+  /** "in 29 min", "in 2 h 5 min", "in 3 days". Rounded, not up: the clocks of browser and SSA² differ a little, and 10 min must not read 11. */
   left(ms) {
-    const min = Math.max(1, Math.ceil(ms / 60000));
+    const min = Math.max(1, Math.round(ms / 60000));
     if (min < 60) return `in ${min} min`;
     if (min < 1440) return `in ${Math.floor(min / 60)} h${min % 60 ? ` ${min % 60} min` : ''}`;
     const days = Math.floor(min / 1440);
