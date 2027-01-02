@@ -2,6 +2,7 @@
 const path = require('node:path');
 const { test, expect } = require('@playwright/test');
 const { AgSim } = require('../tools/ag-sim');
+const { startLaterBoard, LATER_ID } = require('../tools/later-board');
 const { openTab, runsOpen } = require('./tabs');
 const dgram = require('node:dgram');
 const { freeUdpPort, radioInfo } = require('./logger-packets');
@@ -403,6 +404,27 @@ test('phase 14: chains, bank view, FlexRadio, settings, log and the Help tab', a
   await clean();
   await shot(page.locator('#bankList .devblock').first(), 'bank-keys');
   await page.unroute('**/api/devices/*/labels');
+  // a board that switches relay 1 on later; the other pictures stay without it
+  const late = await startLaterBoard(60000);
+  try {
+    const withLate = structuredClone(before.config);
+    withLate.devices.push(late.device(withLate.devices.find((d) => d.id === 'demo-ant')));
+    await put(withLate);
+    await page.reload();
+    await openTab(page, 'devices');
+    const box = page.locator(`#bankList .devblock[data-device="${LATER_ID}"]`);
+    await box.locator('.key[data-pin="0"]').click();
+    await expect(box.locator('.key[data-pin="0"]')).toHaveClass(/\bon\b/);
+    await box.locator('.key[data-pin="1"]').click();
+    await expect(box.locator('.key[data-pin="1"]')).toHaveClass(/\blater\b/);
+    await page.mouse.move(0, 0);
+    await clean();
+    await shot(box, 'bank-later');
+    await put(before.config);
+    await expect(box).toHaveCount(0);
+  } finally {
+    await late.station.stop();
+  }
   await openTab(page, 'settings');
   await page.click('#devRows tr[data-device="demo-ant"] button:has-text("Edit")');
   await shot(page.locator('dialog[open]'), 'device-form');

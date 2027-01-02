@@ -34,6 +34,8 @@ Many **?** icons lead here as well: click **Watch the video** in the help text.
 
 [Video: Switch a single relay by hand](video/bank-view.en.webm)
 
+[Video: A relay that goes on later](video/relay-later.en.webm)
+
 [Video: Remember the state of the station](video/snapshots.en.webm)
 
 [Video: What happens when a device fails](video/device-offline.en.webm)

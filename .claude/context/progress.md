@@ -586,3 +586,6 @@ Plan: `plan-ssa2.md`. Phase 0 done (../station-sim, tag v0.1.0).
   built from the published API and foreign code, proven only against tools/ag-sim.js.
 
 - 0.4.0 published 2027-01-01 (web folder + GitHub release v0.4.0) and installed on the station server; portal 1.4.1.
+
+- API 1.2 (relays that go on later), 2027-01-02: help text, picture `bank-later.png` and film `relay-later` (29 films) added; the board for both
+  is `tools/later-board.js` (the built-in simulator has no output rules). Hover kept a green frame on such a key: fixed. In no release yet.

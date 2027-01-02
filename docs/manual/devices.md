@@ -52,6 +52,10 @@ A board can hold a relay back: a **pause** between two antennas (up to 0.1 secon
 the web page of the board (firmware with API 1.2). SSA² shows such a relay with a dashed orange frame and "on later" until it is really on. A virtual button or BCD code is
 shown the same way while one of its relays waits.
 
+![Relay 1 is ordered: dashed orange frame and "on later"](img/bank-later.png)
+
+[Video: A relay that goes on later](video/relay-later.en.webm)
+
 - A click in the bank view only gives the order. Click again to take it back (not while you transmit or while a chain uses
   the device).
 - If a FlexRadio belongs to the device, it cannot transmit until the relay is on, at most 10 minutes. When you take the

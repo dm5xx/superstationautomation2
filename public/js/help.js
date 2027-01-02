@@ -36,7 +36,8 @@
     bankview: {
       title: 'Devices (bank view)',
       text: ['Every device with its banks. A bank is a group of 16 relays; a click on a relay key switches that single relay at once.',
-        'While the device transmits (TX) or in its hold time, clicks are refused. If the TX state is unknown, SSA² asks before it switches anything.'],
+        'While the device transmits (TX) or in its hold time, clicks are refused. If the TX state is unknown, SSA² asks before it switches anything.',
+        'A key with a dashed orange frame and "on later" is ordered but not on yet. The board switches it on after the pause or delay set on its web page. Until then a FlexRadio of this device cannot transmit (at most 10 minutes). Click again to take the order back (not while you transmit or a chain uses the device).'],
       manual: 'devices.md#the-bank-view',
       video: 'bank-view',
     },

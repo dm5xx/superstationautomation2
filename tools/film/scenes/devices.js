@@ -1,6 +1,7 @@
 'use strict';
 const { startStation, loadConfig } = require('station-sim');
 const { AgSim } = require('../../ag-sim');
+const { startLaterBoard, LATER_ID } = require('../../later-board');
 const { RED, GREEN, RUN, button, lit, dialog, sending } = require('./common');
 
 const state = (id) => `#devRows tr[data-device="${id}"] td:nth-child(7)`;
@@ -10,6 +11,10 @@ const key = (pin) => `#bankList .devblock[data-device="demo-ant"] .key[data-pin=
 /** The Antenna Genius of the film: a simulator too. */
 const GENIUS = { host: '192.168.1.60', port: 9007 };
 const genius = '#bankList .devblock[data-device="antennas-radio-1"]';
+
+/** The board whose preamplifier comes 15 seconds after the order. */
+const late = `#bankList .devblock[data-device="${LATER_ID}"]`;
+const preamp = `${late} .key[data-pin="1"]`;
 
 /** The board "192.168.1.53" of the film: a simulator beside SSA²; what is typed on the page never leaves this computer. */
 const BOARD = { host: '192.168.1.53', port: 59 };
@@ -52,6 +57,25 @@ module.exports = {
       ['Das Funkgerät sendet. Jetzt ist Umschalten verboten.', 'The radio transmits. Switching is forbidden now.', async (s) => { await sending(s); await s.station.ptt('demo-ant', true); await s.wait(600); await s.click(key(3)); }],
       ['SSA² lehnt den Klick ab und sagt, warum.', 'SSA² refuses the click and tells you why.', (s) => s.ring('#toasts .toast')],
       ['Fertig! Für jeden Tag nimmst du besser die Knöpfe.', 'Done! For every day, the buttons are the better way.', async (s) => { await s.station.ptt('demo-ant', false); await s.sign(); await s.ring(); }],
+    ],
+  },
+  'relay-later': {
+    tab: 'devices',
+    before: async (st) => {
+      st.late = await startLaterBoard(15000);
+      await st.configure((c) => c.devices.push(st.late.device(c.devices.find((d) => d.id === 'demo-ant'))));
+    },
+    ready: (s) => s.page.locator(`${preamp}:enabled`).waitFor(),
+    after: (st) => st.late && st.late.station.stop(),
+    steps: [
+      ['Hier lernst du: Was "on later" auf einer Taste heißt.', 'You will learn: what "on later" on a key means.'],
+      ['Dieses Board schaltet den Vorverstärker erst nach 15 Sekunden ein.', 'This board switches the preamplifier on only after 15 seconds.', (s) => s.ring(late)],
+      ['Die Zeit stellst du auf der Webseite des Boards ein, nicht in SSA².', 'You set this time on the web page of the board, not in SSA².', (s) => s.ring(preamp)],
+      ['Ein Klick bestellt nur: Rahmen orange gestrichelt, noch nicht an.', 'A click only places the order: dashed orange frame, not on yet.', async (s) => { await s.click(preamp); await s.page.locator(`${preamp}.later`).waitFor(); await s.glide(420, 585); }],
+      ['Doch nicht? Noch ein Klick nimmt sie zurück.', 'Changed your mind? One more click takes it back.', async (s) => { await s.click(preamp); await s.page.locator(`${preamp}:not(.later)`).waitFor(); }],
+      ['Noch einmal bestellt. Nach 15 Sekunden ...', 'Ordered again. After 15 seconds ...', async (s) => { await s.click(preamp); await s.page.locator(`${preamp}.later`).waitFor(); await s.glide(420, 585); }],
+      ['... ist die Taste grün. Erst jetzt ist das Relais wirklich an.', '... the key is green. Only now the relay is really on.', async (s) => { await s.cut(() => s.page.locator(`${preamp}.on`).waitFor({ timeout: 30000 })); await s.ring(preamp); }],
+      ['Fertig! Auch ein Ablauf geht erst weiter, wenn das Relais an ist.', 'Done! A chain, too, goes on only when the relay is on.', (s) => s.ring()],
     ],
   },
   'new-device': {

@@ -122,9 +122,12 @@ class Film {
   async open() {
     this.cdp = await this.page.context().newCDPSession(this.page);
     this.cdp.on('Page.screencastFrame', (f) => {
+      this.cdp.send('Page.screencastFrameAck', { sessionId: f.sessionId }).catch(() => {});
+      const taken = f.metadata.timestamp || 0;
+      if (taken < (this.taken || 0)) return; // on a busy computer an older picture may come after a newer one: the caption would jump back
+      this.taken = taken;
       this.last = Buffer.from(f.data, 'base64');
       if (this.since !== null) this.frames.push([this.now(), this.last]);
-      this.cdp.send('Page.screencastFrameAck', { sessionId: f.sessionId }).catch(() => {});
     });
     await this.stream();
   }

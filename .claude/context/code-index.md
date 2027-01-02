@@ -329,7 +329,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
 
 - **demo.spec.js (959)**
 - **logger-packets.js (17)**
-- **manual.spec.js (524)**
+- **manual.spec.js (546)**
 - **serve-demo.js (18)**
 - **serve.js (57)**
 - **tabs.js (16)**
@@ -342,6 +342,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
 - **coverage-gate.js (79)**
 - **film.js (66)**
 - gen_context.py (155)
+- **later-board.js (29)**
 - **make-icon.js (49)**
 - **publish-web.js (150)**
 - **release.js (74)**
@@ -349,7 +350,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
 
 ### tools/film/
 
-- **lib.js (328)**
+- **lib.js (331)**
   classes: `Station, Film, Stage`
 - **overlay.js (87)**
 
@@ -357,7 +358,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
 
 - **buttons.js (159)**
 - **common.js (15)**
-- **devices.js (124)**
+- **devices.js (148)**
 - **index.js (4)**
 - **listener.js (88)**
 - **start.js (67)**
@@ -367,7 +368,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
 
 - **index.html (462)**
 - **recovery.html (44)**
-- style.css (467)
+- style.css (468)
 
 ### public/js/
 
@@ -394,7 +395,7 @@ Types and public methods per header, line counts, constants and UI functions. Op
 - **header.js (75)**
   classes: `HeaderMenu`
 - **heard.js (67)**
-- **help.js (548)**
+- **help.js (549)**
 - **listener.js (540)**
   classes: `ListenerView`
 - **live.js (259)**
