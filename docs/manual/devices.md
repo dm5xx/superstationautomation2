@@ -5,6 +5,8 @@
 A **device** is a relay board in your station: a WT32-ETH01 board with DeviceClass3 firmware or a qro.cz
 controller. SSA² talks to it over your network. A port of an [Antenna Genius](antenna-genius.md) is a device too.
 
+You have no board yet? You get one from [DM5XX at cost price](https://remoteswitch.hamradioland.de/en/contact.html), or you use a controller from [qro.cz](https://www.qro.cz).
+
 The relays of a board are grouped in **banks**. One bank has 16 relays, numbered **0 to 15**. A board can have up
 to 64 banks; the first bank is bank 0.
 

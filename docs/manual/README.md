@@ -1,5 +1,8 @@
 # SSA² user manual
 
+> **Software only.** Runs on your PC or server, Windows or Linux. To switch relays you need a box: from [DM5XX at cost price](https://remoteswitch.hamradioland.de/en/contact.html), or a controller from [qro.cz](https://www.qro.cz).
+> To try SSA² you need no hardware at all, a demo station is built in.
+
 SuperStationAutomation² (SSA²) switches the relays of your radio station for you. You press one button, and SSA²
 switches antennas, filters and amplifiers in the right order, and it never switches while you transmit.
 

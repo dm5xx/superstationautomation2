@@ -1,5 +1,8 @@
 # SuperStationAutomation²
 
+> **Software only.** Runs on your PC or server, Windows or Linux. To switch relays you need a box: from [DM5XX at cost price](https://remoteswitch.hamradioland.de/en/contact.html), or a controller from [qro.cz](https://www.qro.cz).
+> To try SSA² you need no hardware at all, a demo station is built in.
+
 One click changes the whole station: a button runs a chain of switching steps over many controllers (antenna,
 filter, BPF and amplifier switches), with a delay after each step. Whole station states can be stored and loaded
 again (e.g. `cqww2025cw`), and buttons can be fired from outside (StreamDeck, Node-RED).

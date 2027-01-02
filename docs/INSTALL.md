@@ -1,5 +1,8 @@
 # Installing SuperStationAutomation²
 
+> **Software only.** Runs on your PC or server, Windows or Linux. To switch relays you need a box: from [DM5XX at cost price](https://remoteswitch.hamradioland.de/en/contact.html), or a controller from [qro.cz](https://www.qro.cz).
+> To try SSA² you need no hardware at all, a demo station is built in.
+
 There are three ways to run SSA²: as a Windows app, as a service on a Linux server, or as a Docker container. All run
 the same server.
 On the first visit SSA² asks you to create the first admin account.
